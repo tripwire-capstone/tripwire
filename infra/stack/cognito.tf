@@ -34,6 +34,38 @@ resource "aws_cognito_user_pool" "main" {
 resource "aws_cognito_user_pool_domain" "main" {
   domain       = "${var.name}-${data.aws_caller_identity.current.account_id}"
   user_pool_id = aws_cognito_user_pool.main.id
+
+  # The newer "managed login" pages, which take the branding below
+  managed_login_version = 2
+}
+
+# The login page in Tripwire's style: near-black page, dark gray form with the Tripwire logo, dark
+# input fields, orange button and links. Colors and layout are in files/cognito-login-branding.json
+# (the full settings Cognito expects); the logo and favicon are uploaded as files. Every app client that shows the login page
+# needs its own branding: the browser login (Laminar and the Tripwire UI) and the MCP login.
+resource "aws_cognito_managed_login_branding" "login" {
+  for_each = {
+    alb = aws_cognito_user_pool_client.alb.id
+    mcp = aws_cognito_user_pool_client.mcp.id
+  }
+
+  user_pool_id = aws_cognito_user_pool_domain.main.user_pool_id # needs the domain to exist first
+  client_id    = each.value
+  settings     = file("${path.module}/files/cognito-login-branding.json")
+
+  asset {
+    category   = "FORM_LOGO"
+    color_mode = "LIGHT"
+    extension  = "SVG"
+    bytes      = filebase64("${path.module}/files/tripwire-logo.svg")
+  }
+
+  asset {
+    category   = "FAVICON_SVG"
+    color_mode = "LIGHT"
+    extension  = "SVG"
+    bytes      = filebase64("${path.module}/files/cognito-favicon.svg")
+  }
 }
 
 resource "aws_cognito_user_pool_client" "alb" {
