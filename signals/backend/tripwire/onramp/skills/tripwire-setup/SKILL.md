@@ -1,19 +1,24 @@
 ---
 name: tripwire-setup
-description: Instruments an AI agent so its traces reach a self-hosted Laminar watched by Tripwire. Use when a Tripwire setup prompt asks you to, or when adding Laminar tracing for a Tripwire install.
+description: Instruments an AI agent so its traces reach a self-hosted Laminar watched by Tripwire, then checks a trace arrived. Use after Tripwire's install script (or a Tripwire setup prompt) asks you to, or when adding Laminar tracing for a Tripwire install.
 ---
 
 # Set up Tripwire tracing
 
 Tripwire watches an agent's traces in a self-hosted Laminar and flags problems with signals. Your job
-is to send this agent's traces there. The setup prompt that sent you here gives four values:
+is to send this agent's traces there, then check that one arrived.
 
-| Value | Example | Use |
+Tripwire's install script has usually written these to the project's `.env` already (grep for the
+names; don't print the file, it holds secrets). If you were sent here by a pasted setup prompt
+instead, it gives the same values.
+
+| Variable | Example | What it is |
 |---|---|---|
-| Base URL | `https://laminar.example.com` | `LMNR_BASE_URL` |
-| HTTP port | `443` | `LMNR_HTTP_PORT` |
-| gRPC port | `8443` | `LMNR_GRPC_PORT` |
-| Project API key | `ingest key from the prompt` | `LMNR_PROJECT_API_KEY` |
+| `LMNR_BASE_URL` | `https://laminar.example.com` | where traces go |
+| `LMNR_HTTP_PORT` | `443` | |
+| `LMNR_GRPC_PORT` | `8443` | |
+| `LMNR_PROJECT_API_KEY` | (secret) | the project's ingest-only key |
+| `TRIPWIRE_URL` | `https://laminar.example.com/tripwire` | Tripwire, for the check in step 7 |
 
 The key is ingest-only: it can send traces but not read them. Still, treat it as a secret.
 
@@ -23,16 +28,10 @@ The key is ingest-only: it can send traces but not read them. Still, treat it as
    point (where the process starts) and which LLM client it uses (OpenAI, Anthropic, LangChain, the
    Vercel AI SDK, ...). If it's neither language, stop and tell the user.
 
-2. **Put the values in the environment, never in code.** Add the four variables to the project's
-   `.env` (or whatever it uses for local settings), and to its example env file without the key.
-   Check that `.env` is git-ignored; if it isn't, tell the user before writing the key there.
-
-   ```bash
-   LMNR_PROJECT_API_KEY=<key>
-   LMNR_BASE_URL=<base URL>
-   LMNR_HTTP_PORT=<HTTP port>
-   LMNR_GRPC_PORT=<gRPC port>
-   ```
+2. **Make sure the values reach the process, never in code.** If they aren't in `.env` yet (pasted
+   prompt), add them, and add the names to the example env file without the key. Check that `.env`
+   is git-ignored; if it isn't, tell the user. If the app doesn't load `.env` by itself, load it the
+   way the project already loads settings (python-dotenv, `dotenv/config`, the framework's own).
 
 3. **Install the SDK** with the project's package manager.
    - Python: `lmnr` (for example `pip install lmnr` or `uv add lmnr`)
@@ -81,13 +80,22 @@ The key is ingest-only: it can send traces but not read them. Still, treat it as
    `Laminar.flush()` (Python) or `await Laminar.shutdown()` (TypeScript) before they exit, or the
    last spans are lost. Long-running servers don't need it.
 
-7. **Check that a trace arrives.** Run the agent once with a short real input. Then ask the user to
-   open Tripwire and click "Laminar's free tier features": the trace should be listed within a
-   minute. If nothing arrives:
+7. **Check that a trace arrives.** Run the agent once with a short real input, then ask Tripwire
+   (it answers with how many traces the project got in the last 15 minutes):
+
+   ```bash
+   set -a; . ./.env; set +a
+   curl -fsS -X POST -H "Authorization: Bearer $LMNR_PROJECT_API_KEY" "$TRIPWIRE_URL/api/onramp/check"
+   ```
+
+   `"traces": 0` right after the run can mean Laminar is still writing it: wait 20 seconds and ask
+   again, twice at most. Without `TRIPWIRE_URL` (pasted prompt), ask the user to open Tripwire and
+   click "Laminar's free tier features" instead. If nothing arrives:
    - `Connection refused` or a timeout: the ports are wrong, or the base URL has a trailing path.
    - `401`/`403`: the key was copied wrong.
    - No error but no trace: the process exited before flushing (step 6), or `initialize` runs after
      the LLM client was imported.
 
 8. **Report back** with the files you changed, where `initialize` is called, and whether the test
-   trace arrived. Don't commit unless the user asks.
+   trace arrived. Don't commit unless the user asks. Mention that once signals find problems,
+   `/tripwire-investigate` can look into them from this coding agent.

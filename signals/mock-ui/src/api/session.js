@@ -74,6 +74,13 @@ export const connectWithKeys = (laminarKey, ingestKey) =>
 export const loadAgent = (projectId) => client.getAgent(projectId === LOCAL ? null : projectId).then(agentFromApi);
 export const createAgentKey = (projectId) => client.makeAgentKey(projectId).then(agentFromApi);
 
+// The on-ramp's terminal sign-in: { userCode, status: pending|approved|denied|expired, expiresAt }.
+const deviceFromApi = (d) => ({ userCode: d.user_code, status: d.status, expiresAt: d.expires_at });
+export const loadDevice = (code) => client.getDevice(code).then(deviceFromApi);
+export const approveDevice = (code, projectId) =>
+  client.approveDevice(code, projectId === LOCAL ? null : projectId).then(deviceFromApi);
+export const denyDevice = (code) => client.denyDevice(code).then(deviceFromApi);
+
 // The pretend login of local development.
 export const devLogin = (email, password) => client.devLogin(email, password);
 export const devLogout = () => client.devLogout();

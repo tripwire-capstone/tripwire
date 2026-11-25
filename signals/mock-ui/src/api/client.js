@@ -110,6 +110,11 @@ export const createProject = (workspaceId, name) => request("POST", `/workspaces
 export const renameProject = (project, name) => request("PATCH", "/project", { name }, project);
 export const deleteProject = (project, confirmName) =>
   request("DELETE", "/project", { confirm_name: confirmName }, project);
+// The on-ramp's terminal sign-in, approved in the browser (for `project`).
+export const getDevice = (code) => request("GET", `/device/${encodeURIComponent(code)}`);
+export const approveDevice = (code, project) =>
+  request("POST", `/device/${encodeURIComponent(code)}/approve`, undefined, project);
+export const denyDevice = (code) => request("POST", `/device/${encodeURIComponent(code)}/deny`);
 // Members (AWS, or the pretend login). Each returns the workspace's new list.
 export const getMembers = (workspaceId) => request("GET", `/members?workspace_id=${encodeURIComponent(workspaceId)}`);
 export const inviteMember = (workspaceId, email, role) =>

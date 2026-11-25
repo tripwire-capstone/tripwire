@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActionIcon, Alert, Anchor, Box, Button, Code, CopyButton, Group, Loader, Paper, Stack, Text, Title, Tooltip,
+  ActionIcon, Alert, Anchor, Box, Button, Code, CopyButton, Divider, Group, Loader, Paper, Stack, Text, Title,
+  Tooltip,
 } from '@mantine/core';
 import { IconCheck, IconCopy, IconLock } from '@tabler/icons-react';
 import { Link } from 'react-router-dom';
 import { createAgentKey, loadAgent } from '../api';
-import { agentPrompt, envBlock } from '../components/agentPrompt';
+import { agentPrompt, envBlock, installCommand } from '../components/agentPrompt';
 import { homeUrl, newTripwireUrl } from '../components/links';
 import { useCurrentProject } from '../components/Project';
 import { useSession } from '../components/Session';
@@ -14,8 +15,9 @@ import { SetupFrame } from './Setup';
 const ICON_SIZE = 18;
 const ICON_STROKE = 1.6;
 
-// A project's agent setup prompt: shown right after the project is created or connected, and later
-// from the project picker. The prompt carries the project's ingest-only key.
+// How to connect a project's agent: shown right after the project is created or connected, and later
+// from the project picker. First the install script and /tripwire-setup; then, for anyone without a
+// terminal or a supported coding agent, a prompt carrying the project's ingest-only key.
 export default function ProjectSetup() {
   const session = useSession();
   const { project } = useCurrentProject();
@@ -50,7 +52,7 @@ export default function ProjectSetup() {
         <Stack gap="lg">
           <div>
             <Title order={2}>Set up {name}</Title>
-            <Text c="dimmed" mt={4}>Copy the setup prompt into your coding agent, or set the variables yourself.</Text>
+            <Text c="dimmed" mt={4}>Connect your agent&apos;s code to this project from its folder.</Text>
           </div>
           {error && <Alert color="red" variant="light">{error}</Alert>}
           {!agent && !error && <Loader size="sm" />}
@@ -68,6 +70,21 @@ export default function ProjectSetup() {
                   )}
                 </Alert>
               )}
+              <CopyBox label="1. Run this in your agent's project folder" text={installCommand()} mono />
+              <Text size="sm" c="dimmed" mt={-8}>
+                It signs you in through this browser (you approve a code and pick this project), writes the
+                project&apos;s settings and agent key to <Code>.env</Code>, and installs Tripwire&apos;s skills in
+                Claude Code, Codex or Cursor. It doesn&apos;t change your code.
+              </Text>
+              <Box>
+                <Text size="sm" fw={500} mb={6}>2. In your coding agent, run</Text>
+                <Code>/tripwire-setup</Code>
+                <Text size="sm" c="dimmed" mt={6}>
+                  It adds Laminar tracing to your agent and checks that a trace reaches Tripwire. Later,{' '}
+                  <Code>/tripwire-investigate</Code> looks into what your signals find.
+                </Text>
+              </Box>
+              <Divider label="Or paste a prompt into your coding agent" labelPosition="left" />
               <CopyBox label="Setup prompt" text={agentPrompt({ projectName: name, agent })} />
               <Group gap={6} wrap="nowrap">
                 <IconLock size={14} stroke={ICON_STROKE} />

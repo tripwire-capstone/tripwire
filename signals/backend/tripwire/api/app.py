@@ -1241,6 +1241,8 @@ from .members import router as members_router  # noqa: E402
 app.include_router(members_router)
 from .workspaces import router as workspaces_router  # noqa: E402
 app.include_router(workspaces_router)
+from .onramp import router as onramp_router  # noqa: E402
+app.include_router(onramp_router)
 
 # dev view: the developer page's endpoint (dev.py). To remove it, delete this block and dev.py.
 from .dev import router as dev_router  # noqa: E402

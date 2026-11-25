@@ -27,6 +27,8 @@ export const projectSetupUrl = (projectId) => `${projectBase(projectId)}/setup`;
 // Outside any project: first-time setup, and the page Laminar's sign-in sends people to.
 export const setupUrl = () => '/setup';
 export const signInUrl = () => '/signin';
+// Where the install script's sign-in code is approved (the script opens it).
+export const deviceUrl = () => '/device';
 
 // `range` (optional): a range from rangeFromParams(), so the signal page opens on the same time range.
 export function tripwireUrl(tripwireId, { tab, clusterId, eventId, range } = {}) {
