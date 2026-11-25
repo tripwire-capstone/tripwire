@@ -12,6 +12,7 @@ from tripwire.seed import seed
 @pytest.fixture
 def event_id(conn):
     """One real signal_events row, made by the seed, a signal and the placeholder runner."""
+    conn.execute("DELETE FROM projects")  # seeds as on a new install
     seed(conn, api_url="https://api.lmnr.ai", ui_url="https://laminar.sh")
     project = conn.execute("SELECT id FROM projects WHERE name = 'default'").fetchone()[0]
     signal = conn.execute("INSERT INTO signals (project_id, name) VALUES (%s, 'Test signal') RETURNING id",

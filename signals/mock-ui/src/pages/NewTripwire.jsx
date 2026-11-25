@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Drawer, Text } from '@mantine/core';
 import { useReducedMotion } from '@mantine/hooks';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { createSignal, testRun } from '../api';
 import { tripwireListUrl, tripwireUrl } from '../components/links';
 import TripwireForm from '../components/TripwireForm';
+import { useOpenAIKeyGate } from '../components/OpenAIKeyGate';
 import TripwireList from './TripwireList';
 
 // Match Laminar's Sheet: move the solid panel, with a separate fading overlay.
@@ -16,6 +17,9 @@ const drawerTransition = {
 
 export default function NewTripwire() {
   const navigate = useNavigate();
+  const { settings } = useOutletContext();
+  // A new signal starts on, so it needs the OpenAI key first.
+  const { requireOpenAI, modal } = useOpenAIKeyGate(settings);
   const reducedMotion = useReducedMotion(false, { getInitialValueInEffect: false });
   const [opened, setOpened] = useState(false);
   useEffect(() => { setOpened(true); }, []);
@@ -34,9 +38,10 @@ export default function NewTripwire() {
       closeButtonProps={{ 'aria-label': 'Close new signal' }}>
       <TripwireForm mode="create" onCancel={close} onTest={testRun}
         onSubmit={async (values) => {
-          const saved = await createSignal(values);
+          const saved = await requireOpenAI(() => createSignal(values));
           navigate(tripwireUrl(saved.id)); // open the new signal's page
         }} />
     </Drawer>
+    {modal}
   </>;
 }

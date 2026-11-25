@@ -29,6 +29,7 @@ from pydantic import BaseModel, ConfigDict
 from .. import crypto
 from ..project_keys import ProjectKey, clear_key, project_key, save_key
 from .db import get_conn
+from .projects import Project, find_by_id, first_project_id, get_project
 
 log = logging.getLogger("api.settings")
 router = APIRouter(prefix="/api/settings")
@@ -129,30 +130,19 @@ def get_key_checks():
 
 # ------------------------------------------------------------------ helpers
 
-def _project(conn):
-    rows = conn.execute("""SELECT id, laminar_api_url, laminar_ui_url, laminar_project_id::text
-                           FROM projects ORDER BY id LIMIT 2""").fetchall()
-    if not rows:
-        raise HTTPException(503, "no Laminar project yet: run the seed first")
-    if len(rows) > 1:
-        log.error("more than one row in projects; the API supports one project")
-        raise HTTPException(500, "server misconfigured")
-    return rows[0]
-
-
 def _key_out(key: ProjectKey):
     return {"source": key.source, "hint": key.hint, "unreadable": key.unreadable}
 
 
-def _settings(conn):
-    project_id, _, ui_url, laminar_project_id = _project(conn)
-    laminar = project_key(conn, project_id, "laminar")
-    openai_key = project_key(conn, project_id, "openai")
-    project_url = (f"{ui_url.rstrip('/')}/project/{laminar_project_id}/traces"
-                   if laminar_project_id else None)
+def _settings(conn, project):
+    # Read again: a key saved in this request may have changed the project's Laminar id.
+    project = find_by_id(conn, project.id)
+    laminar = project_key(conn, project.id, "laminar")
+    openai_key = project_key(conn, project.id, "openai")
     return SettingsOut(
         connected=laminar.value is not None and openai_key.value is not None,
-        laminar=LaminarOut(**_key_out(laminar), project_id=laminar_project_id, project_url=project_url),
+        laminar=LaminarOut(**_key_out(laminar), project_id=project.laminar_project_id,
+                           project_url=project.traces_url),
         openai=KeyOut(**_key_out(openai_key)),
     )
 
@@ -169,22 +159,25 @@ def _clean(api_key):
 # ------------------------------------------------------------------ routes
 
 @router.get("", response_model=SettingsOut)
-def read_settings(conn=Depends(get_conn)):
-    return _settings(conn)
+def read_settings(conn=Depends(get_conn), project: Project = Depends(get_project)):
+    return _settings(conn, project)
 
 
 @router.put("/{kind}", response_model=SettingsOut)
-def set_key(kind: Kind, body: KeyIn, conn=Depends(get_conn), checks=Depends(get_key_checks)):
+def set_key(kind: Kind, body: KeyIn, conn=Depends(get_conn), checks=Depends(get_key_checks),
+            project: Project = Depends(get_project)):
     key = _clean(body.api_key)
-    project_id, api_url, _, _ = _project(conn)
+    project_id = project.id
     try:
-        laminar_project_id = checks.laminar(api_url, key) if kind == "laminar" else None
+        laminar_project_id = checks.laminar(project.api_url, key) if kind == "laminar" else None
         if kind == "openai":
             checks.openai(key)
     except KeyRejected as error:
         raise HTTPException(422, str(error))
     except CheckUnavailable as error:
         raise HTTPException(502, f"Couldn't check the key, so it wasn't saved: {error}")
+    if laminar_project_id and project.laminar_project_id not in (None, laminar_project_id):
+        raise HTTPException(422, "That key belongs to a different Laminar project than this one.")
     try:
         with conn.transaction():
             save_key(conn, project_id, kind, key)
@@ -194,17 +187,17 @@ def set_key(kind: Kind, body: KeyIn, conn=Depends(get_conn), checks=Depends(get_
     except crypto.SecretKeyError as error:
         raise HTTPException(503, str(error))
     log.info("saved a new %s key (%s)", kind, f"project {laminar_project_id}" if laminar_project_id else "checked")
-    return _settings(conn)
+    return _settings(conn, project)
 
 
 @router.delete("/{kind}", response_model=SettingsOut)
-def remove_key(kind: Kind, conn=Depends(get_conn)):
-    project_id = _project(conn)[0]
+def remove_key(kind: Kind, conn=Depends(get_conn), project: Project = Depends(get_project)):
+    project_id = project.id
     with conn.transaction():
         clear_key(conn, project_id, kind)
-        if kind == "laminar":
+        if kind == "laminar" and project_id == first_project_id(conn):
             # Back to the deploy's project, the one the environment's key belongs to.
             conn.execute("UPDATE projects SET laminar_project_id = %s WHERE id = %s",
                          (os.environ.get("LMNR_PROJECT_ID") or None, project_id))
     log.info("cleared the saved %s key", kind)
-    return _settings(conn)
+    return _settings(conn, project)

@@ -12,7 +12,7 @@ import { formatTime } from '../components/format';
 
 // Settings, modeled on Laminar's: a section menu on the left ("Project settings"), and for each provider
 // a title, one sentence, an "API key" button and a one-row table (project, key hint, where the key comes
-// from, remove). Keys are checked by the API with Laminar or OpenAI before they're saved, and only hints
+// from, remove). The Laminar section is read-only: setup creates and saves that key. Keys are checked by the API with Laminar or OpenAI before they're saved, and only hints
 // ever come back. The layout (AppLayout) loads the settings and shares them here, so the "not connected
 // yet" banner updates as soon as a key is saved. Slack (an incoming webhook) has its own section below.
 
@@ -22,9 +22,9 @@ const ICON_STROKE = 1.6;
 const SECTIONS = [
   {
     id: 'laminar', label: 'Laminar', icon: IconPlugConnected, shown: true,
-    title: 'Laminar API key',
-    description: 'Signals read traces from the Laminar project this key belongs to. Create a project API key in Laminar '
-      + '(Settings → Project API Keys) and paste it here.',
+    title: 'Laminar project',
+    description: 'Signals read traces from this Laminar project. Setup created it and its key; '
+      + 'the key is stored encrypted and never shown.',
   },
   {
     id: 'openai', label: 'OpenAI', icon: IconBrandOpenai, shown: true,
@@ -92,6 +92,8 @@ function KeySection({ kind, title, info, onChanged }) {
   const [setting, setSetting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const isLaminar = kind === 'laminar';
+  // The Laminar key comes from setup only, so there's one way to connect.
+  const editable = !isLaminar;
 
   return (
     <Stack gap="md">
@@ -101,11 +103,13 @@ function KeySection({ kind, title, info, onChanged }) {
           {info.source === 'environment' && ' Until then, the key from .env is used.'}
         </Alert>
       )}
-      <Group>
-        <Button variant="default" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setSetting(true)}>
-          {info.source === 'saved' ? 'Replace API key' : 'API key'}
-        </Button>
-      </Group>
+      {editable && (
+        <Group>
+          <Button variant="default" size="xs" leftSection={<IconPlus size={14} />} onClick={() => setSetting(true)}>
+            {info.source === 'saved' ? 'Replace API key' : 'API key'}
+          </Button>
+        </Group>
+      )}
       <Table withTableBorder verticalSpacing="sm" horizontalSpacing="md">
         <Table.Thead>
           <Table.Tr>
@@ -125,7 +129,7 @@ function KeySection({ kind, title, info, onChanged }) {
             </Table.Td>
             <Table.Td><SourceBadge source={info.source} /></Table.Td>
             <Table.Td>
-              {info.source === 'saved' && (
+              {editable && info.source === 'saved' && (
                 <Tooltip label="Remove the saved key">
                   <ActionIcon variant="subtle" color="gray" aria-label="Remove the saved key" onClick={() => setRemoving(true)}>
                     <IconTrash size={ICON_SIZE} stroke={ICON_STROKE} />

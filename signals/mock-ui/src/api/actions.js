@@ -1,5 +1,5 @@
 import * as client from "./client";
-import { definitionToApi, settingsFromApi, signalFromApi, slackFromApi, templateToApi } from "./adapt";
+import { definitionToApi, membersFromApi, settingsFromApi, signalFromApi, slackFromApi, templateToApi } from "./adapt";
 
 // Each takes the form's saved values and returns the saved signal in the pages' shape.
 export const createSignal = (values) =>
@@ -28,3 +28,14 @@ export const clearKey = (kind) => client.clearKey(kind).then(settingsFromApi);
 // or disconnecting posts a goodbye to the old channel. Both return the new Slack status.
 export const connectSlack = (webhookUrl) => client.setSlack(webhookUrl).then(slackFromApi);
 export const disconnectSlack = () => client.clearSlack().then(slackFromApi);
+
+// The OpenAI key asked for when a signal is first turned on; same check and storage as Settings.
+export const saveOpenAIKey = (apiKey) => saveKey("openai", apiKey);
+
+// Members: each returns the workspace's new list.
+export const inviteMember = (workspaceId, email) => client.inviteMember(workspaceId, email).then(membersFromApi);
+export const revokeInvitation = (workspaceId, email) =>
+  client.revokeInvitation(workspaceId, email).then(membersFromApi);
+export const setMemberRole = (workspaceId, userId, role) =>
+  client.setMemberRole(workspaceId, userId, role).then(membersFromApi);
+export const removeMember = (workspaceId, userId) => client.removeMember(workspaceId, userId).then(membersFromApi);

@@ -22,7 +22,8 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 
 - **Path prefix.** The load balancer sends everything under `/tripwire/` to the API container. `tripwire/api/serve.py` strips the prefix, so `app.py` still sees `/api/...`. Every other path under `/tripwire/` gets the UI (the router handles it in the browser).
 - **Settings and secrets.** On AWS, settings come from the ECS task definitions in `infra/stack/tripwire.tf`, not from `.env`. Secrets come from SSM.
-- **Keys.** The OpenAI key and the Laminar project API key are added by the user in Tripwire → Settings, after the deploy. They're stored encrypted in Tripwire's database with `TRIPWIRE_SECRET_KEY` (generated in `infra/persistent/secrets.tf`, next to Laminar's own encryption key, so a destroy + restore can still read them). The deploy doesn't ask for them, and they never touch Terraform. The poller, runner and clusterer look them up on every loop, so a key saved there is used without a restart.
+- **Login and setup.** Users only ever log in with Cognito. The load balancer sends `/` to `/tripwire/`, and Laminar's `/sign-in` and `/onboarding` to Tripwire's `/signin` and `/setup`; Tripwire signs the user in to Laminar with their Cognito email (Laminar's passwordless sign-in) and checks their workspace. The API reads who is logged in from the load balancer's signed `x-amzn-oidc-data` header (`tripwire/api/identity.py`). Teammates are invited from the Members page, which creates their Cognito login and their Laminar invitation; the CLI no longer manages users.
+- **Keys.** The Laminar keys are created by the setup page; the OpenAI key is added in Tripwire → Settings or when the first signal is turned on. They're stored encrypted in Tripwire's database with `TRIPWIRE_SECRET_KEY` (generated in `infra/persistent/secrets.tf`, next to Laminar's own encryption key, so a destroy + restore can still read them). The deploy doesn't ask for them, and they never touch Terraform. The poller, runner and clusterer look them up on every loop, so a key saved there is used without a restart.
 - **Database.** It's a separate `tripwire` database with its own `tripwire` user. Services never use the RDS master login; only the migration task does.
 
 ## What changed, by area
@@ -46,7 +47,7 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
    - **Database:** the migration task runs once and must succeed.
    - **Then the services:** a second, quiet apply moves them to the new image, and the CLI waits for **Dashboard** (the API) and **Backend** (poller, runner, clusterer, notifier) to run.
 4. Deletes the two keys older deploys stored in SSM, if they're still there (once).
-5. Shows both URLs, then **Connect Tripwire**: sign in to Laminar, create a project API key, add it and an OpenAI key in Tripwire → Settings, and (on a new install, which has no signals) create a signal from a template. Until then Tripwire shows "Not connected yet" and the workers wait (no crash, no alarm).
+5. Shows both URLs, then **Set up Tripwire**: log in, and Tripwire's setup page (`/tripwire/setup`) creates the Laminar workspace, project and two keys (a full one Tripwire keeps, an ingest-only one for the agent setup prompt). The first signal you turn on asks for the OpenAI key. Until setup is done the workers wait (no crash, no alarm).
 
 A failed migration stops the deploy before the services change. Rerunning `tripwire deploy --lite` is safe: the migration only applies what's new, and keys saved in Settings stay in the database.
 
@@ -120,7 +121,8 @@ Put the digest into `tripwire_image` (with a comment naming the commit), commit,
 ## Known limits (for now)
 
 - **One Laminar project.** Tripwire watches the project whose key is saved in Settings. Laminar's "Signals" item redirects to the same Tripwire page from any project. For more projects later, the redirect becomes `/tripwire#{path}` plus a UI route that reads the project ID.
-- **Keys after a `--fresh` deploy.** A deploy that restores the final snapshot brings the saved keys back. A `--fresh` deploy starts with an empty database, so the keys are added in Settings again.
+- **Keys after a `--fresh` deploy.** A deploy that restores the final snapshot brings the saved keys back. A `--fresh` deploy starts with an empty database, so setup runs again.
+- **Teammates' logins after destroy.** The Cognito pool is rebuilt on each deploy with only the owner's login. Teammates invited from the Members page keep their place in the restored Laminar workspace but lose their login: invite them again (it only recreates the login).
 - **The Signals pages update on Refresh.** Only `/dev` refreshes on its own. A "new data" notice, or live updates like Laminar's Realtime toggle, is a possible follow-up.
 - **Laminar's sidebar item says "Signals" and opens in the same tab.** Renaming it or opening a new tab would need a fork of Laminar. Cmd+click opens a new tab.
 - **One OpenAI key for clustering.** The clusterer uses the (single) project's OpenAI key; several projects would need a key per event's project.

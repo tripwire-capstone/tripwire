@@ -7,6 +7,8 @@
 Saved keys live encrypted on `projects` (tripwire/crypto.py). The environment fallback
 (LMNR_PROJECT_API_KEY / OPENAI_API_KEY: .env locally, SSM on AWS) keeps local development and
 deploys that predate the Settings page working. Clearing a saved key brings the fallback back.
+Only the first project (the seeded one) falls back: the environment's keys belong to it, and
+projects added later get their own keys when they're created.
 
 A saved key that can't be decrypted (TRIPWIRE_SECRET_KEY changed or missing) is never an error
 here: it counts as not saved, so the environment key is used, and `unreadable` is True so the
@@ -29,6 +31,8 @@ from . import crypto
 KINDS = {
     "laminar": ("laminar_api_key_encrypted", "laminar_api_key_hint", "LMNR_PROJECT_API_KEY"),
     "openai": ("openai_api_key_encrypted", "openai_api_key_hint", "OPENAI_API_KEY"),
+    # The ingest-only key shown in the setup page's agent prompt; the workers never use it.
+    "laminar_ingest": ("laminar_ingest_key_encrypted", "laminar_ingest_key_hint", "LMNR_INGEST_API_KEY"),
 }
 
 
@@ -48,22 +52,22 @@ def hint_for(key):
 def project_key(conn, project_id, kind, environ=os.environ):
     encrypted_column, hint_column, _ = KINDS[kind]
     row = conn.execute(
-        sql.SQL("SELECT {}, {} FROM projects WHERE id = %s").format(
+        sql.SQL("SELECT {}, {}, id = (SELECT min(id) FROM projects) FROM projects WHERE id = %s").format(
             sql.Identifier(encrypted_column), sql.Identifier(hint_column)),
         (project_id,)).fetchone()
-    stored, stored_hint = row if row else (None, None)
-    return resolve(kind, stored, stored_hint, environ)
+    stored, stored_hint, first = row if row else (None, None, False)
+    return resolve(kind, stored, stored_hint, environ, fallback=first)
 
 
-def resolve(kind, stored, stored_hint, environ=os.environ):
-    """The key to use from a project's stored value and the environment."""
+def resolve(kind, stored, stored_hint, environ=os.environ, fallback=True):
+    """The key to use from a project's stored value and, with `fallback`, the environment."""
     unreadable = False
     if stored is not None:
         try:
             return ProjectKey(crypto.decrypt(stored, environ), "saved", stored_hint)
         except (crypto.SecretKeyError, crypto.UnreadableError):
             unreadable = True   # KeyWatch logs it once
-    from_environment = environ.get(KINDS[kind][2], "").strip()
+    from_environment = environ.get(KINDS[kind][2], "").strip() if fallback else ""
     if from_environment:
         return ProjectKey(from_environment, "environment", hint_for(from_environment), unreadable)
     return ProjectKey(unreadable=unreadable)
@@ -87,16 +91,14 @@ def clear_key(conn, project_id, kind):
         (project_id,))
 
 
-def single_project_key(conn, kind, environ=os.environ):
-    """For a worker that isn't tied to one project (the clusterer): the project's key. There's one
-    project for now; with several, the clusterer would need each event's project key instead."""
-    row = conn.execute("SELECT id FROM projects ORDER BY id LIMIT 1").fetchone()
-    if row is None:
-        return resolve(kind, None, None, environ)
-    return project_key(conn, row[0], kind, environ)
+def any_project_key(conn, kind, environ=os.environ):
+    """Whether any project has a `kind` key (saved or from the environment). For workers that
+    serve every project, like the clusterer's health check."""
+    return any(project_key(conn, project_id, kind, environ).value is not None
+               for (project_id,) in conn.execute("SELECT id FROM projects"))
 
 
-LABELS = {"laminar": "Laminar", "openai": "OpenAI"}
+LABELS = {"laminar": "Laminar", "openai": "OpenAI", "laminar_ingest": "Laminar ingest"}
 
 
 class KeyWatch:

@@ -8,6 +8,7 @@ import {
   runCountsFromApi,
   runFiltersToApi,
   runPageFromApi,
+  membersFromApi,
   settingsFromApi,
   signalFromApi,
   slackFromApi,
@@ -102,3 +103,7 @@ export const useSettings = () => useApi(() => client.getSettings().then(settings
 
 // Settings → Slack.
 export const useSlack = () => useApi(() => client.getSlack().then(slackFromApi), []);
+
+// The Members page. Null workspace (not loaded yet) loads nothing.
+export const useMembers = (workspaceId) =>
+  useApi(() => (workspaceId ? client.getMembers(workspaceId).then(membersFromApi) : Promise.resolve(null)), [workspaceId]);

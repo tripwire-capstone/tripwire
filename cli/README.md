@@ -24,12 +24,13 @@ npm --prefix cli run typecheck   # type-checks the code and the tests (tsx runs 
 npm --prefix cli run dev -- init            # region, domain, emails
 npm --prefix cli run dev -- deploy --lite   # build or restore
 npm --prefix cli run dev -- destroy         # tear down, keep snapshots
-npm --prefix cli run dev -- users add <email>   # also: list, remove
 ```
 
 - **deploy:** if it creates a new DNS zone, it prints name servers.
   Set them at your registrar; it continues once DNS matches.
-  AWS emails you a temporary password for the Laminar URL.
+  AWS emails you a temporary password. Log in to Tripwire and its setup
+  page creates your Laminar project and keys. Invite teammates from
+  Tripwire's Members page.
 - **destroy:** type `delete` to confirm. The DNS zone, secrets and
   newest snapshots are kept.
 - **deploy after destroy:** restores your data. Add `--fresh` to start
@@ -37,7 +38,7 @@ npm --prefix cli run dev -- users add <email>   # also: list, remove
 
 ## Test checklist
 
-- [ ] init, then deploy: the Laminar URL loads and you can sign in
+- [ ] init, then deploy: you can log in, and setup creates the project
 - [ ] deploy again: no changes
 - [ ] destroy, then deploy: data restored, and you can sign in
 - [ ] destroy again to stop the costs

@@ -16,6 +16,9 @@ Before touching a signals page or `src/api/`, also read `SIGNALS_API.md` (how th
   file in the same PR.
 - **Running.** Start the backend (`docker compose up --build` in `signals/backend`); `npm run dev` proxies
   `/api` to `localhost:8080`. Without the backend, pages show a "can't reach the API" message.
+- **Projects.** A project's pages live under `/p/<Laminar project id>/`. The route sets the current project
+  before pages render: the API client sends it on every call and `links.js` keeps links inside it, so pages
+  never pass it around. Read it with `useCurrentProject()` (`components/Project.jsx`) for its name or workspace.
 - **Links between screens come from `src/components/links.js`** (`tripwireUrl(id, { tab, clusterId, eventId, range })`; pass `range` so the signal page opens on the same time range,
   `tripwireListUrl()`, ...). Never write a route by hand. Links to Laminar come from the API (`laminar_url`).
   Signal detail reads `?tab=`, `?cluster=`, `?event=` and the time range (`?pastHours=` or `?startDate=&endDate=`).
@@ -26,7 +29,7 @@ Before touching a signals page or `src/api/`, also read `SIGNALS_API.md` (how th
 - **Charts over time:** `TimeBarChart` (bars) and `TimeLineChart` (lines, for dashboard cards) from `src/components/Charts.jsx`. Cluster colors: `clusterColor(i)` from `theme.js`
   (events in no cluster use `UNCLUSTERED_COLOR`).
 - Read `SPEC.md` before building a page. Build only what it describes; ask instead of inventing features.
-- Use Mantine components and `src/theme.js`. No hard-coded colors, font sizes or spacing. Icons: `@tabler/icons-react` (size 18, stroke 1.6, as in the sidebar).
+- Use Mantine components and `src/theme.js`. No hard-coded colors, font sizes or spacing. Icons: `@tabler/icons-react` (size 18, stroke 1.6; the sidebar uses 16 and 2 to match Laminar's).
 - Conventions: main action = filled `Button`; secondary = `variant="light"`; tertiary = `variant="subtle" color="gray"`.
   Severity badges: `SeverityBadge`. Preset/custom badges: `KindBadge`. Times and counts: `formatTime`, `formatDay`, `formatRelative(iso, asOf)`, `formatCost`, `shortId`, `plural` from `src/components/format.js`.
 - Reuse components from `src/components/` and the hooks in `src/api/`. Don't copy data into a page.
@@ -34,7 +37,7 @@ Before touching a signals page or `src/api/`, also read `SIGNALS_API.md` (how th
   If a page needs a shared change, stop and say what you need; it goes in its own small PR first.
 - Each page lives in `src/pages/<Page>.jsx`. Only edit the page you were asked to build. Replace its placeholder entirely.
 - The existing pages are the visual reference (the `/style` sample page was removed with the fake data).
-- Words: "Tripwire" is only the product name in the header. Everywhere else in the UI: **signal** (a detector),
+- Words: "Tripwire" is only the product name at the bottom of the sidebar. Everywhere else in the UI: **signal** (a detector),
   **event** or **signal event** (one turn where it fired), **cluster** (a group of similar events).
   Code names (`tripwire*` helpers, `tripwireId`, file names) stay as they are for now; only UI text and routes say signal.
 - Dark mode only. Don't add new npm packages without asking.

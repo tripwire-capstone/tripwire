@@ -240,3 +240,30 @@ export function settingsFromApi(s) {
     openai: keyFromApi(s.openai),
   };
 }
+
+// GET /api/setup: is anything connected yet, and which projects.
+export const setupFromApi = (s) => ({
+  connected: s.connected, // first-time setup is done
+  setupBy: s.setup_by, // who set the deploy up: whom to ask for an invite
+  projects: s.projects, // Laminar ids of every connected project
+});
+
+// GET /api/setup/agent: a project's agent setup prompt values.
+export const agentFromApi = (a) => ({
+  laminarProjectId: a.laminar_project_id,
+  laminarProjectUrl: a.laminar_project_url, // the project's traces in Laminar
+  baseUrl: a.base_url,
+  httpPort: a.http_port,
+  grpcPort: a.grpc_port,
+  ingestKey: a.ingest_key, // null: none stored yet
+  ingestKeyHint: a.ingest_key_hint,
+});
+
+// GET /api/members: the workspace's members and pending invitations.
+export const membersFromApi = (m) => ({
+  me: m.me,
+  myRole: m.my_role,
+  canManage: m.can_manage,
+  members: m.members.map((x) => ({ id: x.id, email: x.email, name: x.name, role: x.role, addedAt: x.added_at })),
+  pending: m.pending.map((x) => ({ email: x.email, invitedBy: x.invited_by, invitedAt: x.invited_at })),
+});

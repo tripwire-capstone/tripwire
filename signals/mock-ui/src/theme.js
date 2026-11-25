@@ -4,6 +4,9 @@ import { createTheme } from '@mantine/core';
 // Dark mode only, close to Laminar's near-black UI.
 export const theme = createTheme({
   primaryColor: 'teal',   // accent: main buttons, links, active nav
+  // Laminar's font (src/fonts.css), so Tripwire and Laminar read the same.
+  fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif',
+  headings: { fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif' },
   defaultRadius: 'md',    // corner roundness everywhere
   colors: {
     // Mantine's dark scale, shifted darker. [7] = page background, [6] = surfaces, [4] = borders.

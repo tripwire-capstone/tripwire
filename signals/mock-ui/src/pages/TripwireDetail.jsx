@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert, Anchor, Badge, Box, Breadcrumbs, Button, Checkbox, CloseButton, Drawer, Group, Kbd, Menu, Pagination, Paper,
   SegmentedControl, Stack, Table, Text, TextInput, Title, Tooltip, UnstyledButton,
@@ -13,6 +13,7 @@ import { TimeBarChart } from '../components/Charts';
 import TimeRangePicker from '../components/TimeRangePicker';
 import PageHeader from '../components/PageHeader';
 import TripwireForm from '../components/TripwireForm';
+import { useOpenAIKeyGate } from '../components/OpenAIKeyGate';
 import { formatTime, formatRelative, formatCost, shortId, plural } from '../components/format';
 import { tripwireListUrl } from '../components/links';
 import { rangeFromParams, bucketMinutesFor, makeBuckets, bucketIndex, shortLabel } from '../components/timeRange';
@@ -39,6 +40,9 @@ export default function TripwireDetail() {
   const [now, setNow] = useState(currentTime);
   const [notice, setNotice] = useState('');
   const [toggling, setToggling] = useState(false);
+  // Turning a signal on needs the OpenAI key first.
+  const { settings } = useOutletContext();
+  const { requireOpenAI, modal } = useOpenAIKeyGate(settings);
 
   if (!tripwire && loading) return <Text c="dimmed">Loading…</Text>;
   if (!tripwire && (error?.status === 404 || error?.status === 422)) {
@@ -68,12 +72,14 @@ export default function TripwireDetail() {
 
   async function toggleActive() {
     setToggling(true);
+    const turningOn = tripwire.status !== 'active';
     try {
-      const saved = await setActive(tripwire.id, tripwire.status !== 'active');
+      const change = () => setActive(tripwire.id, turningOn);
+      const saved = await (turningOn ? requireOpenAI(change) : change());
       setNotice(saved.status === 'active' ? 'Signal turned on: it judges new traces again.' : 'Signal turned off: new traces get no runs.');
       reload();
     } catch (e) {
-      setNotice(`Couldn't change it: ${e.message}`);
+      setNotice(e.cancelled ? 'Still off: it needs an OpenAI key to turn on.' : `Couldn't change it: ${e.message}`);
     } finally {
       setToggling(false);
     }
@@ -110,6 +116,7 @@ export default function TripwireDetail() {
       {tab === 'events' && <EventsTab tripwire={tripwire} params={params} update={update} now={now} onRefresh={refresh} />}
       {tab === 'runs' && <RunsTab tripwire={tripwire} params={params} update={update} now={now} onRefresh={refresh} />}
       {tab === 'settings' && <SettingsTab tripwire={tripwire} params={params} update={update} onSaved={saved} />}
+      {modal}
     </Stack>
   );
 }

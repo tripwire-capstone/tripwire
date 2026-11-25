@@ -245,11 +245,11 @@ export async function init(): Promise<void> {
   let laminarUsers: string[];
   if (saved) {
     laminarUsers = saved.laminarUsers;
-    p.log.info("Logins unchanged. Use `tripwire users` to change them.");
+    p.log.info("Login unchanged. Invite teammates from Tripwire's Members page.");
   } else {
     const loginEmail = answer(
       await p.text({
-        message: "Email to log in to Laminar",
+        message: "Your email (the workspace owner's login)",
         initialValue: alertEmail,
         validate: (v) => (v && EMAIL.test(v) ? undefined : "Enter an email address"),
       }),

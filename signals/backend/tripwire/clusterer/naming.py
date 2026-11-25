@@ -58,6 +58,14 @@ ORDER BY unnamed.id, embedded.embedding <=> unnamed.centroid, member.event_id
 """
 
 
+def in_project(conn, project_id, rows, signal_of=lambda row: row[1]):
+    """`rows` whose signal belongs to `project_id`; all of them when it's None."""
+    if project_id is None:
+        return rows
+    signals = {row[0] for row in conn.execute("SELECT id FROM signals WHERE project_id = %s", (project_id,))}
+    return [row for row in rows if signal_of(row) in signals]
+
+
 def update_centers(conn, cluster_ids):
     """Recompute the centers of `cluster_ids` as the average of all their members."""
     if not cluster_ids:
@@ -76,15 +84,16 @@ def unique_name(base, taken):
     return f"{base} ({number})"
 
 
-def name_new_clusters(conn):
-    """Name every unnamed cluster that has a member with a summary. Returns how many were named.
+def name_new_clusters(conn, project_id=None):
+    """Name every unnamed cluster that has a member with a summary (only `project_id`'s signals'
+    clusters, if given). Returns how many were named.
 
     Clusters are named in ID order, so when two new clusters in one Signal want the same name,
     the older one gets it plain and the newer one gets "(2)".
     """
     named = 0
     with conn.transaction():
-        candidates = conn.execute(NAME_CANDIDATES_SQL).fetchall()
+        candidates = in_project(conn, project_id, conn.execute(NAME_CANDIDATES_SQL).fetchall())
         taken_by_signal = {}
         for cluster_id, signal_id, summary in candidates:
             if signal_id not in taken_by_signal:

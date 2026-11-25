@@ -28,7 +28,8 @@ PROJECT_NAME = "default"
 def seed(conn, *, api_url, ui_url, laminar_project_id=None):
     """Insert the project unless it already exists. Returns True if it seeded."""
     with conn.transaction(), conn.cursor() as cur:
-        cur.execute("SELECT 1 FROM projects WHERE name = %s", (PROJECT_NAME,))
+        # Any project counts: Tripwire watches one, whatever its row is called.
+        cur.execute("SELECT 1 FROM projects LIMIT 1")
         if cur.fetchone():
             return False
         cur.execute(

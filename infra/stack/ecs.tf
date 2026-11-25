@@ -15,7 +15,8 @@ locals {
 
   # The frontend reaches the app-server's internal API (8000) and realtime stream (8002)
   # through this private DNS name, kept up to date by ECS as tasks come and go
-  app_server_host = "${aws_service_discovery_service.app_server.name}.${aws_service_discovery_private_dns_namespace.internal.name}"
+  app_server_host       = "${aws_service_discovery_service.app_server.name}.${aws_service_discovery_private_dns_namespace.internal.name}"
+  laminar_frontend_host = "${aws_service_discovery_service.frontend.name}.${aws_service_discovery_private_dns_namespace.internal.name}"
 
   laminar_common_env = {
     ENVIRONMENT         = "LITE"
@@ -163,7 +164,8 @@ resource "aws_iam_role_policy" "laminar_task_exec" {
   policy = data.aws_iam_policy_document.ecs_exec.json
 }
 
-# Private DNS for the services, so the frontend can find the app-server
+# Private DNS for the services, so the frontend can find the app-server and Tripwire's API can find
+# the frontend
 resource "aws_service_discovery_private_dns_namespace" "internal" {
   name = "${var.name}.internal"
   vpc  = aws_vpc.main.id
@@ -171,6 +173,20 @@ resource "aws_service_discovery_private_dns_namespace" "internal" {
 
 resource "aws_service_discovery_service" "app_server" {
   name = "app-server"
+
+  dns_config {
+    namespace_id   = aws_service_discovery_private_dns_namespace.internal.id
+    routing_policy = "MULTIVALUE"
+
+    dns_records {
+      type = "A"
+      ttl  = 10
+    }
+  }
+}
+
+resource "aws_service_discovery_service" "frontend" {
+  name = "frontend"
 
   dns_config {
     namespace_id   = aws_service_discovery_private_dns_namespace.internal.id
@@ -338,6 +354,10 @@ resource "aws_ecs_service" "frontend" {
     target_group_arn = aws_lb_target_group.frontend.arn
     container_name   = "frontend"
     container_port   = 5667
+  }
+
+  service_registries {
+    registry_arn = aws_service_discovery_service.frontend.arn
   }
 
   # Target groups must be attached to the ALB first; the roles must outlive the

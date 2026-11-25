@@ -66,7 +66,8 @@ def test_critical_alert_shows_the_finding_and_links_to_it(conn, project, slack_o
     (text,) = sent
     assert text.startswith(":rotating_light: *Critical* in *Frustration*")
     assert "\n> The user says for the third time that the refund must go to their credit card." in text
-    assert f"<{UI}/signals/{signal_id}?event={event_id}&severity=critical|Open in Tripwire>" in text
+    # Tripwire's pages for the project live under /p/<Laminar project id>
+    assert f"<{UI}/p/{laminar_project}/signals/{signal_id}?event={event_id}&severity=critical|Open in Tripwire>" in text
     assert f"<https://laminar.test/project/{laminar_project}/traces/{trace}|View trace in Laminar>" in text
     assert "run #" not in text
 
