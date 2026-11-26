@@ -13,7 +13,8 @@ Read, in order:
 3. `FOR_CLUSTERING_AGENTS.md`: the Clusters pair reads your `judge_input` and will import your LLM
    module.
 4. `../clustering/DESIGN.md` (their summarizer, Q2–Q4 and Q11, uses your LLM module).
-5. `tripwire/poller/laminar.py` (the Laminar SQL client you'll reuse), `traffic/tau-bench/README.md`.
+5. `tripwire/poller/laminar.py` (the Laminar SQL client you'll reuse), and tau-traffic's README (`tau-bench/` in
+   [tripwire-traffic-generators](https://github.com/tripwire-capstone/tripwire-traffic-generators)).
 
 Then propose the first PR (B1, below) before writing code. Walk the person you're working with through
 the core logic of each piece before writing it.
@@ -100,7 +101,7 @@ Laminar v0.3.3's SQL API (verified against its source):
 - Values go in as SQL `parameters`, never pasted into the query text (as the poller does).
 
 **Fixture script** (e.g. `python -m tripwire.judge.export_fixtures --session ... --limit 50`): run
-tau-traffic in **turn mode** (`traffic/tau-bench/`, retail domain is cheapest), then save each trace's
+tau-traffic in **turn mode** (`tau-bench/` in tripwire-traffic-generators, retail domain is cheapest), then save each trace's
 spans and earlier turns as one JSON file in `tests/fixtures/traces/`. Include a few errored traces and a
 few multi-turn conversations. Tests read fixtures through a fake Laminar client, never the network.
 
