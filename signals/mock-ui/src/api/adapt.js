@@ -293,14 +293,20 @@ function userText(value) {
   return last ? contentText(last.content) : displayText(value);
 }
 
-// A span's input split in two: its system prompt (folded in the Steps view) and the rest, as text.
-function splitSystem(value) {
+// A span's input split in three, for the Steps view: its system prompt, the earlier messages (both folded),
+// and what's new in this step, from the user's latest message on. Each part is text; null when it's empty.
+function splitInput(value) {
   const messages = messagesIn(value);
-  const system = messages?.filter((m) => m.role === "system") ?? [];
-  if (!system.length) return { system: null, rest: displayText(value) };
+  if (!messages) return { system: null, earlier: null, earlierCount: 0, latest: displayText(value) };
+  const system = messages.filter((m) => m.role === "system");
+  const rest = messages.filter((m) => m.role !== "system");
+  const cut = Math.max(rest.map((m) => m.role).lastIndexOf("user"), 0);
+  const earlier = rest.slice(0, cut);
   return {
-    system: system.map((m) => contentText(m.content)).join("\n\n"),
-    rest: displayText(messages.filter((m) => m.role !== "system")),
+    system: system.length ? system.map((m) => contentText(m.content)).join("\n\n") : null,
+    earlier: earlier.length ? displayText(earlier) : null,
+    earlierCount: earlier.length,
+    latest: displayText(rest.slice(cut)),
   };
 }
 
@@ -324,7 +330,7 @@ export function traceFromApi(t) {
   };
 
   const spans = t.spans.map((s) => {
-    const { system, rest } = splitSystem(s.input);
+    const { system, earlier, earlierCount, latest } = splitInput(s.input);
     return {
       id: s.span_id,
       name: s.name,
@@ -339,7 +345,9 @@ export function traceFromApi(t) {
       error: s.error,
       evidence: s.evidence,
       system,
-      input: rest,
+      earlier,
+      earlierCount,
+      input: latest,
       output: s.output == null ? null : displayText(s.output),
     };
   });
