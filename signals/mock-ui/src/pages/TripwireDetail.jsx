@@ -3,7 +3,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert, Anchor, Badge, Box, Breadcrumbs, Button, Checkbox, CloseButton, Code, Collapse, Divider, Drawer, Group, Kbd,
-  Menu, Pagination, Paper, SegmentedControl, Skeleton, Stack, Table, Text, TextInput, Title, Tooltip, UnstyledButton,
+  List, Menu, Pagination, Paper, SegmentedControl, Skeleton, Stack, Table, Text, TextInput, Title, Tooltip, UnstyledButton,
 } from '@mantine/core';
 import {
   IconAlertCircle, IconAlertTriangle, IconChevronDown, IconChevronRight, IconFlag, IconRefresh, IconRobot, IconTool,
@@ -649,6 +649,72 @@ function Folder({ label, children, open: startOpen = false }) {
   );
 }
 
+// A small Markdown reader for chat text: paragraphs, headings, lists, code blocks, and **bold**, *italic*,
+// `code` and [links](https://...). It builds React elements, so text from a trace is never run as HTML.
+const MD_INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|\*[^*\s][^*\n]*\*)/g;
+const MD_BULLET = /^\s*[-*•]\s+/;
+const MD_NUMBER = /^\s*\d+[.)]\s+/;
+const MD_BLOCK_START = /^(#{1,6}\s|\s*```|\s*[-*•]\s|\s*\d+[.)]\s)/;
+
+function mdInline(text) {
+  return text.split(MD_INLINE).map((part, i) => {
+    if (i % 2 === 0) return part;
+    if (part.startsWith('**')) return <strong key={i}>{mdInline(part.slice(2, -2))}</strong>;
+    if (part.startsWith('`')) return <Code key={i}>{part.slice(1, -1)}</Code>;
+    if (part.startsWith('[')) {
+      const [, label, url] = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+      return /^https?:\/\//.test(url)
+        ? <Anchor key={i} href={url} target="_blank" rel="noreferrer" inherit>{label}</Anchor>
+        : label;
+    }
+    return <em key={i}>{mdInline(part.slice(1, -1))}</em>;
+  });
+}
+
+function Markdown({ text }) {
+  const lines = String(text ?? '').split('\n');
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const key = blocks.length;
+    if (!line.trim()) { i += 1; continue; }
+    if (line.trim().startsWith('```')) {
+      const code = [];
+      for (i += 1; i < lines.length && !lines[i].trim().startsWith('```'); i += 1) code.push(lines[i]);
+      i += 1;
+      blocks.push(<Code key={key} block style={{ whiteSpace: 'pre-wrap' }}>{code.join('\n')}</Code>);
+      continue;
+    }
+    const heading = line.match(/^#{1,6}\s+(.*)$/);
+    if (heading) {
+      blocks.push(<Text key={key} size="sm" fw={700}>{mdInline(heading[1])}</Text>);
+      i += 1;
+      continue;
+    }
+    if (MD_BULLET.test(line) || MD_NUMBER.test(line)) {
+      const ordered = MD_NUMBER.test(line);
+      const marker = ordered ? MD_NUMBER : MD_BULLET;
+      const items = [];
+      for (; i < lines.length && marker.test(lines[i]); i += 1) items.push(lines[i].replace(marker, ''));
+      blocks.push(
+        <List key={key} size="sm" type={ordered ? 'ordered' : 'unordered'} spacing={2}>
+          {items.map((item, j) => <List.Item key={j}>{mdInline(item)}</List.Item>)}
+        </List>,
+      );
+      continue;
+    }
+    const para = [line];
+    for (i += 1; i < lines.length && lines[i].trim() && !MD_BLOCK_START.test(lines[i]); i += 1) para.push(lines[i]);
+    blocks.push(
+      <Text key={key} size="sm" style={{ wordBreak: 'break-word' }}>
+        {para.map((p, j) => <span key={j}>{j > 0 && <br />}{mdInline(p)}</span>)}
+      </Text>,
+    );
+  }
+  return <Stack gap={6}>{blocks}</Stack>;
+}
+
 function Bubble({ user = false, flagged = false, muted = false, children }) {
   return (
     <Group justify={user ? 'flex-end' : 'flex-start'} align="flex-start" gap={6} wrap="nowrap">
@@ -656,7 +722,7 @@ function Bubble({ user = false, flagged = false, muted = false, children }) {
       <Box px="sm" py={8} maw="80%" bg={user ? 'teal.9' : 'dark.5'}
         style={{ borderRadius: 'var(--mantine-radius-lg)', opacity: muted ? 0.6 : 1,
           border: `1px solid ${flagged ? cssColor('red.6') : 'transparent'}` }}>
-        <Text size="sm" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{children}</Text>
+        <Markdown text={children} />
         {flagged && <Group gap={4} mt={4}><Flag /><Text size="xs" c="red.4">Evidence</Text></Group>}
       </Box>
       {user && <IconUser {...ICON} color={cssColor('dark.2')} style={{ flexShrink: 0, marginTop: 6 }} />}
