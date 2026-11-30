@@ -4,12 +4,13 @@ and the Settings page's keys (settings.py).
 Run: uvicorn tripwire.api.app:app --host 0.0.0.0 --port 8080
 """
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
 import psycopg
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from psycopg.rows import dict_row
@@ -20,7 +21,11 @@ from ..clusterer.sql import leaf_cluster
 from ..judge.config import JudgeModelConfigError, configured_judge_model
 from ..judge.judge import judge
 from ..judge.types import JudgeError, SignalVersion, TraceRow
-from ..judge.laminar import JudgeLaminarSQL
+from ..judge.fetch import _span_parameters, fetch_earlier_turns_async, fetch_spans_async
+from ..judge.laminar import JudgeLaminarSQL, LaminarUnavailable
+from ..judge.render import _decode, _exception_details
+from ..poller.laminar import LaminarError
+from ..poller.poll import ROOT_PARENT_ID, parse_laminar_time
 from ..project_keys import LABELS, project_key
 from ..signal_templates import TEMPLATES
 from .db import get_conn
@@ -906,6 +911,126 @@ def test_run(body: TestRunIn, conn=Depends(get_conn), judge_fn=Depends(get_judge
                              span_ids=f.span_ids) for f in result.findings],
         analysis=result.analysis, model=result.model, input_tokens=u.input_tokens,
         cached_input_tokens=u.cached_input_tokens, output_tokens=u.output_tokens, cost_usd=u.cost_usd)
+
+
+# ------------------------------------------------------------------ an event's trace, read live from Laminar
+# Traces stay in Laminar: the event panel asks for one when it opens. Nothing here is stored.
+
+class TraceSpanOut(BaseModel):
+    span_id: str
+    parent_span_id: str | None   # None for the trace's root span (the turn itself)
+    name: str
+    span_type: str               # Laminar's: LLM, TOOL, DEFAULT, ...
+    started_at: datetime
+    ended_at: datetime
+    status: str | None
+    model: str | None
+    input: Any                   # decoded JSON when Laminar stored JSON, else the text
+    output: Any
+    error: str | None            # "Type: message" from the span's exception event, when it failed
+    input_tokens: int | None
+    output_tokens: int | None
+    cost_usd: float | None
+    evidence: bool               # the judge cited this span for the event
+
+
+class EarlierTurnOut(BaseModel):
+    input: Any
+    output: Any
+
+
+class TraceOut(BaseModel):
+    laminar_trace_id: str
+    spans: list[TraceSpanOut]            # start-time order
+    earlier_turns: list[EarlierTurnOut]  # up to 5 earlier turns of the same session, oldest first
+
+
+EVENT_TRACE_SQL = """
+SELECT t.laminar_trace_id::text, t.started_at, t.session_id, e.span_ids, p.laminar_api_url, p.id
+FROM signal_events e
+JOIN traces t ON t.id = e.trace_id
+JOIN projects p ON p.id = t.project_id
+WHERE e.id = %s
+"""
+
+# Token and cost columns, kept out of the judge's SPANS_SQL so an older Laminar without them
+# can't break judging: if this query fails, the trace is shown without them.
+SPAN_USAGE_SQL = """
+SELECT span_id, input_tokens, output_tokens, total_cost
+FROM spans
+WHERE trace_id = {trace_id:UUID}
+  AND start_time >= toDateTime64({since:String}, 6, 'UTC')
+"""
+
+TRACE_FETCH_SECONDS = 15
+
+
+async def _fetch_trace(laminar, trace_id, started_at, session_id):
+    deadline = asyncio.get_running_loop().time() + TRACE_FETCH_SECONDS
+    try:
+        spans = await fetch_spans_async(laminar, trace_id, started_at, deadline=deadline)
+        earlier = await fetch_earlier_turns_async(laminar, session_id, started_at, deadline=deadline)
+        try:
+            usage = await laminar.query(SPAN_USAGE_SQL, _span_parameters(trace_id, started_at),
+                                        deadline=deadline)
+        except LaminarUnavailable:
+            raise
+        except LaminarError as e:
+            log.warning("trace %s: no token/cost columns (%s); showing the trace without them", trace_id, e)
+            usage = []
+    finally:
+        await laminar.aclose()
+    return spans, earlier, {row["span_id"]: row for row in usage}
+
+
+def fetch_trace(api_key, api_url, trace_id, started_at, session_id):
+    """Spans, earlier turns and per-span usage of one trace, from Laminar."""
+    return asyncio.run(_fetch_trace(JudgeLaminarSQL(api_key, api_url), trace_id, started_at, session_id))
+
+
+def get_trace_fetcher():
+    """The Laminar fetch to call. Tests replace this with a fake."""
+    return fetch_trace
+
+
+def _span_out(span, usage, evidence):
+    failed = span["status"] == "error"
+    return TraceSpanOut(
+        span_id=span["span_id"],
+        parent_span_id=None if span["parent_span_id"] == ROOT_PARENT_ID else span["parent_span_id"],
+        name=span["name"], span_type=span["span_type"],
+        started_at=parse_laminar_time(span["started_utc"]), ended_at=parse_laminar_time(span["ended_utc"]),
+        status=span["status"], model=span.get("model") or None,
+        input=_decode(span["input"]), output=_decode(span["output"]),
+        error=(_exception_details(span.get("events")) or None) if failed else None,
+        input_tokens=usage.get("input_tokens") or None, output_tokens=usage.get("output_tokens") or None,
+        cost_usd=usage.get("total_cost") or None,
+        evidence=span["span_id"] in evidence)
+
+
+@app.get("/api/events/{event_id}/trace", response_model=TraceOut)
+def event_trace(event_id: int, conn=Depends(get_conn), fetch=Depends(get_trace_fetcher)):
+    """The event's trace for the event panel: its spans (cited ones marked) and earlier turns."""
+    row = conn.execute(EVENT_TRACE_SQL, (event_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "event not found")
+    laminar_id, started_at, session_id, span_ids, api_url, project_id = row
+    key = project_key(conn, project_id, "laminar")
+    if key.value is None:
+        raise HTTPException(503, f"No {LABELS['laminar']} key yet: add it in Settings, then try again.")
+    try:
+        spans, earlier, usage = fetch(key.value, api_url, laminar_id, started_at, session_id)
+    except (LaminarUnavailable, TimeoutError):
+        raise HTTPException(502, "Laminar didn't respond. Try again in a moment.")
+    except LookupError:
+        raise HTTPException(404, "Laminar has no spans for this trace. It may have been deleted.")
+    except LaminarError as e:
+        raise HTTPException(502, f"Laminar refused the request ({e}). Check the Laminar key in Settings.")
+    evidence = set(span_ids or [])
+    return TraceOut(
+        laminar_trace_id=laminar_id,
+        spans=[_span_out(s, usage.get(s["span_id"], {}), evidence) for s in spans],
+        earlier_turns=[EarlierTurnOut(input=_decode(t["input"]), output=_decode(t["output"])) for t in earlier])
 
 
 # Settings page: Slack (slack_settings.py) before the keys' /{kind} routes (settings.py), so
