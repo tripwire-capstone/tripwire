@@ -197,8 +197,11 @@ export const overviewFromApi = (body) => ({
     id: s.id,
     name: s.name,
     problemEvents: s.problem_events,
-    cost: s.cost_usd,
+    cost: s.cost_usd,                       // runCost + clusteringCost
+    runCost: s.run_cost_usd,
+    clusteringCost: s.clustering_cost_usd,
     unpricedRuns: s.unpriced_runs,
+    unpricedSummaries: s.unpriced_summaries,
   })),
   problemClusters: body.problem_clusters.map((c) => ({
     id: c.id,
@@ -213,6 +216,7 @@ export const overviewFromApi = (body) => ({
     count: r.problem_events,
   })),
   runCounts: runCountsFromApi(body.run_counts),
+  pricesAsOf: body.prices_as_of,             // 'YYYY-MM-DD': date of the price list behind the costs
 });
 
 // Settings: which key each provider uses. source is "saved", "environment" or "missing".

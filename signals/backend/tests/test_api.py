@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 
 import pytest
@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 
 from tripwire.api.app import app, get_judge
 from tripwire.api.db import get_conn
+from tripwire.llm.prices import as_of as prices_as_of
 from tripwire.judge.types import Finding, JudgeError, JudgeResult, Usage
 
 VALID = {
@@ -221,8 +222,9 @@ def test_health(client):
 
 
 def add_turn(conn, version_id, *, events=0, hours_ago=1, severity="warning", cost=0.01, status="done",
-             payload=None, error=None):
-    """A trace that ended `hours_ago`, a run of `version_id` on it, and `events` events."""
+             payload=None, error=None, input_tokens=None):
+    """A trace that ended `hours_ago`, a run of `version_id` on it, and `events` events.
+    `input_tokens` set = the run made a paid call (so a NULL cost means "not priced")."""
     project = conn.execute("SELECT id FROM projects").fetchone()[0]
     trace_id, laminar_id = conn.execute(
         """INSERT INTO traces (project_id, laminar_trace_id, started_at, ended_at, status)
@@ -231,11 +233,11 @@ def add_turn(conn, version_id, *, events=0, hours_ago=1, severity="warning", cos
            RETURNING id, laminar_trace_id::text""", (project, hours_ago, hours_ago)).fetchone()
     run_id = conn.execute(
         """INSERT INTO signal_runs (trace_id, signal_version_id, status, attempts, finished_at, cost_usd,
-                                    last_error, lease_until)
+                                    last_error, lease_until, input_tokens)
            VALUES (%s, %s, %s, 1, CASE WHEN %s IN ('done', 'failed') THEN now() END, %s, %s,
-                   CASE WHEN %s = 'running' THEN now() + interval '1 minute' END)
+                   CASE WHEN %s = 'running' THEN now() + interval '1 minute' END, %s)
            RETURNING id""",
-        (trace_id, version_id, status, status, cost, error, status)).fetchone()[0]
+        (trace_id, version_id, status, status, cost, error, status, input_tokens)).fetchone()[0]
     for i in range(events):
         conn.execute(
             """INSERT INTO signal_events (run_id, trace_id, signal_version_id, finding_index, severity,
@@ -487,7 +489,7 @@ def test_overview_counts_problems_cost_and_finished_runs(client, conn):
     first = create(client).json()
     second = create(client, name="Other").json()
     trace, _ = add_turn(conn, first["version_id"], events=2, severity="critical", cost=0.02)
-    add_turn(conn, first["version_id"], events=1, severity="info", cost=None)      # unpriced
+    add_turn(conn, first["version_id"], events=1, severity="info", cost=None, input_tokens=500)  # unpriced
     add_turn(conn, second["version_id"], status="pending", cost=None)              # unfinished
     cluster = add_cluster(conn, first["id"], event_ids(conn, trace))
 
@@ -500,6 +502,88 @@ def test_overview_counts_problems_cost_and_finished_runs(client, conn):
         [(cluster, 2, "Made-up facts")]
     assert sum(c["problem_events"] for c in body["problem_counts"]) == 2
     assert sum(b["event"] + b["nothing"] + b["failed"] for b in body["run_counts"]) == 2
+
+
+# ------------------------------------------------------------------ Home: cost by signal
+
+def add_summary(conn, event_id, *, cost=0.001, status="done", input_tokens=400):
+    """The clusterer's summary row for an event (done: has a summary; failed: bad output).
+    `input_tokens=None` = no call was ever recorded (no tokens at all, like a crash before calling)."""
+    done = status == "done"
+    conn.execute(
+        """INSERT INTO event_summaries (event_id, status, summary, model, prompt_version, attempts,
+                                        error_kind, last_error, input_tokens, cached_input_tokens,
+                                        output_tokens, cost_usd, finished_at)
+           VALUES (%s, %s, %s, 'gpt-6-luna', 5, %s, %s, %s, %s, %s, %s, %s,
+                   CASE WHEN %s <> 'pending' THEN now() END)""",
+        (event_id, status, "A summary." if done else None, 0 if status == "pending" else 1,
+         "bad_output" if status == "failed" else None, "bad json" if status == "failed" else None,
+         input_tokens, None if input_tokens is None else 0, None if input_tokens is None else 20,
+         cost, status))
+
+
+def cost_of(client, name, **params):
+    body = client.get("/api/overview", params={"bucket_minutes": 60, **params}).json()
+    return {s["name"]: s for s in body["signals"]}[name]
+
+
+def test_signal_cost_is_runs_plus_clustering(client, conn):
+    signal = create(client).json()
+    trace, _ = add_turn(conn, signal["version_id"], events=2, cost=0.02)
+    first, second = event_ids(conn, trace)
+    add_summary(conn, first, cost=0.004)
+    add_summary(conn, second, cost=0.003)
+    row = cost_of(client, "Made-up facts")
+    assert (row["run_cost_usd"], row["clustering_cost_usd"], row["cost_usd"]) == \
+        pytest.approx((0.02, 0.007, 0.027))
+
+
+def test_summary_counts_in_its_traces_range_even_if_made_later(client, conn):
+    # Trace ended 10 days ago (outside the default 7 days), summarized now: counted 10 days ago.
+    signal = create(client).json()
+    trace, _ = add_turn(conn, signal["version_id"], events=1, cost=0.02, hours_ago=24 * 10)
+    add_summary(conn, event_ids(conn, trace)[0], cost=0.004)
+    assert cost_of(client, "Made-up facts")["clustering_cost_usd"] == 0
+    since = datetime.now(timezone.utc) - timedelta(days=11)
+    old = cost_of(client, "Made-up facts", since=since.isoformat())
+    assert (old["run_cost_usd"], old["clustering_cost_usd"]) == pytest.approx((0.02, 0.004))
+
+
+def test_pending_summary_isnt_counted_but_a_failed_one_is(client, conn):
+    signal = create(client).json()
+    trace, _ = add_turn(conn, signal["version_id"], events=2, cost=0.0)
+    first, second = event_ids(conn, trace)
+    add_summary(conn, first, status="pending", cost=0.005)       # paid for a retried attempt, not finished
+    add_summary(conn, second, status="failed", cost=0.002)       # bad output: still paid for
+    assert cost_of(client, "Made-up facts")["clustering_cost_usd"] == pytest.approx(0.002)
+
+
+def test_unpriced_means_a_paid_call_with_unknown_cost_not_zero(client, conn):
+    signal = create(client).json()
+    trace, _ = add_turn(conn, signal["version_id"], events=2, cost=None, input_tokens=900)   # paid, unpriced
+    add_turn(conn, signal["version_id"], status="failed", cost=None, error="no key")        # never called
+    first, second = event_ids(conn, trace)
+    add_summary(conn, first, cost=None)                           # paid, unpriced
+    add_summary(conn, second, status="failed", cost=None, input_tokens=None)  # crashed before calling
+    row = cost_of(client, "Made-up facts")
+    assert (row["unpriced_runs"], row["unpriced_summaries"]) == (1, 1)
+    assert (row["run_cost_usd"], row["clustering_cost_usd"], row["cost_usd"]) == (0, 0, 0)
+
+
+def test_signals_costs_dont_mix(client, conn):
+    first = create(client).json()
+    second = create(client, name="Other").json()
+    trace, _ = add_turn(conn, first["version_id"], events=1, cost=0.02)
+    add_summary(conn, event_ids(conn, trace)[0], cost=0.004)
+    add_turn(conn, second["version_id"], cost=0.05)
+    assert cost_of(client, "Made-up facts")["cost_usd"] == pytest.approx(0.024)
+    assert (cost_of(client, "Other")["cost_usd"], cost_of(client, "Other")["clustering_cost_usd"]) == \
+        pytest.approx((0.05, 0))
+
+
+def test_overview_says_which_price_list_the_costs_use(client):
+    body = client.get("/api/overview", params={"bucket_minutes": 60}).json()
+    assert body["prices_as_of"] == prices_as_of()
 
 
 def test_day_buckets_start_at_local_midnight_in_the_given_zone(client, conn):
