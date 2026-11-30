@@ -82,6 +82,11 @@ can decide what it shows. Data that already exists and could go in it:
 - **`signal_runs.analysis`**: the judge's reasoning. It covers the **whole run**, and a run can produce up
   to 5 events, so label it that way or it reads as an explanation of this one event.
 
+**The trace** is shown in the drawer too: `useEventTrace(eventId)` calls `GET /api/events/{id}/trace`,
+which reads the spans and up to 5 earlier turns live from Laminar (nothing is stored), marks the spans in
+`span_ids` as evidence, and adds each span's error, tokens and cost. `traceFromApi` (`adapt.js`) turns it
+into the Transcript (chat) and Steps (span timing) views.
+
 Adding a field takes four small steps: a column in `EVENT_COLUMNS` (`tripwire/api/app.py`), a field on
 `EventOut`, one line in `eventFromApi` (`src/api/adapt.js`), and the display in `EventDrawer`
 (`src/pages/TripwireDetail.jsx`).

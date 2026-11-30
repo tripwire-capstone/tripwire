@@ -54,6 +54,8 @@ export const listRuns = (id, range, filters) =>
   request("GET", `/signals/${id}/runs?${query(range, filters)}`);
 export const countRuns = (id, range, bucketMinutes, filters) =>
   request("GET", `/signals/${id}/run-counts?${query(range, { ...filters, bucket_minutes: bucketMinutes, tz: browserZone() })}`);
+// An event's trace, read live from Laminar: { laminar_trace_id, spans, earlier_turns }.
+export const getEventTrace = (eventId) => request("GET", `/events/${eventId}/trace`);
 export const listClusters = (id, range) => request("GET", `/signals/${id}/clusters?${query(range)}`);
 export const getOverview = (range, bucketMinutes) =>
   request("GET", `/overview?${query(range, { bucket_minutes: bucketMinutes, tz: browserZone() })}`);

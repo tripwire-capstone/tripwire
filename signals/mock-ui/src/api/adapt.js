@@ -240,3 +240,138 @@ export function settingsFromApi(s) {
     openai: keyFromApi(s.openai),
   };
 }
+
+// ------------------------------------------------------------------ an event's trace
+// GET /api/events/{id}/trace -> what the event panel's Transcript and Steps views show. Laminar keeps a
+// span's input and output in whatever layout the app's library produced, so this is the one place that
+// knows those layouts (plain text, chat messages, OpenAI choices, JSON).
+
+const SPAN_TYPE = { LLM: "LLM", TOOL: "Tool" };
+
+// The message objects in a value, or null when it isn't a list of chat messages.
+function messagesIn(value) {
+  if (!Array.isArray(value) || value.length === 0) return null;
+  const messages = value.map((item) => (item && typeof item === "object" && item.message ? item.message : item));
+  return messages.every((m) => m && typeof m === "object" && "role" in m) ? messages : null;
+}
+
+const contentText = (content) =>
+  typeof content === "string" ? content : content == null ? "" : JSON.stringify(content);
+
+// Any input or output as readable text: chat messages as "role: text" lines, other JSON indented.
+function displayText(value) {
+  if (value == null) return "";
+  if (typeof value === "string") return value;
+  const messages = messagesIn(value);
+  if (messages) {
+    return messages
+      .map((m) => {
+        const calls = (m.tool_calls ?? []).map((c) => `${c.function?.name ?? "tool"}(${contentText(c.function?.arguments)})`);
+        return `${m.role}: ${[contentText(m.content), ...calls].filter(Boolean).join("\n")}`;
+      })
+      .join("\n\n");
+  }
+  return JSON.stringify(value, null, 2);
+}
+
+// What the assistant said in a span's output ("" when it only called tools).
+function assistantText(value) {
+  if (typeof value === "string") return value.trim();
+  const messages = messagesIn(value);
+  if (!messages) return "";
+  return messages
+    .filter((m) => m.role === "assistant" && typeof m.content === "string" && m.content.trim())
+    .map((m) => m.content.trim())
+    .join("\n\n");
+}
+
+// What the user said: the turn's input, or the last user message in a list of messages.
+function userText(value) {
+  if (typeof value === "string") return value;
+  const messages = messagesIn(value);
+  const last = messages?.filter((m) => m.role === "user").at(-1);
+  return last ? contentText(last.content) : displayText(value);
+}
+
+function systemPrompt(spans) {
+  for (const s of spans) {
+    const system = s.span_type === "LLM" ? messagesIn(s.input)?.find((m) => m.role === "system") : null;
+    if (system) return contentText(system.content);
+  }
+  return "";
+}
+
+export function traceFromApi(t) {
+  const startOf = (s) => Date.parse(s.started_at);
+  const t0 = Math.min(...t.spans.map(startOf));
+  const seconds = (iso) => (Date.parse(iso) - t0) / 1000;
+  const byId = Object.fromEntries(t.spans.map((s) => [s.span_id, s]));
+  const depthOf = (s) => {
+    let depth = 0;
+    for (let p = s.parent_span_id; p && byId[p] && depth < 20; p = byId[p].parent_span_id) depth += 1;
+    return depth;
+  };
+
+  const spans = t.spans.map((s) => ({
+    id: s.span_id,
+    name: s.name,
+    type: s.parent_span_id === null ? "Turn" : SPAN_TYPE[s.span_type] ?? "Step",
+    depth: depthOf(s),
+    start: seconds(s.started_at),
+    end: seconds(s.ended_at),
+    status: s.status ?? "success",
+    model: s.model,
+    tokens: (s.input_tokens ?? 0) + (s.output_tokens ?? 0) || null,
+    cost: s.cost_usd,
+    error: s.error,
+    evidence: s.evidence,
+    input: displayText(s.input),
+    output: s.output == null ? null : displayText(s.output),
+  }));
+
+  // The turn as a chat, in start order: assistant messages and tool calls between the user's message
+  // and the reply. A tool call is flagged when it, or the LLM call that made it, is evidence.
+  const root = t.spans.find((s) => s.parent_span_id === null) ?? t.spans[0];
+  const items = [];
+  let lastLlm = null;
+  for (const s of t.spans) {
+    if (s === root) continue;
+    if (s.span_type === "LLM") {
+      lastLlm = s;
+      const text = assistantText(s.output);
+      if (text) items.push({ kind: "message", id: s.span_id, text, flagged: s.evidence });
+    } else if (s.span_type === "TOOL") {
+      items.push({
+        kind: "tool", id: s.span_id, name: s.name,
+        args: displayText(s.input), result: s.output == null ? null : displayText(s.output),
+        error: s.error, failed: s.status === "error",
+        seconds: (Date.parse(s.ended_at) - startOf(s)) / 1000,
+        flagged: s.evidence || Boolean(lastLlm?.evidence),
+      });
+    }
+  }
+  if (!items.some((i) => i.kind === "message") && root.output != null) {
+    items.push({ kind: "message", id: `${root.span_id}-reply`, text: assistantText(root.output) || displayText(root.output), flagged: root.evidence });
+  }
+
+  return {
+    traceId: t.laminar_trace_id,
+    spans,
+    chat: {
+      system: systemPrompt(t.spans),
+      user: userText(root.input),
+      userFlagged: root.evidence,
+      items,
+      earlier: t.earlier_turns.map((turn) => ({
+        user: userText(turn.input),
+        assistant: assistantText(turn.output) || displayText(turn.output),
+      })),
+    },
+    totals: {
+      seconds: Math.max(0, ...spans.map((s) => s.end)),
+      tokens: spans.reduce((n, s) => n + (s.tokens ?? 0), 0),
+      cost: spans.some((s) => s.cost != null) ? spans.reduce((n, s) => n + (s.cost ?? 0), 0) : null,
+      errors: spans.filter((s) => s.status === "error").length,
+    },
+  };
+}
