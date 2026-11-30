@@ -710,8 +710,8 @@ function SpanRow({ span, total, selected, onClick }) {
   const width = total ? Math.max(((span.end - span.start) / total) * 100, 2) : 100;
   return (
     <UnstyledButton onClick={onClick} px="sm" py={6} w="100%"
-      bg={selected ? 'teal.light' : failed ? 'red.light' : undefined}
-      style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 7.5rem 6rem', gap: 'var(--mantine-spacing-sm)',
+      style={{ background: selected ? 'var(--mantine-color-teal-light)' : failed ? 'var(--mantine-color-red-light)' : undefined,
+        display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 7.5rem 6rem', gap: 'var(--mantine-spacing-sm)',
         alignItems: 'center', borderTop: `1px solid ${cssColor('dark.4')}` }}>
       <Group gap={6} wrap="nowrap" pl={span.depth * 16} style={{ minWidth: 0 }}>
         <Badge size="xs" variant="light" color={SPAN_COLOR[span.type]}>{span.type}</Badge>
