@@ -794,6 +794,26 @@ function SpanRow({ span, total, selected, onClick }) {
   );
 }
 
+// A tool result longer than this shows as a short preview in a step's input, with "Show all".
+const LONG_TOOL_RESULT = 300;
+const TOOL_PREVIEW = 100;
+
+function InputPart({ part }) {
+  const long = part.role === 'tool' && part.text.length > LONG_TOOL_RESULT;
+  const [open, setOpen] = useState(false);
+  const prefix = part.role ? `${part.role}: ` : '';
+  if (!long) return `${prefix}${part.text}`;
+  return (
+    <>
+      {prefix}{open ? part.text : `${part.text.slice(0, TOOL_PREVIEW)}…`}
+      {'\n'}
+      <Anchor component="button" type="button" size="xs" onClick={() => setOpen((o) => !o)}>
+        {open ? 'Show less' : `Show all (${part.text.length.toLocaleString()} characters)`}
+      </Anchor>
+    </>
+  );
+}
+
 function SpanDetail({ span }) {
   const failed = span.status === 'error';
   const facts = [
@@ -839,7 +859,11 @@ function SpanDetail({ span }) {
           </Folder>
         </Box>
       )}
-      <Code block mb="sm" style={{ whiteSpace: 'pre-wrap' }}>{span.input || '(empty)'}</Code>
+      <Code block mb="sm" style={{ whiteSpace: 'pre-wrap' }}>
+        {span.input.length === 0 ? '(empty)' : span.input.map((part, i) => (
+          <span key={i}>{i > 0 && '\n\n'}<InputPart part={part} /></span>
+        ))}
+      </Code>
       <Label>Output</Label>
       <Code block style={{ whiteSpace: 'pre-wrap' }}>{span.output ?? (failed ? '(no output: the call failed)' : '(empty)')}</Code>
     </Paper>

@@ -263,15 +263,14 @@ function displayText(value) {
   if (value == null) return "";
   if (typeof value === "string") return value;
   const messages = messagesIn(value);
-  if (messages) {
-    return messages
-      .map((m) => {
-        const calls = (m.tool_calls ?? []).map((c) => `${c.function?.name ?? "tool"}(${contentText(c.function?.arguments)})`);
-        return `${m.role}: ${[contentText(m.content), ...calls].filter(Boolean).join("\n")}`;
-      })
-      .join("\n\n");
-  }
+  if (messages) return messages.map((m) => `${m.role}: ${messageText(m)}`).join("\n\n");
   return JSON.stringify(value, null, 2);
+}
+
+// One chat message's text, with any tool calls it makes as name(arguments) lines.
+function messageText(m) {
+  const calls = (m.tool_calls ?? []).map((c) => `${c.function?.name ?? "tool"}(${contentText(c.function?.arguments)})`);
+  return [contentText(m.content), ...calls].filter(Boolean).join("\n");
 }
 
 // What the assistant said in a span's output ("" when it only called tools).
@@ -294,10 +293,14 @@ function userText(value) {
 }
 
 // A span's input split in three, for the Steps view: its system prompt, the earlier messages (both folded),
-// and what's new in this step, from the user's latest message on. Each part is text; null when it's empty.
+// and what's new in this step, from the user's latest message on. The system prompt and earlier messages
+// are text (null when empty); what's new is a list of { role, text } (role is null for input that isn't chat).
 function splitInput(value) {
   const messages = messagesIn(value);
-  if (!messages) return { system: null, earlier: null, earlierCount: 0, latest: displayText(value) };
+  if (!messages) {
+    const text = displayText(value);
+    return { system: null, earlier: null, earlierCount: 0, latest: text ? [{ role: null, text }] : [] };
+  }
   const system = messages.filter((m) => m.role === "system");
   const rest = messages.filter((m) => m.role !== "system");
   const cut = Math.max(rest.map((m) => m.role).lastIndexOf("user"), 0);
@@ -306,7 +309,7 @@ function splitInput(value) {
     system: system.length ? system.map((m) => contentText(m.content)).join("\n\n") : null,
     earlier: earlier.length ? displayText(earlier) : null,
     earlierCount: earlier.length,
-    latest: displayText(rest.slice(cut)),
+    latest: rest.slice(cut).map((m) => ({ role: m.role, text: messageText(m) })),
   };
 }
 
