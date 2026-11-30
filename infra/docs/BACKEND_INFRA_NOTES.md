@@ -152,3 +152,38 @@ All five items are built, in `infra/stack/tripwire.tf` unless noted:
 | 5 | `aws_ssm_parameter.tripwire_database_url` | **Open question answered:** Tripwire gets its own `tripwire` database and user on Laminar's existing RDS instance (not its own instance). The migration task (`tripwire/migrate.py`) creates them as the master user; the services connect as `tripwire` |
 
 Rules for teammates now that the backend runs on AWS: `TRIPWIRE_ON_AWS_RULES.md`.
+
+## DNS providers other than Route 53 (Nov 30, 2026: `nestor-aws-work`)
+
+Cloudflare and other providers already worked (deploy makes a Route 53 zone for the Laminar address and waits
+for the user's NS records); these changes stop users getting stuck. Tested end to end with a Cloudflare domain.
+
+| Change | Where | Why |
+|---|---|---|
+| `init` refuses an address that's already its own DNS zone; asks before one with A/AAAA/CNAME records | `cli/src/aws/dns.ts`, `commands/init.ts` | Otherwise deploy waits on NS records that can never take effect |
+| Cloudflare gets click-by-click NS steps (`dnsProvider` saved in `tripwire.json`) | `dns.ts`, `commands/deploy.ts` | Most non-Route 53 users are on Cloudflare |
+| The DNS wait says how long it takes and stops after 1 hour | `dns.ts`, `deploy.ts` | It used to wait forever; a rerun picks up the wait |
+| A `CAA_ERROR` failure explains the CAA record to add | `cli/src/ui/applyProgress.ts` | Terraform's error alone doesn't say what to fix |
+| Alarm when the certificate has under 30 days left | `infra/stack/alerts.tf` | ACM renews at 45 days; under 30 means renewal failed |
+
+## Rightsizing (Nov 30, 2026: not done yet)
+
+Current sizes are first guesses, not measured. Sizing waits until the team settles the target user and their
+load (traces per day), since that's what the sizes depend on.
+
+| Part | Now | Room to shrink |
+|---|---|---|
+| Tripwire poller, notifier, api | 0.25 vCPU / 0.5 GB each | None: Fargate's smallest size |
+| Tripwire runner, clusterer | 0.25 / 1 GB, 0.5 / 1 GB | Maybe (runner to 0.5 GB, clusterer to 0.25 vCPU) |
+| Laminar app-server, frontend | 0.5 / 1 GB each | Maybe (an early test peaked at 18% and 3% memory) |
+| RDS | `db.t4g.micro` | None: smallest Graviton class; the question is whether ~80–110 connections are enough |
+| EC2 data box | `t4g.medium` (4 GB) | None: ClickHouse + Quickwit need about 4 GB; the question is CPU credits under load |
+
+**Why it's low priority:** at best, shrinking saves about $15–25 of ~$180/month (rough estimate). The NAT
+gateway (~$32) and load balancer (~$16–20) cost more, and sizing doesn't touch them.
+
+**How to do it:** deploy, record idle use (ECS, RDS and EC2 metrics in CloudWatch; EC2 memory with `docker stats`
+over SSM), send traces at a few rates (a synthetic trace generator for Laminar, not in this repo yet; real conversations
+for the runner and clusterer, which cost OpenAI calls), then set each size to its peak plus headroom. Sizes
+are variables in `infra/stack/variables.tf` (`task_sizes`, `tripwire_task_sizes`, `data_instance_type`); RDS
+is set in `rds.tf`.
