@@ -2,10 +2,11 @@
 
 *Rules for teammates once the backend runs on AWS: `TRIPWIRE_ON_AWS_RULES.md` (same folder).*
 
-*Started Nov 11, 2026 by the Clusters pair. For whoever adds the Tripwire backend services (poller, runner,
-clusterer, api in `signals/backend/`) to this Terraform. Today `stack/` deploys Laminar only; none of the
-backend services has an ECS task definition yet. Add to this file whenever backend work creates a new
-infrastructure requirement.*
+*Started Nov 11, 2026 by the Clusters pair, as requirements for whoever added the Tripwire backend services
+to this Terraform. **All five items are now built** (see [Status](#status-nov-30-2026-main) at the end): the
+services (poller, runner, clusterer, notifier, api) run on ECS from `stack/tripwire.tf`. Items 1–5 below keep
+the original reasoning; where the design changed since, the item says so. Add to this file whenever backend
+work creates a new infrastructure requirement.*
 
 Each item says **why**, **what to add**, and **where the decision is recorded**.
 
@@ -90,6 +91,12 @@ in `settings.py` and `signals/backend/.env.example`; set only what differs.
 
 ## 4. Clusterer: `OPENAI_API_KEY` as a secret (required)
 
+> **Superseded by the Settings page (SIG-103, Nov 17).** The OpenAI key is no longer an environment
+> variable or an SSM secret on AWS. The user saves it in Tripwire → Settings; it's stored encrypted in the
+> database with `TRIPWIRE_SECRET_KEY`, and the clusterer and runner look it up on every pass
+> (`tripwire/project_keys.py`), so real mode starts without one and waits until it's saved. Outbound HTTPS
+> to OpenAI still goes through the NAT. The original reasoning follows.
+
 **Why.** In real mode (the default) the clusterer's prepare step calls OpenAI: it summarizes each event
 (`SUMMARIZER_MODEL`, default `gpt-6-luna`) and embeds the summary (`text-embedding-3-small`). Without the
 key, the clusterer **refuses to start** (item 3): on ECS the container exits at once and the service keeps
@@ -132,16 +139,16 @@ container) connects through `DATABASE_URL`. Locally that's the compose `db` cont
 | 4 | `OPENAI_API_KEY` from Secrets Manager; outbound HTTPS to OpenAI | clusterer | Yes | Clusters PR 3+4 |
 | 5 | `DATABASE_URL` to RDS, password from Secrets Manager, pgvector | all backend services | Yes | now |
 
-## Status (Nov 16, 2026: branch `tripwire-on-aws`)
+## Status (Nov 30, 2026: `main`)
 
-All five items are in `infra/stack/tripwire.tf`:
+All five items are built, in `infra/stack/tripwire.tf` unless noted:
 
 | # | Where | Notes |
 |---|---|---|
 | 1 | `aws_ecs_task_definition.tripwire["clusterer"]` | `--alive`, same timing as `compose.yaml` |
 | 2 | `aws_cloudwatch_log_metric_filter.clustering_unhealthy` + alarm | Matches `clustering unhealthy:`, ≥ 1 in 10 minutes, to `aws_sns_topic.alerts` |
-| 3 | `local.tripwire_services` / `tripwire_common_env` | Defaults from `settings.py`; nothing exposed as a Terraform variable yet, so no validation ranges to keep in step |
-| 4 | SSM `/<name>/tripwire/openai_api_key` | Written by the CLI (`tripwire deploy` asks for it), referenced by ARN so it never enters Terraform state. SSM SecureString rather than Secrets Manager, like Laminar's other secrets. Shared by the runner (judge) and the clusterer |
+| 3 | `local.tripwire_services` / `tripwire_common_env` | The clusterer's `env` is empty, so it runs on the defaults in `settings.py`; nothing exposed as a Terraform variable, so no validation ranges to keep in step |
+| 4 | Tripwire → Settings (database), not SSM | Since SIG-103 the key is saved on the Settings page, encrypted with `TRIPWIRE_SECRET_KEY` (SSM `/<name>/tripwire/secret_key`, from `persistent/secrets.tf`). Shared by the runner (judge) and the clusterer. The SSM keys older deploys wrote (`openai_api_key`, `laminar_api_key`) are deleted by `tripwire deploy` (`cli/src/aws/oldKeys.ts`) |
 | 5 | `aws_ssm_parameter.tripwire_database_url` | **Open question answered:** Tripwire gets its own `tripwire` database and user on Laminar's existing RDS instance (not its own instance). The migration task (`tripwire/migrate.py`) creates them as the master user; the services connect as `tripwire` |
 
 Rules for teammates now that the backend runs on AWS: `TRIPWIRE_ON_AWS_RULES.md`.

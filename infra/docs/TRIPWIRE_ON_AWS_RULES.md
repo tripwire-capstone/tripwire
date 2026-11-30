@@ -1,6 +1,6 @@
 # Tripwire on AWS: what changed and how to work with it
 
-*Written Nov 16, 2026, with the work on branch `tripwire-on-aws` that deploys the Tripwire backend (poller, runner, clusterer, API + UI) next to Laminar with `tripwire deploy --lite`. Updated Nov 17 for the Settings page (SIG-103), where API keys moved from environment variables to the database: details in [`signals/backend/docs/env_to_db_changes.md`](../../signals/backend/docs/env_to_db_changes.md). Read this if you change `signals/backend`, `signals/mock-ui`, `infra/` or `cli/`.*
+*Written Nov 16, 2026, with the work that deploys the Tripwire backend (poller, runner, clusterer, notifier, API + UI) next to Laminar with `tripwire deploy --lite`. Updated Nov 17 for the Settings page (SIG-103), where API keys moved from environment variables to the database: details in [`signals/backend/docs/env_to_db_changes.md`](../../signals/backend/docs/env_to_db_changes.md). Updated Nov 30 to match `main` after #53 (MCP, Slack notifier, templates). How to run the CLI: [`cli/README.md`](../../cli/README.md). Read this if you change `signals/backend`, `signals/mock-ui`, `infra/` or `cli/`.*
 
 ## In short
 
@@ -14,8 +14,9 @@
 
 ```
 Browser ──► load balancer (Cognito login)
-              ├─ /tripwire/*            ──► Tripwire API container (UI + /api)
+              ├─ /tripwire/api/mcp      ──► Tripwire API container, no Cognito page (checks tokens itself)
               ├─ /project/*/signals*    ──► redirect to /tripwire/signals
+              ├─ /tripwire/*            ──► Tripwire API container (UI + /api)
               └─ everything else        ──► Laminar
 Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside the VPC, RDS (tripwire database), OpenAI
 ```
@@ -34,9 +35,10 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 | UI | `mock-ui/src/basePath.js`, `index.html`, `src/api/client.js`, `src/api/dev.js`, `src/main.jsx`, `vite.config.js` | The UI reads its prefix at runtime from `index.html`'s `<base href>` (`/` locally; `serve.py` writes `/tripwire/` on AWS), so one build works anywhere |
 | | `mock-ui/public/` | Tab icon (logo kit 90, the sneaker) and the "Tripwire" title |
 | Image | `signals/backend/Dockerfile`, `signals/.dockerignore`, `compose.yaml` | The Dockerfile's build context is now `signals/`. Its stages are `ui` (Node build), `backend` (Python) and `full` (published). Compose builds only `backend`, so no Node build locally |
-| Terraform | `infra/stack/tripwire.tf` | Four services (created only once a migration has succeeded); the migration task definition; the database URL and password in SSM; the load balancer rule for `/tripwire`; the Laminar Signals redirect; the clusterer's `--alive` health check; alarms |
-| | `infra/stack/variables.tf`, `ecs.tf`, `outputs.tf` | `tripwire_image` (the published image, pinned by digest); permission to read Tripwire's secrets; `SIGNALS_ENABLED=true` on Laminar's frontend; outputs the CLI reads |
-| CLI | `cli/src/commands/deploy.ts`, `aws/migrate.ts`, `aws/oldKeys.ts`, `ui/tripwireRows.ts` | The migration task, the second apply, the "Starting Tripwire" display, the "Connect Tripwire" steps at the end, and deleting the two keys older deploys stored in SSM |
+| Terraform | `infra/stack/tripwire.tf` | Five services: poller, runner, clusterer, notifier, api (created only once a migration has succeeded); the migration task definition; the database URL and password in SSM; the load balancer rules for `/tripwire` (25), the MCP endpoint without Cognito (23) and the Laminar Signals redirect (24); the clusterer's `--alive` health check; alarms (clustering unhealthy, no healthy API targets) |
+| | `infra/persistent/secrets.tf` | `TRIPWIRE_SECRET_KEY` (SSM `/<name>/tripwire/secret_key`), next to Laminar's own encryption key, so a destroy + restore can still read the keys saved in Settings |
+| | `infra/stack/variables.tf`, `ecs.tf`, `cognito.tf`, `outputs.tf` | `tripwire_image` (the published image, pinned by digest), `tripwire_task_sizes`, `judge_default_model`; permission to read Tripwire's secrets; `SIGNALS_ENABLED=true` on Laminar's frontend; the Cognito client and scope for MCP logins; outputs the CLI reads |
+| CLI | `cli/src/commands/deploy.ts`, `aws/migrate.ts`, `aws/oldKeys.ts`, `ui/tripwireRows.ts` | The migration task (its own wait, polling every 5 s, 10-minute limit), the second apply, the "Starting Tripwire" display, the "Connect Tripwire" steps at the end, and deleting the two keys older deploys stored in SSM |
 
 ## What `tripwire deploy --lite` does
 
