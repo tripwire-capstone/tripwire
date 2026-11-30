@@ -2,8 +2,8 @@
 
 Step 1 of moving onto the shared module: the types are shared, the request code is still ours. The
 shared request code (`tripwire/llm/_openai.py`) is the judge's for now; using it here waits on a
-public `complete()` with a schema-name parameter, a shared price table and an agreed rule for
-401/403 (step 2, with the Signals pair).
+public `complete()` with a schema-name parameter and an agreed rule for 401/403 (step 2, with the
+Signals pair). The price table is already shared: tripwire/llm/prices.py.
 
 One call to complete() = one request to OpenAI: the SDK's own automatic retries are off, because
 the summarizer decides about retries itself (Q20) and every paid call must be counted.
@@ -21,16 +21,7 @@ import json
 from dataclasses import dataclass, field
 
 from ..llm import LLMBadOutput, LLMInputTooLong, LLMRefused, LLMServiceError, LLMUsage
-
-# Prices per 1M tokens, for cost_usd. A model not listed gets cost None ("not priced"), never 0.
-# gpt-6-luna: $0.10 input, $0.01 cached read, $0.50 output (checked Nov 8); cache writes cost
-# 1.25x input on GPT-5.6 and later (OpenAI prompt caching guide, checked Nov 10).
-# gpt-6.1-sol (cluster naming, SIG-65): $2.00 input, $0.10 cached read, $10.00 output (checked
-# Nov 16, OpenAI's rates as listed by llmreference.com and requesty.ai); cache writes 1.25x input.
-PRICES = {
-    "gpt-6-luna": {"input": 0.10, "cached": 0.01, "cache_write": 0.125, "output": 0.50},
-    "gpt-6.1-sol": {"input": 2.00, "cached": 0.10, "cache_write": 2.50, "output": 10.00},
-}
+from ..llm.prices import price
 
 REQUEST_TIMEOUT_SECONDS = 60
 
@@ -39,16 +30,6 @@ REQUEST_TIMEOUT_SECONDS = 60
 class LLMResult:
     output: dict
     usage: LLMUsage
-
-
-def price(model, input_tokens, cached_tokens, cache_write_tokens, output_tokens):
-    rates = PRICES.get(model)
-    if rates is None:
-        return None
-    plain = input_tokens - cached_tokens - cache_write_tokens
-    total = (plain * rates["input"] + cached_tokens * rates["cached"]
-             + cache_write_tokens * rates["cache_write"] + output_tokens * rates["output"])
-    return round(total / 1_000_000, 6)
 
 
 class OpenAIClient:
