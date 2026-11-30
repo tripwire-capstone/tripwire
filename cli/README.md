@@ -46,8 +46,10 @@ Options: `deploy --fresh` (start empty instead of restoring),
   it starts with, time) and asks to confirm. Then, in order:
   1. **Preparing your AWS account:** the state bucket (`infra/bootstrap`).
   2. **Domain and HTTPS certificate** (`infra/persistent`). If it creates
-     a new DNS zone, it prints name servers: set them at your DNS provider;
-     it continues once public DNS matches.
+     a new DNS zone, it prints name servers: set them at your DNS provider
+     (Cloudflare gets click-by-click steps); it continues once public DNS
+     matches, usually within minutes, and stops after an hour (deploy again
+     to keep waiting).
   3. **Building / Updating Laminar** (`infra/stack`), then **Starting
      Laminar** (dashboard and API).
   4. **Starting Tripwire:** the database migration runs once and must
@@ -91,4 +93,7 @@ Options: `deploy --fresh` (start empty instead of restoring),
 - Service logs in CloudWatch: `/ecs/tripwire/laminar` and
   `/ecs/tripwire/tripwire`.
 - Not built yet: `status`, `purge-snapshots`, and a command that removes
-  everything (zone, secrets, bucket); that's manual for now.
+  everything (zone, secrets, bucket); that's manual for now. If your DNS
+  is outside Route 53 (e.g. Cloudflare), also delete the 4 NS records for
+  your Laminar address there; otherwise the name points at a zone that no
+  longer exists.

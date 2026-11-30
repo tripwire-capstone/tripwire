@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   findExistingZone,
+  findOwnZone,
   formatAccount,
   getAccountLabel,
   isOwnZone,
@@ -165,6 +166,17 @@ test("findExistingZone finds the parent zone, but not a zone Tripwire created", 
     });
     assert.equal(await findExistingZone(new Log("test"), "laminar.other.org"), null);
     assert.equal(await findExistingZone(new Log("test"), "laminar.io"), null);
+  });
+});
+
+test("findOwnZone finds only a zone Tripwire created for exactly that name", async () => {
+  await withPath(fakeAws(route53), async () => {
+    assert.deepEqual(await findOwnZone(new Log("test"), "laminar.other.org"), {
+      id: "ZOWN",
+      name: "laminar.other.org",
+    });
+    assert.equal(await findOwnZone(new Log("test"), "example.com"), null);
+    assert.equal(await findOwnZone(new Log("test"), "laminar.example.com"), null);
   });
 });
 
