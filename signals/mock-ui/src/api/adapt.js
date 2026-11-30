@@ -337,7 +337,7 @@ export function traceFromApi(t) {
     return {
       id: s.span_id,
       name: s.name,
-      type: s.parent_span_id === null ? "Turn" : SPAN_TYPE[s.span_type] ?? "Step",
+      type: s.parent_span_id === null ? "Trace" : SPAN_TYPE[s.span_type] ?? "Step",
       depth: depthOf(s),
       start: seconds(s.started_at),
       end: seconds(s.ended_at),

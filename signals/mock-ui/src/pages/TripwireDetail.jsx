@@ -506,14 +506,14 @@ function EventDrawer({ tripwire, event, now, update }) {
           ))}
 
           <Box>
-            <Label>Conversation turn</Label>
+            <Label>Trace</Label>
             <TraceSection eventId={event.id} laminarUrl={event.laminarUrl} />
           </Box>
 
           <Table verticalSpacing={4}>
             <Table.Tbody>
               {[['Event ID', event.id], ['Run ID', event.runId], ['Trace ID', event.traceId],
-                ['Conversation', event.conversationId ?? '—'], ['Evidence', event.evidenceLabels.join(', ') || '—'],
+                ['Session', event.conversationId ?? '—'], ['Evidence', event.evidenceLabels.join(', ') || '—'],
                 ['Signal version', event.versionNumber]].map(([k, v]) => (
                 <Table.Tr key={k}><Table.Td><Text size="xs" c="dimmed">{k}</Text></Table.Td><Table.Td><Text size="xs" ff="monospace">{v}</Text></Table.Td></Table.Tr>
               ))}
@@ -540,8 +540,8 @@ function Label({ children }) {
 // as a chat; Steps shows every span with timing. Spans the judge cited carry a red flag.
 
 const ICON = { size: 18, stroke: 1.6 };
-const SPAN_COLOR = { Turn: 'gray', LLM: 'violet', Tool: 'cyan', Step: 'gray' };
-const SPAN_BAR = { Turn: 'dark.3', LLM: 'violet.7', Tool: 'cyan.7', Step: 'dark.3' };
+const SPAN_COLOR = { Trace: 'gray', LLM: 'violet', Tool: 'cyan', Step: 'gray' };
+const SPAN_BAR = { Trace: 'dark.3', LLM: 'violet.7', Tool: 'cyan.7', Step: 'dark.3' };
 const TRACE_VIEWS = [{ value: 'transcript', label: 'Transcript' }, { value: 'steps', label: 'Steps' }];
 const seconds = (n) => `${n.toFixed(1)} s`;
 
@@ -581,7 +581,7 @@ function TraceSection({ eventId, laminarUrl }) {
 }
 
 function TraceSummary({ totals, spans }) {
-  const parts = [plural(spans, 'span'), seconds(totals.seconds)];
+  const parts = [plural(spans, 'step'), seconds(totals.seconds)];
   if (totals.tokens) parts.push(`${totals.tokens.toLocaleString()} tokens`);
   if (totals.cost != null) parts.push(formatCost(totals.cost));
   return (
@@ -609,7 +609,7 @@ function TranscriptView({ chat }) {
             <UnstyledButton onClick={() => setShowEarlier((v) => !v)}>
               <Group gap={4}>
                 {showEarlier ? <IconChevronDown {...ICON} /> : <IconChevronRight {...ICON} />}
-                <Text size="xs" c="dimmed">{showEarlier ? 'Hide' : 'Show'} {plural(earlier, 'earlier turn')}</Text>
+                <Text size="xs" c="dimmed">{showEarlier ? 'Hide' : 'Show'} {plural(earlier, 'earlier trace')}</Text>
               </Group>
             </UnstyledButton>
           )}
@@ -622,7 +622,7 @@ function TranscriptView({ chat }) {
                 <Bubble muted>{turn.assistant}</Bubble>
               </Stack>
             ))}
-            <Divider label={<Text size="xs" c="teal.4">This turn · judged by the signal</Text>} labelPosition="center" />
+            <Divider label={<Text size="xs" c="teal.4">This trace · judged by the signal</Text>} labelPosition="center" />
           </Stack>
         )}
         <Bubble user flagged={chat.userFlagged}>{chat.user}</Bubble>

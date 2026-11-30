@@ -83,7 +83,7 @@ can decide what it shows. Data that already exists and could go in it:
   to 5 events, so label it that way or it reads as an explanation of this one event.
 
 **The trace** is shown in the drawer too: `useEventTrace(eventId)` calls `GET /api/events/{id}/trace`,
-which reads the spans and up to 5 earlier turns live from Laminar (nothing is stored), marks the spans in
+which reads the spans and up to 5 earlier traces of the same session live from Laminar (nothing is stored), marks the spans in
 `span_ids` as evidence, and adds each span's error, tokens and cost. `traceFromApi` (`adapt.js`) turns it
 into the Transcript (chat) and Steps (span timing) views.
 
