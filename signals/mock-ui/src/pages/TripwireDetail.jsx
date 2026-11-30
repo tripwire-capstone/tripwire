@@ -825,6 +825,13 @@ function SpanDetail({ span }) {
         </Alert>
       )}
       <Label>Input</Label>
+      {span.system && (
+        <Box mb="xs">
+          <Folder label={`System prompt · ${plural(span.system.trim().split(/\s+/).length, 'word')}`}>
+            <Code block style={{ whiteSpace: 'pre-wrap' }}>{span.system}</Code>
+          </Folder>
+        </Box>
+      )}
       <Code block mb="sm" style={{ whiteSpace: 'pre-wrap' }}>{span.input || '(empty)'}</Code>
       <Label>Output</Label>
       <Code block style={{ whiteSpace: 'pre-wrap' }}>{span.output ?? (failed ? '(no output: the call failed)' : '(empty)')}</Code>

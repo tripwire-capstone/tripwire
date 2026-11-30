@@ -293,6 +293,17 @@ function userText(value) {
   return last ? contentText(last.content) : displayText(value);
 }
 
+// A span's input split in two: its system prompt (folded in the Steps view) and the rest, as text.
+function splitSystem(value) {
+  const messages = messagesIn(value);
+  const system = messages?.filter((m) => m.role === "system") ?? [];
+  if (!system.length) return { system: null, rest: displayText(value) };
+  return {
+    system: system.map((m) => contentText(m.content)).join("\n\n"),
+    rest: displayText(messages.filter((m) => m.role !== "system")),
+  };
+}
+
 function systemPrompt(spans) {
   for (const s of spans) {
     const system = s.span_type === "LLM" ? messagesIn(s.input)?.find((m) => m.role === "system") : null;
@@ -312,22 +323,26 @@ export function traceFromApi(t) {
     return depth;
   };
 
-  const spans = t.spans.map((s) => ({
-    id: s.span_id,
-    name: s.name,
-    type: s.parent_span_id === null ? "Turn" : SPAN_TYPE[s.span_type] ?? "Step",
-    depth: depthOf(s),
-    start: seconds(s.started_at),
-    end: seconds(s.ended_at),
-    status: s.status ?? "success",
-    model: s.model,
-    tokens: (s.input_tokens ?? 0) + (s.output_tokens ?? 0) || null,
-    cost: s.cost_usd,
-    error: s.error,
-    evidence: s.evidence,
-    input: displayText(s.input),
-    output: s.output == null ? null : displayText(s.output),
-  }));
+  const spans = t.spans.map((s) => {
+    const { system, rest } = splitSystem(s.input);
+    return {
+      id: s.span_id,
+      name: s.name,
+      type: s.parent_span_id === null ? "Turn" : SPAN_TYPE[s.span_type] ?? "Step",
+      depth: depthOf(s),
+      start: seconds(s.started_at),
+      end: seconds(s.ended_at),
+      status: s.status ?? "success",
+      model: s.model,
+      tokens: (s.input_tokens ?? 0) + (s.output_tokens ?? 0) || null,
+      cost: s.cost_usd,
+      error: s.error,
+      evidence: s.evidence,
+      system,
+      input: rest,
+      output: s.output == null ? null : displayText(s.output),
+    };
+  });
 
   // The turn as a chat, in start order: assistant messages and tool calls between the user's message
   // and the reply. A tool call is flagged when it, or the LLM call that made it, is evidence.
