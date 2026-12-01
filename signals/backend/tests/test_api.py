@@ -902,6 +902,25 @@ def test_traces_list_shows_signals_that_fired_with_their_worst_severity(client, 
     assert [(s["name"], s["severity"], len(s["event_ids"])) for s in signals] == [
         ("Frustration", "critical", 2), ("Made-up facts", "warning", 1)]
     assert signals[0]["event_ids"] == sorted(signals[0]["event_ids"], reverse=True)
+    events = listed(client)["traces"][0]["events"]
+    assert [(e["signal_name"], e["severity"]) for e in events] == [
+        ("Frustration", "critical"), ("Made-up facts", "warning"), ("Frustration", "info")]
+    assert events[0]["signal_id"] == frustration["id"]
+
+
+def test_trace_counts_match_the_list_and_count_traces_with_events(client, conn):
+    signal = create(client).json()
+    add_turn(conn, signal["version_id"], events=2)          # one trace with two events counts once
+    add_trace(conn, user_id="visitor-2")
+    add_trace(conn, hours_ago=24 * 30)                        # outside the default range
+    def totals(**params):
+        r = client.get("/api/traces/counts", params={"bucket_minutes": 60, **params})
+        assert r.status_code == 200, r.text
+        return sum(b["traces"] for b in r.json()), sum(b["with_events"] for b in r.json())
+    assert totals() == (2, 1) == (listed(client)["total"], listed(client, signals="fired")["total"])
+    assert totals(user_id="visitor-2") == (1, 0)
+    assert client.get("/api/traces/counts", params={"bucket_minutes": 60, "tz": "Mars/Base"}).status_code == 422
+    assert client.get("/api/traces/counts").status_code == 422                 # bucket_minutes is required
 
 
 def test_traces_list_filters_search_and_total_ignores_paging(client, conn):

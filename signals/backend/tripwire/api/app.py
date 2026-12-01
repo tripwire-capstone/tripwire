@@ -1084,6 +1084,13 @@ class TraceSignalOut(BaseModel):
     event_ids: list[int]          # newest first; the page links each to the signal's event panel
 
 
+class TraceEventOut(BaseModel):
+    id: int
+    signal_id: int
+    signal_name: str
+    severity: str
+
+
 class TraceListItem(BaseModel):
     id: int
     laminar_trace_id: str
@@ -1096,6 +1103,7 @@ class TraceListItem(BaseModel):
     input_preview: str | None
     output_preview: str | None
     signals: list[TraceSignalOut]  # empty when no signal fired (or none ran yet)
+    events: list[TraceEventOut]   # every event on the trace, worst severity first, then newest
     evidence_span_ids: list[str]  # every span any of its events cites: flagged when the trace is opened
     laminar_url: str | None
 
@@ -1126,9 +1134,22 @@ coalesce((
     ) fired), '[]') AS signals
 """
 
+# Every event on one trace (alias t), worst severity first, then newest: a JSON list for TraceEventOut.
+TRACE_EVENTS = """
+coalesce((
+    SELECT json_agg(json_build_object('id', e.id, 'signal_id', s.id, 'signal_name', s.name,
+                                      'severity', e.severity)
+                    ORDER BY CASE e.severity WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END DESC,
+                             e.id DESC)
+    FROM signal_events e
+    JOIN signal_versions v ON v.id = e.signal_version_id
+    JOIN signals s ON s.id = v.signal_id
+    WHERE e.trace_id = t.id), '[]') AS events
+"""
+
 TRACE_COLUMNS = f"""
 SELECT t.id, t.laminar_trace_id::text AS laminar_trace_id, t.name, t.user_id, t.session_id, t.status,
-       t.started_at, t.ended_at, t.input_preview, t.output_preview, {TRACE_SIGNALS},
+       t.started_at, t.ended_at, t.input_preview, t.output_preview, {TRACE_SIGNALS}, {TRACE_EVENTS},
        (SELECT coalesce(array_agg(DISTINCT span ORDER BY span), '{{}}')
         FROM signal_events e, unnest(e.span_ids) span WHERE e.trace_id = t.id) AS evidence_span_ids
 """
@@ -1175,6 +1196,34 @@ def list_traces(since: datetime | None = None, until: datetime | None = None,
                 {**params, "limit": limit, "offset": offset})
     link = laminar_links(project)
     return TracePage(total=total, traces=[trace_item(r, link) for r in page])
+
+
+class TraceCount(BaseModel):
+    bucket: datetime              # start of the bucket, aligned to the clock like the UI's makeBuckets
+    traces: int
+    with_events: int              # traces where at least one signal found something
+
+
+@app.get("/api/traces/counts", response_model=list[TraceCount])
+def count_traces(bucket_minutes: int = Query(ge=1), tz: str = "UTC",
+                 since: datetime | None = None, until: datetime | None = None,
+                 status: Literal["success", "error"] | None = None,
+                 signals: Literal["fired", "none"] | None = None,
+                 user_id: str | None = None, session_id: str | None = None, q: str | None = None,
+                 conn=Depends(get_conn), project: Project = Depends(get_project)):
+    """Traces per time bucket, and how many had events: the Traces page's bar chart. Same filters as
+    the list, so the bars always add up to its total."""
+    params = {"project": project.id, "status": status, "signals": signals,
+              "user_id": user_id or None, "session_id": session_id or None, **search(q),
+              **time_range(since, until)}
+    params["bucket_seconds"] = bucket_seconds(bucket_minutes, params["since"], params["until"])
+    params["tz"] = known_zone(conn, tz)
+    return [TraceCount(**r) for r in rows(conn, f"""
+        SELECT bucket, count(*) AS traces, count(*) FILTER (WHERE found) AS with_events
+        FROM (SELECT {BUCKET} AS bucket,
+                     EXISTS (SELECT 1 FROM signal_events e WHERE e.trace_id = t.id) AS found
+              {TRACES_FROM}) listed
+        GROUP BY bucket ORDER BY bucket""", params)]
 
 
 # ---- the Traces page grouped by conversation (session ID): one row per conversation with traces in the
