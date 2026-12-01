@@ -1,14 +1,19 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import * as p from "@clack/prompts";
 import { bucketExists } from "../terraform/bootstrap.js";
 import { checkLogin } from "../aws/checks.js";
 import { readConfig, writeConfig } from "../core/config.js";
-import { publicNameServers, sameNameServers } from "../aws/dns.js";
+import {
+  DELEGATION_LIMIT_MS,
+  delegationNote,
+  publicNameServers,
+  sameNameServers,
+  waitUntilDelegated,
+} from "../aws/dns.js";
 import { LAMINAR, TRIPWIRE, startupRows, trackStartup, waitForServices } from "../aws/ecs.js";
 import { UserError } from "../core/errors.js";
 import { syncInfra } from "../terraform/infra.js";
 import { bundledInfraDir, deploymentDir } from "../core/paths.js";
-import { applyWithProgress, withHint } from "../ui/applyProgress.js";
+import { applyWithProgress, hintFor, withHint } from "../ui/applyProgress.js";
 import { showProgress } from "../ui/progressView.js";
 import { CommandError, Log } from "../core/run.js";
 import { formatDate, latestFinal, listSnapshots } from "../aws/snapshots.js";
@@ -107,7 +112,7 @@ async function applyStack(
     await tfApply(log, stack);
   } catch (err) {
     spin.error(labels.title);
-    if (err instanceof CommandError) throw new CommandError(withHint(err.message, HINT), err.stderr);
+    if (err instanceof CommandError) throw new CommandError(withHint(err.message, hintFor(err, HINT)), err.stderr);
     throw err;
   }
   spin.stop(labels.title);
@@ -156,7 +161,7 @@ async function applyServicesImage(log: Log): Promise<void> {
   try {
     await tfApply(log, "stack");
   } catch (err) {
-    if (err instanceof CommandError) throw new CommandError(withHint(err.message, HINT), err.stderr);
+    if (err instanceof CommandError) throw new CommandError(withHint(err.message, hintFor(err, HINT)), err.stderr);
     throw err;
   }
 }
@@ -226,23 +231,22 @@ export const connectSteps = (config: TripwireConfig, laminarUrl: string): string
     "   (Issues, Friction or Intent), or start blank. It reads traces within a minute.",
   ].join("\n");
 
-// Waits until public DNS sends the domain to the zone
-async function waitForDelegation(domain: string, expected: string[]): Promise<void> {
-  if (sameNameServers(await publicNameServers(domain), expected)) return;
+// Waits until public DNS sends the domain to the zone, showing how to add the NS records
+async function waitForDelegation(config: TripwireConfig, expected: string[]): Promise<void> {
+  if (sameNameServers(await publicNameServers(config.domain), expected)) return;
 
-  p.note(
-    `At your DNS provider, add NS records for ${domain}:\n\n${expected.join("\n")}`,
-    "Point your domain at AWS",
-  );
-  await step(
+  p.note(delegationNote(config.domain, expected, config.dnsProvider), "Point your domain at AWS");
+  const delegated = await step(
     "Waiting for DNS (Ctrl-C is safe, deploy again later)",
-    async () => {
-      while (!sameNameServers(await publicNameServers(domain), expected)) {
-        await sleep(30_000);
-      }
-    },
-    () => "DNS points at AWS",
+    () => waitUntilDelegated(config.domain, expected),
+    (done) => (done ? "DNS points at AWS" : "DNS doesn't point at AWS yet"),
   );
+  if (!delegated) {
+    throw new UserError(
+      `DNS doesn't point at AWS after ${DELEGATION_LIMIT_MS / 60_000} minutes. Check the 4 NS records for ` +
+        `${config.domain} at your DNS provider, then run \`tripwire deploy --lite\` again; it picks up here.`,
+    );
+  }
 }
 
 // The zone has count, so its state address has an index
@@ -265,7 +269,7 @@ async function deployPersistent(log: Log, config: TripwireConfig, yes: boolean):
       );
     }
     const zone = findResource(await tfState(log, "persistent"), ZONE);
-    await waitForDelegation(config.domain, (zone?.values.name_servers as string[]) ?? []);
+    await waitForDelegation(config, (zone?.values.name_servers as string[]) ?? []);
   }
   await applyStack(log, "persistent", yes, {
     title: "Domain and HTTPS certificate",

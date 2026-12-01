@@ -1,6 +1,6 @@
-# Tripwire on AWS: what changed and how to work with it
+# Tripwire on AWS: how to work with it
 
-*Written Nov 16, 2026, with the work on branch `tripwire-on-aws` that deploys the Tripwire backend (poller, runner, clusterer, API + UI) next to Laminar with `tripwire deploy --lite`. Updated Nov 17 for the Settings page (SIG-103), where API keys moved from environment variables to the database: details in [`signals/backend/docs/env_to_db_changes.md`](../../signals/backend/docs/env_to_db_changes.md). Read this if you change `signals/backend`, `signals/mock-ui`, `infra/` or `cli/`.*
+*How the Tripwire backend (poller, runner, clusterer, notifier, API + UI) runs next to Laminar on AWS, and the rules that keep code working there. Read this if you change `signals/backend`, `signals/mock-ui`, `infra/` or `cli/`. How to run the CLI: [`cli/README.md`](../../cli/README.md). How keys moved from environment variables to the database: [`signals/backend/docs/env_to_db_changes.md`](../../signals/backend/docs/env_to_db_changes.md).*
 
 ## In short
 
@@ -14,8 +14,9 @@
 
 ```
 Browser ──► load balancer (Cognito login)
-              ├─ /tripwire/*            ──► Tripwire API container (UI + /api)
+              ├─ /tripwire/api/mcp      ──► Tripwire API container, no Cognito page (checks tokens itself)
               ├─ /project/*/signals*    ──► redirect to /tripwire/signals
+              ├─ /tripwire/*            ──► Tripwire API container (UI + /api)
               └─ everything else        ──► Laminar
 Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside the VPC, RDS (tripwire database), OpenAI
 ```
@@ -25,18 +26,18 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 - **Keys.** The OpenAI key and the Laminar project API key are added by the user in Tripwire → Settings, after the deploy. They're stored encrypted in Tripwire's database with `TRIPWIRE_SECRET_KEY` (generated in `infra/persistent/secrets.tf`, next to Laminar's own encryption key, so a destroy + restore can still read them). The deploy doesn't ask for them, and they never touch Terraform. The poller, runner and clusterer look them up on every loop, so a key saved there is used without a restart.
 - **Database.** It's a separate `tripwire` database with its own `tripwire` user. Services never use the RDS master login; only the migration task does.
 
-## What changed, by area
+## Where things live
 
 | Area | Files | What |
 |---|---|---|
-| Backend | `signals/backend/tripwire/migrate.py` | The migration task's script. It creates the `tripwire` user and database if missing, enables pgvector, applies new files in `migrations/` (recorded by filename in `schema_migrations`), seeds, and exits 0/1. Safe to rerun |
-| | `signals/backend/tripwire/api/serve.py` | Runs the unchanged `app.py` under `TRIPWIRE_BASE_PATH` (`/tripwire` on AWS) and serves the built UI. Compose still runs `app.py` directly |
-| UI | `mock-ui/src/basePath.js`, `index.html`, `src/api/client.js`, `src/api/dev.js`, `src/main.jsx`, `vite.config.js` | The UI reads its prefix at runtime from `index.html`'s `<base href>` (`/` locally; `serve.py` writes `/tripwire/` on AWS), so one build works anywhere |
-| | `mock-ui/public/` | Tab icon (logo kit 90, the sneaker) and the "Tripwire" title |
-| Image | `signals/backend/Dockerfile`, `signals/.dockerignore`, `compose.yaml` | The Dockerfile's build context is now `signals/`. Its stages are `ui` (Node build), `backend` (Python) and `full` (published). Compose builds only `backend`, so no Node build locally |
-| Terraform | `infra/stack/tripwire.tf` | Four services (created only once a migration has succeeded); the migration task definition; the database URL and password in SSM; the load balancer rule for `/tripwire`; the Laminar Signals redirect; the clusterer's `--alive` health check; alarms |
-| | `infra/stack/variables.tf`, `ecs.tf`, `outputs.tf` | `tripwire_image` (the published image, pinned by digest); permission to read Tripwire's secrets; `SIGNALS_ENABLED=true` on Laminar's frontend; outputs the CLI reads |
-| CLI | `cli/src/commands/deploy.ts`, `aws/migrate.ts`, `aws/oldKeys.ts`, `ui/tripwireRows.ts` | The migration task, the second apply, the "Starting Tripwire" display, the "Connect Tripwire" steps at the end, and deleting the two keys older deploys stored in SSM |
+| Backend | `signals/backend/tripwire/migrate.py` | The migration task: creates the `tripwire` user and database if missing, enables pgvector, applies new files in `migrations/` (recorded by filename in `schema_migrations`), seeds. Safe to rerun |
+| | `signals/backend/tripwire/api/serve.py` | Runs `app.py` under `TRIPWIRE_BASE_PATH` (`/tripwire` on AWS) and serves the built UI. Compose runs `app.py` directly |
+| UI | `mock-ui/src/basePath.js`, `src/api/client.js`, `src/api/dev.js` | The UI reads its prefix at runtime from `index.html`'s `<base href>` (`/` locally, `/tripwire/` on AWS), so one build works anywhere |
+| Image | `signals/backend/Dockerfile` | Build context `signals/`; stages `ui`, `backend` (what Compose builds) and `full` (published) |
+| Terraform | `infra/stack/tripwire.tf` | The five services, the migration task, the database URL and password in SSM, the load balancer rules (23 MCP, 24 Signals redirect, 25 `/tripwire`), the clusterer's `--alive` health check, alarms |
+| | `infra/persistent/secrets.tf` | `TRIPWIRE_SECRET_KEY`, kept on destroy so a restore can still read the keys saved in Settings |
+| | `infra/stack/variables.tf` | `tripwire_image` (pinned by digest), `tripwire_task_sizes`, `judge_default_model` |
+| CLI | `cli/src/commands/deploy.ts`, `aws/migrate.ts`, `aws/ecs.ts`, `ui/tripwireRows.ts` | Runs the migration, moves the services to the new image, waits for them, shows "Starting Tripwire" and the "Connect Tripwire" steps |
 
 ## What `tripwire deploy --lite` does
 
@@ -124,10 +125,3 @@ Put the digest into `tripwire_image` (with a comment naming the commit), commit,
 - **The Signals pages update on Refresh.** Only `/dev` refreshes on its own. A "new data" notice, or live updates like Laminar's Realtime toggle, is a possible follow-up.
 - **Laminar's sidebar item says "Signals" and opens in the same tab.** Renaming it or opening a new tab would need a fork of Laminar. Cmd+click opens a new tab.
 - **One OpenAI key for clustering.** The clusterer uses the (single) project's OpenAI key; several projects would need a key per event's project.
-
-## Stacked PRs
-
-When one PR builds on another (PR 2's base is PR 1's branch), merging the bottom one first leaves the next PR still pointing at that branch, so merging it lands the code in the old branch instead of `main`. That's how #42 and #43 missed `main` and needed #44.
-
-- **Before merging a PR, check its base is `main`.** After its parent PR merges, change the base to `main` ("Edit" next to the PR title) if GitHub hasn't already.
-- Or merge from the top: each PR into its base branch first, and the bottom PR into `main` last, which brings them all.
