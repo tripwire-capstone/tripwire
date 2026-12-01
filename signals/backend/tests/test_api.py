@@ -6,9 +6,11 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from tripwire.api.app import app, get_judge
+from tripwire.api.app import app, get_judge, get_trace_fetcher
 from tripwire.api.db import get_conn
+from tripwire.judge.laminar import LaminarUnavailable
 from tripwire.judge.types import Finding, JudgeError, JudgeResult, Usage
+from tripwire.poller.laminar import LaminarError
 
 VALID = {
     "name": "Made-up facts",
@@ -635,3 +637,97 @@ def test_summaries_are_done_ones_most_typical_first(client, conn):
     by_id = {e["id"]: e for e in body["examples"]}
     assert by_id[near]["summary"] == "Order cancelled without confirmation."
     assert by_id[middle]["summary"] is None
+
+
+# ------------------------------------------------------------------ an event's trace (event panel)
+
+ROOT = "00000000-0000-0000-0000-000000000000"
+EXCEPTION = '[{"name": "exception", "attributes": {"exception.type": "TimeoutError", "exception.message": "no answer in 5 s"}}]'
+
+
+def span(span_id, parent, span_type, *, status="success", input='"in"', output='"out"', events="[]", model=None):
+    return {"span_id": span_id, "parent_span_id": parent, "name": span_id, "span_type": span_type,
+            "started_utc": "2026-11-30 10:00:00.000000", "ended_utc": "2026-11-30 10:00:01.500000",
+            "input": input, "output": output, "status": status, "events": events, "model": model}
+
+
+SPANS = [
+    span("root", ROOT, "DEFAULT", input='"I need to cancel"'),
+    span("llm-1", "root", "LLM", input='[{"role": "system", "content": "Be careful"}]', model="gpt-4o"),
+    span("tool-1", "root", "TOOL", status="error", output="null", events=EXCEPTION),
+]
+
+
+def event_with_trace(client, conn, span_ids=("tool-1",)):
+    laminar_id, run_id = add_turn(conn, create(client).json()["version_id"], events=1)
+    conn.execute("UPDATE signal_events SET span_ids = %s WHERE run_id = %s", (list(span_ids), run_id))
+    event_id = conn.execute("SELECT id FROM signal_events WHERE run_id = %s", (run_id,)).fetchone()[0]
+    return event_id, laminar_id
+
+
+def fake_fetch(outcome):
+    calls = []
+    def fetch(api_key, api_url, trace_id, started_at, session_id):
+        calls.append((api_key, trace_id))
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+    app.dependency_overrides[get_trace_fetcher] = lambda: fetch
+    return calls
+
+
+def test_event_trace_marks_evidence_errors_and_usage(client, conn, test_keys):
+    event_id, laminar_id = event_with_trace(client, conn)
+    earlier = [{"input": '"hi"', "output": '"hello"'}]
+    usage = {"llm-1": {"span_id": "llm-1", "input_tokens": "500", "output_tokens": "40", "total_cost": 0.0031}}
+    calls = fake_fetch((SPANS, earlier, usage))
+    r = client.get(f"/api/events/{event_id}/trace")
+    assert r.status_code == 200
+    body = r.json()
+    assert calls == [("env-laminar-key-0000", laminar_id)]
+    assert body["laminar_trace_id"] == laminar_id
+    root, llm, tool = body["spans"]
+    assert root["parent_span_id"] is None and root["input"] == "I need to cancel"
+    assert llm["input"] == [{"role": "system", "content": "Be careful"}]
+    assert (llm["model"], llm["input_tokens"], llm["output_tokens"], llm["cost_usd"]) == ("gpt-4o", 500, 40, 0.0031)
+    assert [s["evidence"] for s in body["spans"]] == [False, False, True]
+    assert (tool["status"], tool["error"], tool["output"]) == ("error", "TimeoutError: no answer in 5 s", None)
+    assert root["error"] is None and root["cost_usd"] is None
+    assert body["earlier_turns"] == [{"input": "hi", "output": "hello"}]
+
+
+def test_event_trace_for_an_unknown_event_is_404(client):
+    fake_fetch((SPANS, [], {}))
+    assert client.get("/api/events/999999/trace").status_code == 404
+
+
+def test_event_trace_without_a_laminar_key_is_503(client, conn, monkeypatch):
+    monkeypatch.delenv("LMNR_PROJECT_API_KEY", raising=False)
+    event_id, _ = event_with_trace(client, conn)
+    calls = fake_fetch((SPANS, [], {}))
+    r = client.get(f"/api/events/{event_id}/trace")
+    assert r.status_code == 503 and "no Laminar key" in r.json()["detail"]
+    assert calls == []
+
+
+def test_event_trace_of_another_project_is_404(client, conn, test_keys):
+    event_id, _ = event_with_trace(client, conn)
+    other = "22222222-2222-2222-2222-222222222222"
+    conn.execute("""INSERT INTO projects (workspace_id, name, laminar_project_id, laminar_api_url, laminar_ui_url)
+                    SELECT id, 'other', %s, 'http://laminar.test:8000', 'http://laminar.test:5667'
+                    FROM workspaces LIMIT 1""", (other,))
+    calls = fake_fetch((SPANS, [], {}))
+    r = client.get(f"/api/events/{event_id}/trace", headers={"x-tripwire-project": other})
+    assert r.status_code == 404 and calls == []
+
+
+@pytest.mark.parametrize(("error", "status"), [
+    (LaminarUnavailable("Laminar returned HTTP 503"), 502),
+    (TimeoutError(), 502),
+    (LaminarError("HTTP 401: (empty response)"), 502),
+    (LookupError("No spans"), 404),
+])
+def test_event_trace_when_laminar_fails(client, conn, test_keys, error, status):
+    event_id, _ = event_with_trace(client, conn)
+    fake_fetch(error)
+    assert client.get(f"/api/events/{event_id}/trace").status_code == status

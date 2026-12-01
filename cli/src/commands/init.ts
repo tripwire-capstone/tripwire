@@ -2,6 +2,7 @@ import { join } from "node:path";
 import * as p from "@clack/prompts";
 import {
   findExistingZone,
+  findOwnZone,
   formatAccount,
   getAccountLabel,
   getFreePlan,
@@ -13,7 +14,7 @@ import {
 import { adoptStateBucket } from "../terraform/bootstrap.js";
 import { checkTerraform, describeIdentity, getCallerIdentity } from "../aws/checks.js";
 import { configPath, readConfig, writeConfig } from "../core/config.js";
-import { publicNameServers, sameNameServers } from "../aws/dns.js";
+import { checkAddress, publicNameServers, publicRecords, sameNameServers, zoneProblem } from "../aws/dns.js";
 import { UserError } from "../core/errors.js";
 import { hostnameProblem, isInZone, normalizeHostname, suggestHostname } from "../aws/hostname.js";
 import { syncInfra } from "../terraform/infra.js";
@@ -21,8 +22,8 @@ import { bundledInfraDir, deploymentDir } from "../core/paths.js";
 import { Log } from "../core/run.js";
 import { answer, step } from "../ui/ui.js";
 import type { Zone } from "../types/aws.js";
-import type { DnsProvider, DomainChoice } from "../types/commands.js";
-import type { TripwireConfig } from "../types/config.js";
+import type { DomainChoice } from "../types/commands.js";
+import type { DnsProvider, TripwireConfig } from "../types/config.js";
 
 const REGIONS = ["us-east-1", "us-east-2", "us-west-2", "eu-west-1", "eu-central-1"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -130,7 +131,39 @@ async function askRoute53Domain(log: Log, saved: TripwireConfig | null): Promise
     return null;
   }
   await checkZoneIsLive(log, zone);
-  return { domain: await askHostnameInZone(log, zone, saved?.domain), zoneId: zone.id };
+  const domain = await askHostnameInZone(log, zone, saved?.domain);
+  return { domain, zoneId: zone.id, dnsProvider: "route53" };
+}
+
+// Whether public DNS lets Tripwire hand the address to a new Route 53 zone; asks when it already
+// points somewhere, and says why not when it's already its own zone
+async function addressIsUsable(log: Log, domain: string): Promise<boolean> {
+  const [records, ownNameServers] = await step(
+    `Checking ${domain} in public DNS`,
+    async () => {
+      const ownZone = await findOwnZone(log, domain);
+      return [await publicRecords(domain), ownZone ? await zoneNameServers(log, ownZone.id) : null] as const;
+    },
+    () => `Checked ${domain} in public DNS`,
+  );
+  const check = checkAddress(records, ownNameServers);
+  if (check.kind === "zone") {
+    p.log.error(zoneProblem(domain, check.nameServers));
+    return false;
+  }
+  if (check.kind === "inUse") {
+    const useAnyway = answer(
+      await p.confirm({
+        message: `${domain} already points somewhere (${check.types.join(", ")}). Use it anyway?`,
+        initialValue: false,
+      }),
+    );
+    if (useAnyway) {
+      p.log.warn("Delete those records at your DNS provider before adding the NS records during deploy.");
+    }
+    return useAnyway;
+  }
+  return true;
 }
 
 async function askOtherDomain(
@@ -138,34 +171,40 @@ async function askOtherDomain(
   provider: DnsProvider,
   saved: TripwireConfig | null,
 ): Promise<DomainChoice> {
-  const domain = normalizeHostname(
-    answer(
-      await p.text({
-        message: "Address for Laminar",
-        placeholder: "laminar.example.com",
-        initialValue: saved?.domain,
-        validate: (v) => hostnameProblem(v),
-      }),
-    ),
-  );
-
-  // The domain may be in Route 53 after all
-  const zone = await step("Looking for your domain in Route 53", () => findExistingZone(log, domain));
-  if (zone) {
-    const use = answer(
-      await p.confirm({ message: `Use your Route 53 zone ${zone.name}? No NS records needed.` }),
+  let initialValue = saved?.domain;
+  for (;;) {
+    const domain = normalizeHostname(
+      answer(
+        await p.text({
+          message: "Address for Laminar",
+          placeholder: "laminar.example.com",
+          initialValue,
+          validate: (v) => hostnameProblem(v),
+        }),
+      ),
     );
-    if (use) {
-      await checkZoneIsLive(log, zone);
-      return { domain, zoneId: zone.id };
-    }
-  }
+    initialValue = domain;
 
-  p.log.info(
-    `Tripwire will create a DNS zone for ${domain}. During deploy you'll add 4 NS records ` +
-      `for it at ${PROVIDER_NAMES[provider]}; deploy shows them and waits until they work.`,
-  );
-  return { domain, zoneId: null };
+    // The domain may be in Route 53 after all
+    const zone = await step("Looking for your domain in Route 53", () => findExistingZone(log, domain));
+    if (zone) {
+      const use = answer(
+        await p.confirm({ message: `Use your Route 53 zone ${zone.name}? No NS records needed.` }),
+      );
+      if (use) {
+        await checkZoneIsLive(log, zone);
+        return { domain, zoneId: zone.id, dnsProvider: "route53" };
+      }
+    }
+
+    if (!(await addressIsUsable(log, domain))) continue;
+
+    p.log.info(
+      `Tripwire will create a DNS zone for ${domain}. During deploy you'll add 4 NS records ` +
+        `for it at ${PROVIDER_NAMES[provider]}; deploy shows them and waits until they work.`,
+    );
+    return { domain, zoneId: null, dnsProvider: provider };
+  }
 }
 
 // Where the DNS is hosted decides how the domain is chosen
@@ -174,7 +213,7 @@ async function askDomain(log: Log, saved: TripwireConfig | null): Promise<Domain
     const provider = answer(
       await p.select<DnsProvider>({
         message: "Where is your domain's DNS hosted?",
-        initialValue: saved?.zoneId ? "route53" : undefined,
+        initialValue: saved?.dnsProvider ?? (saved?.zoneId ? "route53" : undefined),
         options: (Object.keys(PROVIDER_NAMES) as DnsProvider[]).map((value) => ({
           value,
           label: PROVIDER_NAMES[value],
@@ -225,13 +264,14 @@ export async function init(): Promise<void> {
   let region: string;
   let domain: string;
   let zoneId: string | null;
+  let dnsProvider: DnsProvider | undefined;
 
   if (saved?.lastDeploy) {
-    ({ region, domain, zoneId } = saved);
+    ({ region, domain, zoneId, dnsProvider } = saved);
     p.log.info(`Region ${region} and domain ${domain} are fixed after the first deploy.`);
   } else {
     region = await askRegion(log, saved?.region);
-    ({ domain, zoneId } = await askDomain(log, saved));
+    ({ domain, zoneId, dnsProvider } = await askDomain(log, saved));
   }
 
   const alertEmail = answer(
@@ -274,6 +314,7 @@ export async function init(): Promise<void> {
     region,
     domain,
     zoneId,
+    dnsProvider,
     alertEmail,
     laminarUsers,
     freePlan,

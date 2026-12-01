@@ -132,3 +132,29 @@ resource "aws_cloudwatch_metric_alarm" "data_snapshot_missing" {
 
   alarm_actions = [aws_sns_topic.alerts.arn]
 }
+
+# The HTTPS certificate is close to expiring: ACM renews it 45 days before expiry, so under 30 days left
+# means a renewal failed (for example a CAA record added later that leaves out Amazon). ACM publishes
+# DaysToExpiry twice a day, in the certificate's region (the deployment's region).
+resource "aws_cloudwatch_metric_alarm" "certificate_expiring" {
+  alarm_name        = "${var.name}-certificate-expiring"
+  alarm_description = "The ${var.name} HTTPS certificate expires in under 30 days; ACM's automatic renewal has not worked"
+
+  namespace   = "AWS/CertificateManager"
+  metric_name = "DaysToExpiry"
+  dimensions = {
+    CertificateArn = local.certificate_arn
+  }
+
+  statistic           = "Minimum"
+  period              = 86400
+  evaluation_periods  = 1
+  comparison_operator = "LessThanThreshold"
+  threshold           = 30
+
+  # A new certificate has no data for its first hours
+  treat_missing_data = "notBreaching"
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+  ok_actions    = [aws_sns_topic.alerts.arn]
+}
