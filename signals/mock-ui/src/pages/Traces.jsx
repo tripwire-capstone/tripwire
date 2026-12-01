@@ -25,7 +25,7 @@ const DEFAULT_HOURS = 168; // the past 7 days, like the API's default
 const SEARCH_PAUSE_MS = 300; // search runs after a short pause in typing, not on every keystroke
 const SIGNAL_BADGES = 2; // badges shown in a row before "+N more"
 const CONVO_ID_CHARS = 13; // "convo-0af29b3…", as Raindrop abbreviates it
-const USER_ID_CHARS = 14; // fits the narrow User column ("visitor-s0001" whole)
+const USER_ID_CHARS = 18; // fits the User column ("visitor-s0001" whole)
 const ICON = { size: 18, stroke: 1.6 };
 
 // An error shows as a red mark next to the time (no Status column).
@@ -35,9 +35,9 @@ const COLUMNS = [
   { key: 'output', label: 'Output' },
   { key: 'signals', label: 'Signals', w: 220 },
   // Narrow, so Input and Output keep the room: long values are clipped (full value on hover).
-  { key: 'name', label: 'Name', w: 120 },
-  { key: 'user', label: 'User', w: 130 },
-  { key: 'session', label: 'Convo ID', w: 140 },
+  { key: 'name', label: 'Name', w: 150 },
+  { key: 'user', label: 'User', w: 160 },
+  { key: 'session', label: 'Convo ID', w: 170 },
 ];
 const HIDDEN_AT_FIRST = ['name', 'user', 'session'];
 
