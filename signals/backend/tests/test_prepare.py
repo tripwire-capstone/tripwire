@@ -4,6 +4,7 @@ import logging
 import re
 import threading
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 import psycopg
 import pytest
@@ -484,3 +485,41 @@ def test_run_pass_with_the_real_prepare_summarizes_embeds_and_groups_new_events(
     assert (result.created, result.named, result.failed_steps) == (1, 1, [])
     name = conn.execute("SELECT name FROM clusters WHERE signal_id = %s", (signal_id,)).fetchone()[0]
     assert name == GOOD["summary"]
+
+
+# ------------------------------------------------------------------ embedding cost (llm_usage, cost display step 3)
+
+def test_summaries_from_two_signals_are_embedded_in_one_call_each_with_its_own_cost(conn):
+    first_signal, first_version = add_signal(conn)
+    second_signal, second_version = add_signal(conn, name="Signal B")
+    a, b, c = (unembedded_event(conn, v) for v in (first_version, second_version, first_version))
+    add_summary(conn, a, "Refund takes two weeks.")             # 4 words = 4 fake tokens
+    add_summary(conn, b, "Wrong size.")                          # 2
+    add_summary(conn, c, "Refund is late.")                      # 3
+    embedder = FakeEmbedder(model="text-embedding-3-small")
+    assert preparer(FakeLLM([]), embedder).prepare_events(conn, 10) == {"embedded": 3}
+    assert embedder.calls == [["Refund takes two weeks.", "Refund is late."], ["Wrong size."]]
+    rows = conn.execute("""SELECT kind, signal_id, model, input_tokens, output_tokens, cost_usd
+                           FROM llm_usage ORDER BY id""").fetchall()
+    # text-embedding-3-small: $0.02 per 1M tokens, rounded to 6 places
+    assert rows == [("embedding", first_signal, "text-embedding-3-small", 7, 0, Decimal("0.000000")),
+                    ("embedding", second_signal, "text-embedding-3-small", 2, 0, Decimal("0.000000"))]
+
+
+def test_one_signals_failed_embedding_call_doesnt_stop_the_others(conn):
+    _, first_version = add_signal(conn)
+    second_signal, second_version = add_signal(conn, name="Signal B")
+    a, b = unembedded_event(conn, first_version), unembedded_event(conn, second_version)
+    add_summary(conn, a, "Down for this one.")
+    add_summary(conn, b, "Fine for this one.")
+    embedder = FakeEmbedder(fail_with={"Down for this one.": LLMServiceError("timeout")})
+    assert preparer(FakeLLM([]), embedder).prepare_events(conn, 10) == {"embedded": 1}
+    assert [r[0] for r in conn.execute("SELECT event_id FROM event_embeddings")] == [b]
+    assert [r[0] for r in conn.execute("SELECT signal_id FROM llm_usage")] == [second_signal]   # no row for the outage
+
+
+def test_an_unpriced_embedding_model_records_tokens_with_no_cost(conn):
+    _, version_id = add_signal(conn)
+    add_summary(conn, unembedded_event(conn, version_id), "A summary.")
+    preparer(FakeLLM([])).prepare_events(conn, 10)                 # FakeEmbedder's model isn't priced
+    assert conn.execute("SELECT input_tokens, cost_usd FROM llm_usage").fetchone() == (2, None)

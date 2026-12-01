@@ -12,6 +12,7 @@ from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 from openai.types.responses import Response
 
 from . import LLMBadOutput, LLMError, LLMInputTooLong, LLMRefused, LLMServiceError, LLMUsage
+from .prices import price
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,7 @@ def _complete_openai(
             api_key=api_key,
         )
     )
-    parsed, usage = _parse_openai_response(response)
+    parsed, usage = _parse_openai_response(response, model)
 
     return _OpenAIResult(
         parsed=parsed,
@@ -126,15 +127,20 @@ def _retry_after_seconds(headers: Headers) -> float | None:
     return max(0.0, (retry_at - datetime.now(UTC)).total_seconds())
 
 
-def _parse_openai_response(response: Response) -> tuple[dict, LLMUsage]:
+def _parse_openai_response(response: Response, model: str) -> tuple[dict, LLMUsage]:
+    """`model`: the model we asked for. Prices use it, not `response.model`, which can be a
+    dated snapshot name the price list doesn't have."""
     usage = LLMUsage()
     if response.usage is not None:
         tokens = response.usage
         details = tokens.input_tokens_details
+        cached = (details.cached_tokens or 0) if details else 0
+        writes = (getattr(details, "cache_write_tokens", None) or 0) if details else 0
         usage = LLMUsage(
             input_tokens=tokens.input_tokens,
-            cached_input_tokens=details.cached_tokens if details else 0,
+            cached_input_tokens=cached,
             output_tokens=tokens.output_tokens,
+            cost_usd=price(model, tokens.input_tokens, cached, writes, tokens.output_tokens),
         )
 
     for item in response.output:

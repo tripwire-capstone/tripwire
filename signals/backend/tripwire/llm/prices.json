@@ -1,0 +1,2007 @@
+{
+ "_meta": {
+  "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+  "fetched_at": "2026-11-30",
+  "providers": [
+   "openai",
+   "anthropic",
+   "gemini"
+  ],
+  "license": "MIT (LiteLLM)"
+ },
+ "models": {
+  "chat-latest": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 3e-05
+  },
+  "chatgpt-image-latest": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "claude-fable-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "cache_read_input_token_cost": 1e-06,
+   "cache_creation_input_token_cost": 1.25e-05,
+   "output_cost_per_token": 5e-05
+  },
+  "claude-fable-5-1": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "cache_read_input_token_cost": 2.5e-07,
+   "cache_creation_input_token_cost": 1.25e-05,
+   "output_cost_per_token": 5e-05
+  },
+  "claude-fable-5-2": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 8e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_creation_input_token_cost": 1e-05,
+   "output_cost_per_token": 4e-05
+  },
+  "claude-haiku-4-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 1e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "cache_creation_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 5e-06
+  },
+  "claude-haiku-4-5-20251001": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 1e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "cache_creation_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 5e-06
+  },
+  "claude-haiku-5-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 1e-07,
+   "input_cost_per_token_above_100k_tokens": 5e-07,
+   "cache_read_input_token_cost": 1e-08,
+   "cache_read_input_token_cost_above_100k_tokens": 5e-08,
+   "cache_creation_input_token_cost": 1.25e-07,
+   "cache_creation_input_token_cost_above_100k_tokens": 6.25e-07,
+   "output_cost_per_token": 5e-07,
+   "output_cost_per_token_above_100k_tokens": 2.5e-06
+  },
+  "claude-mythos-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "cache_read_input_token_cost": 1e-06,
+   "cache_creation_input_token_cost": 1.25e-05,
+   "output_cost_per_token": 5e-05
+  },
+  "claude-mythos-5-1": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "cache_read_input_token_cost": 2.5e-07,
+   "cache_creation_input_token_cost": 1.25e-05,
+   "output_cost_per_token": 5e-05
+  },
+  "claude-mythos-5-2": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 8e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_creation_input_token_cost": 1e-05,
+   "output_cost_per_token": 4e-05
+  },
+  "claude-mythos-preview": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "cache_read_input_token_cost": 1e-06,
+   "cache_creation_input_token_cost": 1.25e-05,
+   "output_cost_per_token": 5e-05
+  },
+  "claude-opus-4-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_creation_input_token_cost": 6.25e-06,
+   "output_cost_per_token": 2.5e-05
+  },
+  "claude-opus-4-5-20251101": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_creation_input_token_cost": 6.25e-06,
+   "output_cost_per_token": 2.5e-05
+  },
+  "claude-opus-4-6": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_creation_input_token_cost": 6.25e-06,
+   "output_cost_per_token": 2.5e-05
+  },
+  "claude-opus-4-6-20260205": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_creation_input_token_cost": 6.25e-06,
+   "output_cost_per_token": 2.5e-05
+  },
+  "claude-opus-4-7": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_creation_input_token_cost": 6.25e-06,
+   "output_cost_per_token": 2.5e-05
+  },
+  "claude-opus-4-7-20260416": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_creation_input_token_cost": 6.25e-06,
+   "output_cost_per_token": 2.5e-05
+  },
+  "claude-opus-4-8": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_creation_input_token_cost": 6.25e-06,
+   "output_cost_per_token": 2.5e-05
+  },
+  "claude-opus-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_creation_input_token_cost": 6.25e-06,
+   "output_cost_per_token": 2.5e-05
+  },
+  "claude-opus-5-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 4e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_creation_input_token_cost": 5e-06,
+   "output_cost_per_token": 2e-05
+  },
+  "claude-sonnet-4-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "cache_read_input_token_cost": 3e-07,
+   "cache_creation_input_token_cost": 3.75e-06,
+   "output_cost_per_token": 1.5e-05
+  },
+  "claude-sonnet-4-5-20250929": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "cache_read_input_token_cost": 3e-07,
+   "cache_creation_input_token_cost": 3.75e-06,
+   "output_cost_per_token": 1.5e-05
+  },
+  "claude-sonnet-4-6": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "cache_read_input_token_cost": 3e-07,
+   "cache_creation_input_token_cost": 3.75e-06,
+   "output_cost_per_token": 1.5e-05
+  },
+  "claude-sonnet-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_creation_input_token_cost": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "claude-sonnet-5-5": {
+   "litellm_provider": "anthropic",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "cache_creation_input_token_cost": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "computer-use-preview": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "computer-use-preview-2025-03-11": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "daybreak-blue-latest": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 4e-06,
+   "input_cost_per_token_above_272k_tokens": 8e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+   "cache_creation_input_token_cost": 5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 1e-05,
+   "output_cost_per_token": 2e-05,
+   "output_cost_per_token_above_272k_tokens": 3e-05
+  },
+  "daybreak-red-latest": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-05,
+   "input_cost_per_token_above_272k_tokens": 2.5e-05,
+   "cache_read_input_token_cost": 1.25e-06,
+   "cache_read_input_token_cost_above_272k_tokens": 2.5e-06,
+   "cache_creation_input_token_cost": 1.5625e-05,
+   "cache_creation_input_token_cost_above_272k_tokens": 3.125e-05,
+   "output_cost_per_token": 7.5e-05,
+   "output_cost_per_token_above_272k_tokens": 0.0001125
+  },
+  "ft:gpt-3.5-turbo": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "output_cost_per_token": 6e-06
+  },
+  "ft:gpt-3.5-turbo-0125": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "output_cost_per_token": 6e-06
+  },
+  "ft:gpt-3.5-turbo-0613": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "output_cost_per_token": 6e-06
+  },
+  "ft:gpt-3.5-turbo-1106": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "output_cost_per_token": 6e-06
+  },
+  "ft:gpt-4-0613": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-05,
+   "output_cost_per_token": 6e-05
+  },
+  "ft:gpt-4.1-2025-04-14": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "cache_read_input_token_cost": 7.5e-07,
+   "output_cost_per_token": 1.2e-05
+  },
+  "ft:gpt-4.1-mini-2025-04-14": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 8e-07,
+   "cache_read_input_token_cost": 2e-07,
+   "output_cost_per_token": 3.2e-06
+  },
+  "ft:gpt-4.1-nano-2025-04-14": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-07,
+   "cache_read_input_token_cost": 5e-08,
+   "output_cost_per_token": 8e-07
+  },
+  "ft:gpt-4o-2024-08-06": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3.75e-06,
+   "cache_read_input_token_cost": 1.875e-06,
+   "output_cost_per_token": 1.5e-05
+  },
+  "ft:gpt-4o-2024-11-20": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3.75e-06,
+   "cache_creation_input_token_cost": 1.875e-06,
+   "output_cost_per_token": 1.5e-05
+  },
+  "ft:gpt-4o-mini-2024-07-18": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-07,
+   "cache_read_input_token_cost": 1.5e-07,
+   "output_cost_per_token": 1.2e-06
+  },
+  "ft:o4-mini-2025-04-16": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 4e-06,
+   "cache_read_input_token_cost": 1e-06,
+   "output_cost_per_token": 1.6e-05
+  },
+  "gemini-2.5-flash-native-audio-latest": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 2e-06
+  },
+  "gemini-2.5-flash-native-audio-preview-09-2025": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 2e-06
+  },
+  "gemini-2.5-flash-native-audio-preview-12-2025": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 2e-06
+  },
+  "gemini-2.5-flash-preview-tts": {
+   "litellm_provider": "gemini",
+   "mode": "audio_speech",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gemini-3.1-flash-live-preview": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 7.5e-07,
+   "output_cost_per_token": 4.5e-06
+  },
+  "gemini-3.8-live": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 7.5e-07,
+   "output_cost_per_token": 4.5e-06
+  },
+  "gemini-3.8-live-extended-thinking": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 7.5e-07,
+   "output_cost_per_token": 4.5e-06
+  },
+  "gemini-exp-1206": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 3e-07,
+   "cache_read_input_token_cost": 3e-08,
+   "output_cost_per_token": 2.5e-06
+  },
+  "gemini-flash-latest": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 7.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 3.75e-06
+  },
+  "gemini-flash-lite-latest": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 3e-07,
+   "cache_read_input_token_cost": 3e-08,
+   "output_cost_per_token": 2.5e-06
+  },
+  "gemini-pro-latest": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_200k_tokens": 4e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_read_input_token_cost_above_200k_tokens": 4e-07,
+   "output_cost_per_token": 1.2e-05,
+   "output_cost_per_token_above_200k_tokens": 1.8e-05
+  },
+  "gemini/deep-research-max-preview-04-2026": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "gemini/deep-research-preview-04-2026": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "gemini/deep-research-pro-preview-12-2025": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "gemini/gemini-2.5-computer-use-preview-10-2025": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "input_cost_per_token_above_200k_tokens": 2.5e-06,
+   "output_cost_per_token": 1e-05,
+   "output_cost_per_token_above_200k_tokens": 1.5e-05
+  },
+  "gemini/gemini-2.5-flash": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 3e-07,
+   "cache_read_input_token_cost": 3e-08,
+   "output_cost_per_token": 2.5e-06
+  },
+  "gemini/gemini-2.5-flash-image": {
+   "litellm_provider": "gemini",
+   "mode": "image_generation",
+   "input_cost_per_token": 3e-07,
+   "cache_read_input_token_cost": 3e-08,
+   "output_cost_per_token": 2.5e-06
+  },
+  "gemini/gemini-2.5-flash-lite": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1e-07,
+   "cache_read_input_token_cost": 1e-08,
+   "output_cost_per_token": 4e-07
+  },
+  "gemini/gemini-2.5-flash-native-audio-latest": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 2e-06
+  },
+  "gemini/gemini-2.5-flash-native-audio-preview-09-2025": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 2e-06
+  },
+  "gemini/gemini-2.5-flash-native-audio-preview-12-2025": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 2e-06
+  },
+  "gemini/gemini-2.5-flash-preview-tts": {
+   "litellm_provider": "gemini",
+   "mode": "audio_speech",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gemini/gemini-2.5-pro": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "input_cost_per_token_above_200k_tokens": 2.5e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "cache_read_input_token_cost_above_200k_tokens": 2.5e-07,
+   "output_cost_per_token": 1e-05,
+   "output_cost_per_token_above_200k_tokens": 1.5e-05
+  },
+  "gemini/gemini-2.5-pro-preview-tts": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 2e-05
+  },
+  "gemini/gemini-3-flash-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 5e-07,
+   "cache_read_input_token_cost": 5e-08,
+   "output_cost_per_token": 3e-06
+  },
+  "gemini/gemini-3-pro-image": {
+   "litellm_provider": "gemini",
+   "mode": "image_generation",
+   "input_cost_per_token": 2e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "gemini/gemini-3-pro-image-preview": {
+   "litellm_provider": "gemini",
+   "mode": "image_generation",
+   "input_cost_per_token": 2e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "gemini/gemini-3.1-flash-image": {
+   "litellm_provider": "gemini",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 3e-06
+  },
+  "gemini/gemini-3.1-flash-image-preview": {
+   "litellm_provider": "gemini",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 3e-06
+  },
+  "gemini/gemini-3.1-flash-lite": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-07,
+   "cache_read_input_token_cost": 2.5e-08,
+   "output_cost_per_token": 1.5e-06
+  },
+  "gemini/gemini-3.1-flash-lite-image": {
+   "litellm_provider": "gemini",
+   "mode": "image_generation",
+   "input_cost_per_token": 2.5e-07,
+   "output_cost_per_token": 1.5e-06
+  },
+  "gemini/gemini-3.1-flash-lite-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-07,
+   "cache_read_input_token_cost": 2.5e-08,
+   "output_cost_per_token": 1.5e-06
+  },
+  "gemini/gemini-3.1-flash-live-preview": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 7.5e-07,
+   "output_cost_per_token": 4.5e-06
+  },
+  "gemini/gemini-3.1-flash-tts-preview": {
+   "litellm_provider": "gemini",
+   "mode": "audio_speech",
+   "input_cost_per_token": 1e-06,
+   "output_cost_per_token": 2e-05
+  },
+  "gemini/gemini-3.1-pro-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_200k_tokens": 4e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_read_input_token_cost_above_200k_tokens": 4e-07,
+   "output_cost_per_token": 1.2e-05,
+   "output_cost_per_token_above_200k_tokens": 1.8e-05
+  },
+  "gemini/gemini-3.1-pro-preview-customtools": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_200k_tokens": 4e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_read_input_token_cost_above_200k_tokens": 4e-07,
+   "output_cost_per_token": 1.2e-05,
+   "output_cost_per_token_above_200k_tokens": 1.8e-05
+  },
+  "gemini/gemini-3.5-flash": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-06,
+   "cache_read_input_token_cost": 1.5e-07,
+   "output_cost_per_token": 9e-06
+  },
+  "gemini/gemini-3.5-flash-lite": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 3e-07,
+   "cache_read_input_token_cost": 3e-08,
+   "output_cost_per_token": 2.5e-06
+  },
+  "gemini/gemini-3.5-live-translate-preview": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 3.5e-06,
+   "output_cost_per_token": 2.1e-05
+  },
+  "gemini/gemini-3.5-transcribe": {
+   "litellm_provider": "gemini",
+   "mode": "audio_transcription",
+   "input_cost_per_token": 2e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "gemini/gemini-3.5-transcribe-live": {
+   "litellm_provider": "gemini",
+   "mode": "audio_transcription",
+   "input_cost_per_token": 3.5e-06,
+   "output_cost_per_token": 2.1e-05
+  },
+  "gemini/gemini-3.6-flash": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 7.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 3.75e-06
+  },
+  "gemini/gemini-3.7-flash": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 7.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 3.75e-06
+  },
+  "gemini/gemini-3.8-flash": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 7.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 3.75e-06
+  },
+  "gemini/gemini-3.8-flash-lite-tts": {
+   "litellm_provider": "gemini",
+   "mode": "audio_speech",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 6e-06
+  },
+  "gemini/gemini-3.8-flash-tts": {
+   "litellm_provider": "gemini",
+   "mode": "audio_speech",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 9e-06
+  },
+  "gemini/gemini-3.8-live": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 7.5e-07,
+   "output_cost_per_token": 4.5e-06
+  },
+  "gemini/gemini-3.8-live-extended-thinking": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 7.5e-07,
+   "output_cost_per_token": 4.5e-06
+  },
+  "gemini/gemini-4-argon": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gemini/gemini-4-carbon": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gemini/gemini-4-hydrogen": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-06,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 7.5e-06
+  },
+  "gemini/gemini-4-neon": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "cache_read_input_token_cost": 1.5e-07,
+   "output_cost_per_token": 1.5e-05
+  },
+  "gemini/gemini-decision-1": {
+   "litellm_provider": "gemini",
+   "mode": "decisions",
+   "input_cost_per_token": 1e-07,
+   "output_cost_per_token": 0.0
+  },
+  "gemini/gemini-embedding-001": {
+   "litellm_provider": "gemini",
+   "mode": "embedding",
+   "input_cost_per_token": 1.5e-07,
+   "output_cost_per_token": 0
+  },
+  "gemini/gemini-embedding-2": {
+   "litellm_provider": "gemini",
+   "mode": "embedding",
+   "input_cost_per_token": 2e-07,
+   "output_cost_per_token": 0
+  },
+  "gemini/gemini-embedding-2-preview": {
+   "litellm_provider": "gemini",
+   "mode": "embedding",
+   "input_cost_per_token": 2e-07,
+   "output_cost_per_token": 0
+  },
+  "gemini/gemini-exp-1114": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "input_cost_per_token_above_128k_tokens": 0,
+   "output_cost_per_token": 0,
+   "output_cost_per_token_above_128k_tokens": 0
+  },
+  "gemini/gemini-exp-1206": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "input_cost_per_token_above_128k_tokens": 0,
+   "output_cost_per_token": 0,
+   "output_cost_per_token_above_128k_tokens": 0
+  },
+  "gemini/gemini-flash-latest": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 7.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 3.75e-06
+  },
+  "gemini/gemini-flash-lite-latest": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 3e-07,
+   "cache_read_input_token_cost": 3e-08,
+   "output_cost_per_token": 2.5e-06
+  },
+  "gemini/gemini-gemma-2-27b-it": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 3.5e-07,
+   "output_cost_per_token": 1.05e-06
+  },
+  "gemini/gemini-gemma-2-9b-it": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 3.5e-07,
+   "output_cost_per_token": 1.05e-06
+  },
+  "gemini/gemini-live-2.5-flash-preview-native-audio-09-2025": {
+   "litellm_provider": "gemini",
+   "mode": "realtime",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 2e-06
+  },
+  "gemini/gemini-nano-banana-2.1": {
+   "litellm_provider": "gemini",
+   "mode": "image_generation",
+   "input_cost_per_token": 1.5e-06,
+   "output_cost_per_token": 7.5e-06
+  },
+  "gemini/gemini-omni-1.1-flash": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-06,
+   "output_cost_per_token": 9e-06
+  },
+  "gemini/gemini-omni-1.2-flash": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-06,
+   "output_cost_per_token": 9e-06
+  },
+  "gemini/gemini-omni-flash-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-06,
+   "output_cost_per_token": 9e-06
+  },
+  "gemini/gemini-pro-latest": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_200k_tokens": 4e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_read_input_token_cost_above_200k_tokens": 4e-07,
+   "output_cost_per_token": 1.2e-05,
+   "output_cost_per_token_above_200k_tokens": 1.8e-05
+  },
+  "gemini/gemini-robotics-er-2-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "output_cost_per_token": 5e-06
+  },
+  "gemini/gemini-robotics-er-2-streaming-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1e-06,
+   "output_cost_per_token": 5e-06
+  },
+  "gemini/gemma-3-27b-it": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "input_cost_per_token_above_128k_tokens": 0,
+   "output_cost_per_token": 0,
+   "output_cost_per_token_above_128k_tokens": 0
+  },
+  "gemini/gemma-4-26b-a4b-it": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0.0,
+   "output_cost_per_token": 0.0
+  },
+  "gemini/gemma-4-31b-it": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0.0,
+   "output_cost_per_token": 0.0
+  },
+  "gemini/genie-4": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-06,
+   "output_cost_per_token": 9e-06
+  },
+  "gemini/learnlm-1.5-pro-experimental": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "input_cost_per_token_above_128k_tokens": 0,
+   "output_cost_per_token": 0,
+   "output_cost_per_token_above_128k_tokens": 0
+  },
+  "gemini/lyria-3-clip-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "output_cost_per_token": 0
+  },
+  "gemini/lyria-3-pro-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "output_cost_per_token": 0
+  },
+  "gemini/lyria-3.5": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "output_cost_per_token": 0
+  },
+  "gemini/lyria-3.5-clip-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "output_cost_per_token": 0
+  },
+  "gemini/lyria-3.5-pro-preview": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "output_cost_per_token": 0
+  },
+  "gemini/lyria-realtime-exp": {
+   "litellm_provider": "gemini",
+   "mode": "chat",
+   "input_cost_per_token": 0,
+   "output_cost_per_token": 0
+  },
+  "gemini/nano-banana-pro-preview": {
+   "litellm_provider": "gemini",
+   "mode": "image_generation",
+   "input_cost_per_token": 2e-06,
+   "output_cost_per_token": 1.2e-05
+  },
+  "gpt-3.5-turbo": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 1.5e-06
+  },
+  "gpt-3.5-turbo-0125": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-07,
+   "output_cost_per_token": 1.5e-06
+  },
+  "gpt-3.5-turbo-1106": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-06,
+   "output_cost_per_token": 2e-06
+  },
+  "gpt-3.5-turbo-16k": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-06,
+   "output_cost_per_token": 4e-06
+  },
+  "gpt-4": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-05,
+   "output_cost_per_token": 6e-05
+  },
+  "gpt-4-0613": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 3e-05,
+   "output_cost_per_token": 6e-05
+  },
+  "gpt-4-1106-preview": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "output_cost_per_token": 3e-05
+  },
+  "gpt-4-turbo": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "output_cost_per_token": 3e-05
+  },
+  "gpt-4-turbo-2024-04-09": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "output_cost_per_token": 3e-05
+  },
+  "gpt-4.1": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 8e-06
+  },
+  "gpt-4.1-2025-04-14": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 8e-06
+  },
+  "gpt-4.1-mini": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 4e-07,
+   "cache_read_input_token_cost": 1e-07,
+   "output_cost_per_token": 1.6e-06
+  },
+  "gpt-4.1-mini-2025-04-14": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 4e-07,
+   "cache_read_input_token_cost": 1e-07,
+   "output_cost_per_token": 1.6e-06
+  },
+  "gpt-4.1-nano": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-07,
+   "cache_read_input_token_cost": 2.5e-08,
+   "output_cost_per_token": 4e-07
+  },
+  "gpt-4.1-nano-2025-04-14": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-07,
+   "cache_read_input_token_cost": 2.5e-08,
+   "output_cost_per_token": 4e-07
+  },
+  "gpt-4o": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-2024-05-13": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "output_cost_per_token": 1.5e-05
+  },
+  "gpt-4o-2024-08-06": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-2024-11-20": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-audio-preview-2024-12-17": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-audio-preview-2025-06-03": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-mini": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 6e-07
+  },
+  "gpt-4o-mini-2024-07-18": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 6e-07
+  },
+  "gpt-4o-mini-audio-preview-2024-12-17": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-07,
+   "output_cost_per_token": 6e-07
+  },
+  "gpt-4o-mini-realtime-preview-2024-12-17": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 6e-07,
+   "cache_read_input_token_cost": 3e-07,
+   "output_cost_per_token": 2.4e-06
+  },
+  "gpt-4o-mini-search-preview": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 6e-07
+  },
+  "gpt-4o-mini-search-preview-2025-03-11": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 6e-07
+  },
+  "gpt-4o-mini-transcribe": {
+   "litellm_provider": "openai",
+   "mode": "audio_transcription",
+   "input_cost_per_token": 1.25e-06,
+   "output_cost_per_token": 5e-06
+  },
+  "gpt-4o-mini-transcribe-2025-03-20": {
+   "litellm_provider": "openai",
+   "mode": "audio_transcription",
+   "input_cost_per_token": 1.25e-06,
+   "output_cost_per_token": 5e-06
+  },
+  "gpt-4o-mini-transcribe-2025-12-15": {
+   "litellm_provider": "openai",
+   "mode": "audio_transcription",
+   "input_cost_per_token": 1.25e-06,
+   "output_cost_per_token": 5e-06
+  },
+  "gpt-4o-mini-tts": {
+   "litellm_provider": "openai",
+   "mode": "audio_speech",
+   "input_cost_per_token": 6e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-mini-tts-2025-03-20": {
+   "litellm_provider": "openai",
+   "mode": "audio_speech",
+   "input_cost_per_token": 6e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-mini-tts-2025-12-15": {
+   "litellm_provider": "openai",
+   "mode": "audio_speech",
+   "input_cost_per_token": 6e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-search-preview": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-search-preview-2025-03-11": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-transcribe": {
+   "litellm_provider": "openai",
+   "mode": "audio_transcription",
+   "input_cost_per_token": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-4o-transcribe-diarize": {
+   "litellm_provider": "openai",
+   "mode": "audio_transcription",
+   "input_cost_per_token": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5-2025-08-07": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5-chat": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5-chat-latest": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5-codex": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5-mini": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-07,
+   "cache_read_input_token_cost": 2.5e-08,
+   "output_cost_per_token": 2e-06
+  },
+  "gpt-5-mini-2025-08-07": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-07,
+   "cache_read_input_token_cost": 2.5e-08,
+   "output_cost_per_token": 2e-06
+  },
+  "gpt-5-nano": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-08,
+   "cache_read_input_token_cost": 5e-09,
+   "output_cost_per_token": 4e-07
+  },
+  "gpt-5-nano-2025-08-07": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-08,
+   "cache_read_input_token_cost": 5e-09,
+   "output_cost_per_token": 4e-07
+  },
+  "gpt-5-pro": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1.5e-05,
+   "output_cost_per_token": 0.00012
+  },
+  "gpt-5-pro-2025-10-06": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1.5e-05,
+   "output_cost_per_token": 0.00012
+  },
+  "gpt-5-search-api": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5-search-api-2025-10-14": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5.1": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5.1-2025-11-13": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5.1-chat-latest": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5.1-codex": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5.1-codex-max": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1.25e-06,
+   "cache_read_input_token_cost": 1.25e-07,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-5.1-codex-mini": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2.5e-07,
+   "cache_read_input_token_cost": 2.5e-08,
+   "output_cost_per_token": 2e-06
+  },
+  "gpt-5.2": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.75e-06,
+   "cache_read_input_token_cost": 1.75e-07,
+   "output_cost_per_token": 1.4e-05
+  },
+  "gpt-5.2-2025-12-11": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.75e-06,
+   "cache_read_input_token_cost": 1.75e-07,
+   "output_cost_per_token": 1.4e-05
+  },
+  "gpt-5.2-chat-latest": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.75e-06,
+   "cache_read_input_token_cost": 1.75e-07,
+   "output_cost_per_token": 1.4e-05
+  },
+  "gpt-5.2-codex": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1.75e-06,
+   "cache_read_input_token_cost": 1.75e-07,
+   "output_cost_per_token": 1.4e-05
+  },
+  "gpt-5.2-pro": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2.1e-05,
+   "output_cost_per_token": 0.000168
+  },
+  "gpt-5.2-pro-2025-12-11": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2.1e-05,
+   "output_cost_per_token": 0.000168
+  },
+  "gpt-5.3-chat-latest": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.75e-06,
+   "cache_read_input_token_cost": 1.75e-07,
+   "output_cost_per_token": 1.4e-05
+  },
+  "gpt-5.3-codex": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1.75e-06,
+   "cache_read_input_token_cost": 1.75e-07,
+   "output_cost_per_token": 1.4e-05
+  },
+  "gpt-5.4": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "input_cost_per_token_above_272k_tokens": 5e-06,
+   "cache_read_input_token_cost": 2.5e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 5e-07,
+   "output_cost_per_token": 1.5e-05,
+   "output_cost_per_token_above_272k_tokens": 2.25e-05
+  },
+  "gpt-5.4-2026-03-05": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "input_cost_per_token_above_272k_tokens": 5e-06,
+   "cache_read_input_token_cost": 2.5e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 5e-07,
+   "output_cost_per_token": 1.5e-05,
+   "output_cost_per_token_above_272k_tokens": 2.25e-05
+  },
+  "gpt-5.4-mini": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 7.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 4.5e-06
+  },
+  "gpt-5.4-mini-2026-03-17": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 7.5e-07,
+   "cache_read_input_token_cost": 7.5e-08,
+   "output_cost_per_token": 4.5e-06
+  },
+  "gpt-5.4-nano": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-07,
+   "cache_read_input_token_cost": 2e-08,
+   "output_cost_per_token": 1.25e-06
+  },
+  "gpt-5.4-nano-2026-03-17": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-07,
+   "cache_read_input_token_cost": 2e-08,
+   "output_cost_per_token": 1.25e-06
+  },
+  "gpt-5.4-pro": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 3e-05,
+   "input_cost_per_token_above_272k_tokens": 6e-05,
+   "output_cost_per_token": 0.00018,
+   "output_cost_per_token_above_272k_tokens": 0.00027
+  },
+  "gpt-5.4-pro-2026-03-05": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 3e-05,
+   "input_cost_per_token_above_272k_tokens": 6e-05,
+   "output_cost_per_token": 0.00018,
+   "output_cost_per_token_above_272k_tokens": 0.00027
+  },
+  "gpt-5.5": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "input_cost_per_token_above_272k_tokens": 1e-05,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 1e-06,
+   "output_cost_per_token": 3e-05,
+   "output_cost_per_token_above_272k_tokens": 4.5e-05
+  },
+  "gpt-5.5-2026-04-23": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "input_cost_per_token_above_272k_tokens": 1e-05,
+   "cache_read_input_token_cost": 5e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 1e-06,
+   "output_cost_per_token": 3e-05,
+   "output_cost_per_token_above_272k_tokens": 4.5e-05
+  },
+  "gpt-5.5-cyber": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-05,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 7.5e-05
+  },
+  "gpt-5.5-cyber-preview": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-05,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 7.5e-05
+  },
+  "gpt-5.5-pro": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 3e-05,
+   "input_cost_per_token_above_272k_tokens": 6e-05,
+   "output_cost_per_token": 0.00018,
+   "output_cost_per_token_above_272k_tokens": 0.00027
+  },
+  "gpt-5.5-pro-2026-04-23": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 3e-05,
+   "input_cost_per_token_above_272k_tokens": 6e-05,
+   "output_cost_per_token": 0.00018,
+   "output_cost_per_token_above_272k_tokens": 0.00027
+  },
+  "gpt-5.6": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 4e-06,
+   "input_cost_per_token_above_272k_tokens": 8e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+   "cache_creation_input_token_cost": 5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 1e-05,
+   "output_cost_per_token": 2e-05,
+   "output_cost_per_token_above_272k_tokens": 3e-05
+  },
+  "gpt-5.6-cyber": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.25e-05,
+   "input_cost_per_token_above_272k_tokens": 2.5e-05,
+   "cache_read_input_token_cost": 1.25e-06,
+   "cache_read_input_token_cost_above_272k_tokens": 2.5e-06,
+   "cache_creation_input_token_cost": 1.5625e-05,
+   "cache_creation_input_token_cost_above_272k_tokens": 3.125e-05,
+   "output_cost_per_token": 7.5e-05,
+   "output_cost_per_token_above_272k_tokens": 0.0001125
+  },
+  "gpt-5.6-luna": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-07,
+   "input_cost_per_token_above_272k_tokens": 4e-07,
+   "cache_read_input_token_cost": 2e-08,
+   "cache_read_input_token_cost_above_272k_tokens": 4e-08,
+   "cache_creation_input_token_cost": 2.5e-07,
+   "cache_creation_input_token_cost_above_272k_tokens": 5e-07,
+   "output_cost_per_token": 1.2e-06,
+   "output_cost_per_token_above_272k_tokens": 1.8e-06
+  },
+  "gpt-5.6-sol": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 4e-06,
+   "input_cost_per_token_above_272k_tokens": 8e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+   "cache_creation_input_token_cost": 5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 1e-05,
+   "output_cost_per_token": 2e-05,
+   "output_cost_per_token_above_272k_tokens": 3e-05
+  },
+  "gpt-5.6-terra": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_272k_tokens": 4e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 4e-07,
+   "cache_creation_input_token_cost": 2.5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 5e-06,
+   "output_cost_per_token": 1.2e-05,
+   "output_cost_per_token_above_272k_tokens": 1.8e-05
+  },
+  "gpt-6-astra": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "input_cost_per_token_above_272k_tokens": 2e-05,
+   "cache_read_input_token_cost": 1e-06,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-06,
+   "cache_creation_input_token_cost": 1.25e-05,
+   "cache_creation_input_token_cost_above_272k_tokens": 2.5e-05,
+   "output_cost_per_token": 5e-05,
+   "output_cost_per_token_above_272k_tokens": 7.5e-05
+  },
+  "gpt-6-astra-healthcare": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1e-05,
+   "input_cost_per_token_above_272k_tokens": 2e-05,
+   "cache_read_input_token_cost": 1e-06,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-06,
+   "output_cost_per_token": 5e-05,
+   "output_cost_per_token_above_272k_tokens": 7.5e-05
+  },
+  "gpt-6-astra-law": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "input_cost_per_token_above_272k_tokens": 2e-05,
+   "cache_read_input_token_cost": 1e-06,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-06,
+   "output_cost_per_token": 5e-05,
+   "output_cost_per_token_above_272k_tokens": 7.5e-05
+  },
+  "gpt-6-cyber": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-05,
+   "input_cost_per_token_above_272k_tokens": 4e-05,
+   "cache_read_input_token_cost": 2e-06,
+   "cache_read_input_token_cost_above_272k_tokens": 4e-06,
+   "cache_creation_input_token_cost": 2.5e-05,
+   "output_cost_per_token": 0.0001,
+   "output_cost_per_token_above_272k_tokens": 0.00015
+  },
+  "gpt-6-luna": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-07,
+   "input_cost_per_token_above_272k_tokens": 2e-07,
+   "cache_read_input_token_cost": 1e-08,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-08,
+   "cache_creation_input_token_cost": 1.25e-07,
+   "cache_creation_input_token_cost_above_272k_tokens": 2.5e-07,
+   "output_cost_per_token": 5e-07,
+   "output_cost_per_token_above_272k_tokens": 7.5e-07
+  },
+  "gpt-6-rosalind": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-05,
+   "input_cost_per_token_above_272k_tokens": 2e-05,
+   "cache_read_input_token_cost": 1e-06,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-06,
+   "cache_creation_input_token_cost": 1.25e-05,
+   "cache_creation_input_token_cost_above_272k_tokens": 2.5e-05,
+   "output_cost_per_token": 5e-05,
+   "output_cost_per_token_above_272k_tokens": 7.5e-05
+  },
+  "gpt-6-sol": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_272k_tokens": 4e-06,
+   "cache_read_input_token_cost": 2e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 4e-07,
+   "cache_creation_input_token_cost": 2.5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 5e-06,
+   "output_cost_per_token": 1e-05,
+   "output_cost_per_token_above_272k_tokens": 1.5e-05
+  },
+  "gpt-6.1-sol": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_272k_tokens": 4e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-07,
+   "cache_creation_input_token_cost": 2.5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 5e-06,
+   "output_cost_per_token": 1e-05,
+   "output_cost_per_token_above_272k_tokens": 1.5e-05
+  },
+  "gpt-6.1-sol-healthcare": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_272k_tokens": 4e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-07,
+   "output_cost_per_token": 1e-05,
+   "output_cost_per_token_above_272k_tokens": 1.5e-05
+  },
+  "gpt-6.1-terra": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1e-06,
+   "input_cost_per_token_above_272k_tokens": 2e-06,
+   "cache_read_input_token_cost": 5e-08,
+   "cache_read_input_token_cost_above_272k_tokens": 1e-07,
+   "cache_creation_input_token_cost": 1.25e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 2.5e-06,
+   "output_cost_per_token": 5e-06,
+   "output_cost_per_token_above_272k_tokens": 7.5e-06
+  },
+  "gpt-6.2-astra": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 8e-06,
+   "input_cost_per_token_above_272k_tokens": 1.6e-05,
+   "cache_read_input_token_cost": 4e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+   "cache_creation_input_token_cost": 1e-05,
+   "cache_creation_input_token_cost_above_272k_tokens": 2e-05,
+   "output_cost_per_token": 4e-05,
+   "output_cost_per_token_above_272k_tokens": 6e-05
+  },
+  "gpt-6.2-astra-healthcare": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 8e-06,
+   "input_cost_per_token_above_272k_tokens": 1.6e-05,
+   "cache_read_input_token_cost": 4e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+   "cache_creation_input_token_cost": 1e-05,
+   "cache_creation_input_token_cost_above_272k_tokens": 2e-05,
+   "output_cost_per_token": 4e-05,
+   "output_cost_per_token_above_272k_tokens": 6e-05
+  },
+  "gpt-6.2-astra-law": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 8e-06,
+   "input_cost_per_token_above_272k_tokens": 1.6e-05,
+   "cache_read_input_token_cost": 4e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+   "cache_creation_input_token_cost": 1e-05,
+   "cache_creation_input_token_cost_above_272k_tokens": 2e-05,
+   "output_cost_per_token": 4e-05,
+   "output_cost_per_token_above_272k_tokens": 6e-05
+  },
+  "gpt-6.2-sol": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_272k_tokens": 4e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-07,
+   "cache_creation_input_token_cost": 2.5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 5e-06,
+   "output_cost_per_token": 1e-05,
+   "output_cost_per_token_above_272k_tokens": 1.5e-05
+  },
+  "gpt-6.2-sol-healthcare": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2e-06,
+   "input_cost_per_token_above_272k_tokens": 4e-06,
+   "cache_read_input_token_cost": 1e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 2e-07,
+   "cache_creation_input_token_cost": 2.5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 5e-06,
+   "output_cost_per_token": 1e-05,
+   "output_cost_per_token_above_272k_tokens": 1.5e-05
+  },
+  "gpt-audio": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-audio-1.5": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-audio-2025-08-28": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2.5e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-audio-mini": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 6e-07,
+   "output_cost_per_token": 2.4e-06
+  },
+  "gpt-audio-mini-2025-10-06": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 6e-07,
+   "output_cost_per_token": 2.4e-06
+  },
+  "gpt-audio-mini-2025-12-15": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 6e-07,
+   "output_cost_per_token": 2.4e-06
+  },
+  "gpt-daybreak-blue-latest": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 4e-06,
+   "input_cost_per_token_above_272k_tokens": 8e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+   "cache_creation_input_token_cost": 5e-06,
+   "cache_creation_input_token_cost_above_272k_tokens": 1e-05,
+   "output_cost_per_token": 2e-05,
+   "output_cost_per_token_above_272k_tokens": 3e-05
+  },
+  "gpt-daybreak-red-latest": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1.25e-05,
+   "input_cost_per_token_above_272k_tokens": 2.5e-05,
+   "cache_read_input_token_cost": 1.25e-06,
+   "cache_read_input_token_cost_above_272k_tokens": 2.5e-06,
+   "cache_creation_input_token_cost": 1.5625e-05,
+   "cache_creation_input_token_cost_above_272k_tokens": 3.125e-05,
+   "output_cost_per_token": 7.5e-05,
+   "output_cost_per_token_above_272k_tokens": 0.0001125
+  },
+  "gpt-image-1": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-image-1-mini": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 2e-07
+  },
+  "gpt-image-1.5": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-image-1.5-2025-12-16": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06,
+   "output_cost_per_token": 1e-05
+  },
+  "gpt-image-2": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-image-2-2026-04-21": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-image-2.5-flare": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-image-2.5-flare-2026-09-08": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-image-2.5-sunburst": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-image-2.5-sunburst-2026-09-08": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-image-2.6-flare": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-image-2.6-sunburst": {
+   "litellm_provider": "openai",
+   "mode": "image_generation",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 1.25e-06
+  },
+  "gpt-realtime": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 4e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "output_cost_per_token": 1.6e-05
+  },
+  "gpt-realtime-1.5": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 4e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "output_cost_per_token": 1.6e-05
+  },
+  "gpt-realtime-2": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 4e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "output_cost_per_token": 2.4e-05
+  },
+  "gpt-realtime-2.1": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 4e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "output_cost_per_token": 2.4e-05
+  },
+  "gpt-realtime-2.1-mini": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 6e-07,
+   "cache_read_input_token_cost": 6e-08,
+   "output_cost_per_token": 2.4e-06
+  },
+  "gpt-realtime-2025-08-28": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 4e-06,
+   "cache_read_input_token_cost": 4e-07,
+   "output_cost_per_token": 1.6e-05
+  },
+  "gpt-realtime-mini": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 6e-07,
+   "cache_read_input_token_cost": 6e-08,
+   "output_cost_per_token": 2.4e-06
+  },
+  "gpt-realtime-mini-2025-12-15": {
+   "litellm_provider": "openai",
+   "mode": "realtime",
+   "input_cost_per_token": 6e-07,
+   "cache_read_input_token_cost": 6e-08,
+   "output_cost_per_token": 2.4e-06
+  },
+  "gpt-rosalind-discovery": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 2.5e-05
+  },
+  "gpt-rosalind-research": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 5e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 2.5e-05
+  },
+  "o1": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-05,
+   "cache_read_input_token_cost": 7.5e-06,
+   "output_cost_per_token": 6e-05
+  },
+  "o1-2024-12-17": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.5e-05,
+   "cache_read_input_token_cost": 7.5e-06,
+   "output_cost_per_token": 6e-05
+  },
+  "o1-pro": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 0.00015,
+   "output_cost_per_token": 0.0006
+  },
+  "o1-pro-2025-03-19": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 0.00015,
+   "output_cost_per_token": 0.0006
+  },
+  "o3": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 8e-06
+  },
+  "o3-2025-04-16": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 8e-06
+  },
+  "o3-deep-research": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1e-05,
+   "cache_read_input_token_cost": 2.5e-06,
+   "output_cost_per_token": 4e-05
+  },
+  "o3-deep-research-2025-06-26": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 1e-05,
+   "cache_read_input_token_cost": 2.5e-06,
+   "output_cost_per_token": 4e-05
+  },
+  "o3-mini": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.1e-06,
+   "cache_read_input_token_cost": 5.5e-07,
+   "output_cost_per_token": 4.4e-06
+  },
+  "o3-mini-2025-01-31": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.1e-06,
+   "cache_read_input_token_cost": 5.5e-07,
+   "output_cost_per_token": 4.4e-06
+  },
+  "o3-pro": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2e-05,
+   "output_cost_per_token": 8e-05
+  },
+  "o3-pro-2025-06-10": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2e-05,
+   "output_cost_per_token": 8e-05
+  },
+  "o4-mini": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.1e-06,
+   "cache_read_input_token_cost": 2.75e-07,
+   "output_cost_per_token": 4.4e-06
+  },
+  "o4-mini-2025-04-16": {
+   "litellm_provider": "openai",
+   "mode": "chat",
+   "input_cost_per_token": 1.1e-06,
+   "cache_read_input_token_cost": 2.75e-07,
+   "output_cost_per_token": 4.4e-06
+  },
+  "o4-mini-deep-research": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 8e-06
+  },
+  "o4-mini-deep-research-2025-06-26": {
+   "litellm_provider": "openai",
+   "mode": "responses",
+   "input_cost_per_token": 2e-06,
+   "cache_read_input_token_cost": 5e-07,
+   "output_cost_per_token": 8e-06
+  },
+  "omni-moderation-2024-09-26": {
+   "litellm_provider": "openai",
+   "mode": "moderation",
+   "input_cost_per_token": 0.0,
+   "output_cost_per_token": 0.0
+  },
+  "omni-moderation-csam-latest": {
+   "litellm_provider": "openai",
+   "mode": "moderation",
+   "input_cost_per_token": 0.0,
+   "output_cost_per_token": 0.0
+  },
+  "omni-moderation-latest": {
+   "litellm_provider": "openai",
+   "mode": "moderation",
+   "input_cost_per_token": 0.0,
+   "output_cost_per_token": 0.0
+  },
+  "text-embedding-3-large": {
+   "litellm_provider": "openai",
+   "mode": "embedding",
+   "input_cost_per_token": 1.3e-07,
+   "output_cost_per_token": 0.0
+  },
+  "text-embedding-3-small": {
+   "litellm_provider": "openai",
+   "mode": "embedding",
+   "input_cost_per_token": 2e-08,
+   "output_cost_per_token": 0.0
+  },
+  "text-embedding-ada-002": {
+   "litellm_provider": "openai",
+   "mode": "embedding",
+   "input_cost_per_token": 1e-07,
+   "output_cost_per_token": 0.0
+  },
+  "text-embedding-ada-002-v2": {
+   "litellm_provider": "openai",
+   "mode": "embedding",
+   "input_cost_per_token": 1e-07,
+   "output_cost_per_token": 0.0
+  }
+ }
+}

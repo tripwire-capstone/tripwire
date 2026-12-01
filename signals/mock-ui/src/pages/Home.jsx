@@ -30,7 +30,7 @@ export default function Home() {
   const buckets = makeBuckets(range.start, range.end, minutes);
   const setGranularity = (g) => { const next = new URLSearchParams(params); next.set('granularity', g); setParams(next); };
   const { data, error, loading } = useOverview(range, minutes);
-  const overview = data ?? { signals: [], problemClusters: [], problemCounts: [], runCounts: [] };
+  const overview = data ?? { signals: [], problemClusters: [], problemCounts: [], runCounts: [], pricesAsOf: null };
 
   // Top N by a number; ties broken by name; zeros left out.
   const top = (items, value, label) => items
@@ -44,7 +44,12 @@ export default function Home() {
   const totalProblems = byProblems.reduce((sum, s) => sum + s.value, 0);
   const byCost = top(signals, (s) => s.cost, (s) => s.name);
   const totalCost = signals.reduce((sum, s) => sum + s.cost, 0);
-  const unpriced = signals.reduce((sum, s) => sum + s.unpricedRuns, 0);
+  // `?? 0` and `hasBreakdown`: an API older than this page (e.g. mid-deploy) sends only cost_usd and
+  // unpriced_runs. Then the card shows totals without the runs/clustering lines instead of crashing.
+  const unpricedRuns = signals.reduce((sum, s) => sum + (s.unpricedRuns ?? 0), 0);
+  const unpricedSummaries = signals.reduce((sum, s) => sum + (s.unpricedSummaries ?? 0), 0);
+  const unpricedCalls = signals.reduce((sum, s) => sum + (s.unpricedClusteringCalls ?? 0), 0);
+  const hasBreakdown = (s) => typeof s.runCost === 'number' && typeof s.clusteringCost === 'number';
 
   // Problem events over time: the top 5 signals get their own line, the rest are summed into "Other".
   const shown = byProblems.slice(0, TOP);
@@ -99,9 +104,24 @@ export default function Home() {
             key: c.id, label: c.name, sub: c.signalName, value: c.problemEvents, to: tripwireUrl(c.signalId, { clusterId: c.id, range }),
           }))} />
         </Card>
-        <Card title="Signal run cost" note={unpriced ? `${plural(unpriced, 'run')} without a known price not included` : undefined}
-          totalLabel={formatCost(totalCost)}>
-          <RankedList rows={byCost.slice(0, TOP).map((s) => ({ key: s.id, label: s.name, value: s.value, display: formatCost(s.value), to: tripwireUrl(s.id, { tab: 'runs', range }) }))} />
+        {/* A signal's cost = its judge runs + its clustering (summaries of its events by when the trace
+            happened, like every other card here; naming and embedding calls by when they ran).
+            Decided Nov 30 (Design Decisions, "Cost display"). */}
+        <Card title="Cost by signal" note="Judge runs + clustering · estimated from token counts"
+          totalLabel={formatCost(totalCost)}
+          footer={<CostFooter unpricedRuns={unpricedRuns} unpricedSummaries={unpricedSummaries}
+            unpricedCalls={unpricedCalls} asOf={overview.pricesAsOf} />}>
+          <RankedList rows={byCost.slice(0, TOP).map((s) => ({
+            key: s.id, label: s.name, value: s.value, display: formatCost(s.value),
+            sub: hasBreakdown(s) ? `runs ${formatCost(s.runCost)} · clustering ${formatCost(s.clusteringCost)}` : undefined,
+            to: tripwireUrl(s.id, { tab: 'runs', range }),
+          }))} />
+          {/* The total covers every signal; this line makes the rows add up to it when some aren't shown. */}
+          {byCost.length > TOP && (
+            <Text size="xs" c="dimmed" mt={6}>
+              + {plural(byCost.length - TOP, 'more signal')} · {formatCost(byCost.slice(TOP).reduce((sum, s) => sum + s.value, 0))}
+            </Text>
+          )}
         </Card>
       </SimpleGrid>
 
@@ -156,6 +176,32 @@ function RankedList({ rows }) {
     </Stack>
   );
 }
+
+// What the cost total leaves out, how clustering is counted, and where the prices come from.
+function CostFooter({ unpricedRuns, unpricedSummaries, unpricedCalls, asOf }) {
+  const parts = [
+    unpricedRuns && plural(unpricedRuns, 'run'),
+    unpricedSummaries && `${unpricedSummaries} ${unpricedSummaries === 1 ? 'summary' : 'summaries'}`,
+    unpricedCalls && plural(unpricedCalls, 'naming or embedding call'),
+  ].filter(Boolean);
+  const missing = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+  return (
+    <Stack gap={2}>
+      {missing && <Text size="xs" c="dimmed">{missing} without a known price not included.</Text>}
+      <Text size="xs" c="dimmed">Clustering = summaries, cluster naming and embeddings (naming and embeddings by when they ran).</Text>
+      {asOf && (
+        <Text size="xs" c="dimmed">
+          Prices: <Anchor href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json"
+            target="_blank" rel="noreferrer" size="xs">LiteLLM&apos;s public price list</Anchor>, as of {formatDay(asOf)}.
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
+// '2026-11-30' -> 'Nov 30, 2026' (a calendar date, so no time zone shift).
+const formatDay = (day) => new Date(`${day}T00:00:00Z`)
+  .toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 function Empty({ text }) {
   return <Text size="sm" c="dimmed" py="md">{text}</Text>;

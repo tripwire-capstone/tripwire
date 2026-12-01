@@ -26,6 +26,7 @@ from ..judge.laminar import JudgeLaminarSQL, LaminarUnavailable
 from ..judge.render import _decode, _exception_details
 from ..poller.laminar import LaminarError
 from ..poller.poll import ROOT_PARENT_ID, parse_laminar_time
+from ..llm.prices import as_of as prices_as_of
 from ..project_keys import LABELS, project_key
 from ..signal_templates import TEMPLATES
 from .db import get_conn
@@ -737,8 +738,12 @@ class SignalCost(BaseModel):
     id: int
     name: str
     problem_events: int
-    cost_usd: float               # finished runs with a known price
-    unpriced_runs: int            # finished runs whose price is unknown (cost_usd NULL)
+    cost_usd: float               # run_cost_usd + clustering_cost_usd
+    run_cost_usd: float           # finished judge runs with a known price
+    clustering_cost_usd: float    # summaries + cluster naming + embeddings, with a known price
+    unpriced_runs: int            # finished runs that made a paid call we couldn't price
+    unpriced_summaries: int       # same, for summaries
+    unpriced_clustering_calls: int  # same, for naming and embedding calls (llm_usage)
 
 
 class ProblemCluster(BaseModel):
@@ -760,7 +765,17 @@ class Overview(BaseModel):
     problem_clusters: list[ProblemCluster]   # every cluster with a problem event in range, most first
     problem_counts: list[SignalCount]
     run_counts: list[RunCount]               # finished runs only: pending and running aren't counted
+    prices_as_of: str                        # date of the price list behind every cost (prices.json)
 
+
+# Cost by signal (Home). A signal's cost = its judge runs + its clustering (summaries of its events).
+# Both count when their TRACE ended in the range, like every other Home number, so a summary made
+# today for last week's event counts last week. Finished rows only (done or failed: a failed call was
+# still paid for). "Unpriced" = a paid call was recorded (tokens) but its cost is unknown; a row that
+# never made a call (e.g. failed before calling the model) has no tokens and isn't counted at all.
+# Cluster naming and embedding calls (llm_usage) have no single trace, so they count by when the
+# call was made (created_at) and are added to clustering.
+UNPRICED = "{t}.cost_usd IS NULL AND coalesce({t}.input_tokens, 0) + coalesce({t}.output_tokens, 0) > 0"
 
 OVERVIEW_SIGNALS_SQL = """
 SELECT s.id, s.name,
@@ -768,14 +783,31 @@ SELECT s.id, s.name,
         JOIN signal_versions v ON v.id = e.signal_version_id JOIN traces t ON t.id = e.trace_id
         WHERE v.signal_id = s.id AND e.severity IN ('warning', 'critical') AND {in_range})
            AS problem_events,
-       coalesce(rc.cost_usd, 0) AS cost_usd, coalesce(rc.unpriced_runs, 0) AS unpriced_runs
+       coalesce(rc.cost_usd, 0) + coalesce(sc.cost_usd, 0) + coalesce(lc.cost_usd, 0) AS cost_usd,
+       coalesce(rc.cost_usd, 0) AS run_cost_usd,
+       coalesce(sc.cost_usd, 0) + coalesce(lc.cost_usd, 0) AS clustering_cost_usd,
+       coalesce(rc.unpriced, 0) AS unpriced_runs, coalesce(sc.unpriced, 0) AS unpriced_summaries,
+       coalesce(lc.unpriced, 0) AS unpriced_clustering_calls
 FROM signals s
 LEFT JOIN LATERAL (
-    SELECT sum(r.cost_usd) AS cost_usd, count(*) FILTER (WHERE r.cost_usd IS NULL) AS unpriced_runs
+    SELECT sum(r.cost_usd) AS cost_usd, count(*) FILTER (WHERE {unpriced_run}) AS unpriced
     FROM signal_runs r
     JOIN signal_versions v ON v.id = r.signal_version_id JOIN traces t ON t.id = r.trace_id
     WHERE v.signal_id = s.id AND r.status IN ('done', 'failed') AND {in_range}
 ) rc ON true
+LEFT JOIN LATERAL (
+    SELECT sum(es.cost_usd) AS cost_usd, count(*) FILTER (WHERE {unpriced_summary}) AS unpriced
+    FROM event_summaries es
+    JOIN signal_events e ON e.id = es.event_id
+    JOIN signal_versions v ON v.id = e.signal_version_id JOIN traces t ON t.id = e.trace_id
+    WHERE v.signal_id = s.id AND es.status IN ('done', 'failed') AND {in_range}
+) sc ON true
+LEFT JOIN LATERAL (
+    SELECT sum(u.cost_usd) AS cost_usd, count(*) FILTER (WHERE {unpriced_call}) AS unpriced
+    FROM llm_usage u
+    WHERE u.signal_id = s.id AND u.created_at >= %(since)s
+      AND (%(until)s::timestamptz IS NULL OR u.created_at < %(until)s)
+) lc ON true
 WHERE s.project_id = %(project)s
 ORDER BY s.created_at, s.id
 """
@@ -828,10 +860,14 @@ def overview(bucket_minutes: int = Query(ge=1), tz: str = "UTC", since: datetime
     params["bucket_seconds"] = bucket_seconds(bucket_minutes, params["since"], params["until"])
     params["tz"] = known_zone(conn, tz)
     return Overview(
-        signals=[SignalCost(**r) for r in rows(conn, OVERVIEW_SIGNALS_SQL.format(in_range=IN_RANGE), params)],
+        signals=[SignalCost(**r) for r in rows(conn, OVERVIEW_SIGNALS_SQL.format(
+            in_range=IN_RANGE, unpriced_run=UNPRICED.format(t="r"), unpriced_summary=UNPRICED.format(t="es"),
+            unpriced_call=UNPRICED.format(t="u")),
+            params)],
         problem_clusters=[ProblemCluster(**r) for r in rows(conn, PROBLEM_CLUSTERS_SQL, params)],
         problem_counts=[SignalCount(**r) for r in rows(conn, PROBLEM_COUNTS_SQL, params)],
         run_counts=[RunCount(**r) for r in rows(conn, ALL_RUN_COUNTS_SQL, params)],
+        prices_as_of=prices_as_of(),
     )
 
 

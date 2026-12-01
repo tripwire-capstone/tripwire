@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from tests.clustering_data import add_signal, add_version
-from tripwire.clusterer.llm_client import FakeLLM, LLMResult, price
+from tripwire.clusterer.llm_client import FakeLLM, LLMResult
 from tripwire.clusterer.summarize import (
     MAX_DETAILS,
     EventInput,
@@ -267,12 +267,7 @@ def test_unknown_cost_stays_unknown_instead_of_becoming_zero():
     assert decide(ok(), row, NOW).cost_usd is None     # part of the total is unknown
 
 
-def test_price_counts_cached_reads_and_cache_writes_and_skips_unknown_models():
-    # 1M plain input + 1M output on gpt-6-luna = $0.10 + $0.50
-    assert price("gpt-6-luna", 1_000_000, 0, 0, 1_000_000) == pytest.approx(0.60)
-    assert price("gpt-6-luna", 1_000_000, 1_000_000, 0, 0) == pytest.approx(0.01)
-    assert price("gpt-6-luna", 1_000_000, 0, 1_000_000, 0) == pytest.approx(0.125)
-    assert price("some-other-model", 100, 0, 0, 10) is None
+# Price arithmetic is tested in test_prices.py (the table is shared with the judge now).
 
 
 # ------------------------------------------------------------------ database
