@@ -115,6 +115,8 @@ function TraceList({ params, update, range, now, q, page }) {
   const open = openRow ?? loaded.data;
 
   const showConversation = (sessionId) => update({ session: sessionId, trace: null });
+  // "whole conversation" in a trace's panel opens the conversation panel (By conversation).
+  const openConversation = (sessionId) => update({ view: 'conversations', conversation: sessionId, trace: null, session: null });
 
   return (
     <>
@@ -145,7 +147,7 @@ function TraceList({ params, update, range, now, q, page }) {
       <Paging total={data?.total ?? 0} page={page} update={update} />
 
       <TraceDrawer opened={Boolean(openId)} trace={open} error={loaded.error} range={range} now={now}
-        onClose={() => update({ trace: null })} onConversation={showConversation} />
+        onClose={() => update({ trace: null })} onConversation={openConversation} />
     </>
   );
 }
@@ -168,7 +170,7 @@ function ConversationList({ params, update, range, now, q, page }) {
   const rows = data?.conversations ?? [];
   const filtered = Boolean(filters.signals || filters.user_id || q);
   const openId = params.get('conversation');
-  const open = rows.find((c) => c.sessionId === openId) ?? (openId ? { sessionId: openId } : null);
+  const openRow = rows.find((c) => c.sessionId === openId) ?? null;
   const showTraces = (sessionId) => update({ view: null, conversation: null, session: sessionId });
 
   return (
@@ -217,8 +219,14 @@ function ConversationList({ params, update, range, now, q, page }) {
       </Table.ScrollContainer>
       <Paging total={data?.total ?? 0} page={page} update={update} />
 
-      <ConversationDrawer conversation={open} range={range} now={now}
-        onClose={() => update({ conversation: null })} onShowTraces={showTraces} />
+      {/* A conversation that isn't on this page (e.g. opened from a trace) is looked up on its own. */}
+      {openId && !openRow && !loading ? (
+        <LookedUpConversation sessionId={openId} range={range} now={now}
+          onClose={() => update({ conversation: null })} onShowTraces={showTraces} />
+      ) : (
+        <ConversationDrawer conversation={openRow} range={range} now={now}
+          onClose={() => update({ conversation: null })} onShowTraces={showTraces} />
+      )}
     </>
   );
 }
@@ -386,8 +394,14 @@ function OpenTrace({ trace }) {
   return <TraceView trace={useTraceSpans(trace)} laminarUrl={trace.laminarUrl} />;
 }
 
+function LookedUpConversation({ sessionId, range, ...drawer }) {
+  const { data } = useConversations(range, { session_id: sessionId, limit: 1 });
+  const row = data?.conversations[0] ?? { sessionId };
+  return <ConversationDrawer conversation={row} range={range} {...drawer} />;
+}
+
 // A whole conversation: its facts, the signals that fired in it, then every turn read live from Laminar.
-// `conversation` is its list row (just { sessionId } when opened from a link to a row not on this page).
+// `conversation` is its list row (just { sessionId } until a looked-up row arrives).
 function ConversationDrawer({ conversation, range, now, onClose, onShowTraces }) {
   const spans = useConversationSpans(conversation?.sessionId ?? null);
   const loaded = spans.data;
