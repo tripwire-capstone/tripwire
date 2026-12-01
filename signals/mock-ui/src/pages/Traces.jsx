@@ -18,7 +18,7 @@ import { SEVERITY_COLOR, cssColor } from '../theme';
 // Every trace the poller stored, so people rarely need Laminar's trace pages (SPEC.md, Traces).
 // Kept simple on purpose: one Filter button; the ID columns are narrow so the text keeps the room.
 // The list and its previews come from Tripwire's database; opening a trace reads it live from Laminar.
-// Address: /traces?trace=&session=&user=&signals=&status=&pastHours=&pageNumber=
+// Address: /traces?trace=&session=&user=&signals=&pastHours=&pageNumber=
 
 const PAGE_SIZE = 25;
 const DEFAULT_HOURS = 168; // the past 7 days, like the API's default
@@ -40,10 +40,10 @@ const COLUMNS = [
   { key: 'session', label: 'Convo ID', w: 170 },
 ];
 
-// The Filter button's choices. User and conversation are set by clicking one in a row or the panel.
+// The Filter button's choice: traces where a signal fired, or none did. User and conversation are set by
+// clicking one in a row or the panel. Errors show as a red mark, so there's no status filter.
 const FILTERS = [
   { key: 'signals', label: 'Signals', options: [{ value: 'fired', label: 'A signal fired' }, { value: 'none', label: 'No signal fired' }] },
-  { key: 'status', label: 'Status', options: [{ value: 'error', label: 'Error' }, { value: 'success', label: 'Success' }] },
 ];
 const CHIPS = [
   ...FILTERS,
@@ -71,12 +71,12 @@ export default function Traces() {
   };
 
   const filters = {
-    signals: params.get('signals'), status: params.get('status'), user_id: params.get('user'),
+    signals: params.get('signals'), user_id: params.get('user'),
     session_id: params.get('session'), q, offset: page * PAGE_SIZE, limit: PAGE_SIZE,
   };
   const { data, error, loading } = useTraces(range, filters);
   const rows = data?.traces ?? [];
-  const filtered = Boolean(filters.signals || filters.status || filters.user_id || filters.session_id || q);
+  const filtered = Boolean(filters.signals || filters.user_id || filters.session_id || q);
   const columns = COLUMNS;
 
   // The open trace: its row from this page when it's here, else loaded on its own (e.g. from a link).
@@ -211,7 +211,7 @@ function SignalBadges({ signals, limit, links }) {
   );
 }
 
-// Filter (signals fired or not, status), plus the active filters as removable chips.
+// Filter (signals fired or not), plus the active filters as removable chips.
 function Toolbar({ params, update }) {
   const active = CHIPS.filter((c) => params.get(c.key));
   return (
