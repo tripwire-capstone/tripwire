@@ -17,6 +17,7 @@ import {
   traceFromApi,
   tracePageFromApi,
   traceRowFromApi,
+  conversationPageFromApi,
 } from "./adapt";
 
 // Loads data when the page opens or a dependency changes. Returns { data, error, loading, reload }.
@@ -115,6 +116,13 @@ export const useMembers = (workspaceId) =>
 export const useTraces = (range, filters) =>
   useApi(
     () => client.listTraces(range, filters).then(tracePageFromApi),
+    [range?.start, range?.end, ...valuesOf(filters)],
+  );
+
+// { total, conversations }: the Traces page grouped by conversation. filters: { signals, user_id, q, offset, limit }.
+export const useConversations = (range, filters) =>
+  useApi(
+    () => client.listConversations(range, filters).then(conversationPageFromApi),
     [range?.start, range?.end, ...valuesOf(filters)],
   );
 

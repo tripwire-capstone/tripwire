@@ -403,6 +403,20 @@ export function traceRowFromApi(t) {
 
 export const tracePageFromApi = (page) => ({ total: page.total, traces: page.traces.map(traceRowFromApi) });
 
+// A row of the Traces page grouped by conversation (GET /api/conversations).
+export const conversationPageFromApi = (page) => ({
+  total: page.total,
+  conversations: page.conversations.map((c) => ({
+    sessionId: c.session_id,
+    userId: c.user_id,
+    traces: c.traces,
+    startedAt: pageTime(c.started_at),
+    lastActivity: pageTime(c.last_activity),
+    firstInput: c.first_input,
+    signals: c.signals.map((s) => ({ signalId: s.signal_id, name: s.name, severity: s.severity, events: s.events })),
+  })),
+});
+
 export function traceFromApi(t) {
   const startOf = (s) => Date.parse(s.started_at);
   const t0 = Math.min(...t.spans.map(startOf));

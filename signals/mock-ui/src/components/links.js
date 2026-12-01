@@ -8,7 +8,8 @@
 //   ?pastHours=168 or ?startDate=&endDate=   the time range (see timeRange.js)
 // Read them on the detail page with: const [params] = useSearchParams(); params.get('cluster')
 //
-// The Traces page reads ?trace=<id> (a trace to open), ?session=<id> (one conversation) and the range.
+// The Traces page reads ?view=conversations, ?trace=<id> (a trace to open), ?session=<id> (one
+// conversation) and the range.
 
 //
 // A project's pages live under /p/<Laminar project id>/ (projectBase in src/api/project.js). These
@@ -19,10 +20,11 @@ import { projectBase } from '../api/project';
 export const projectUrl = (projectId) => `${projectBase(projectId)}/`;
 export const homeUrl = () => `${projectBase()}/`;
 export const tripwireListUrl = () => `${projectBase()}/signals`;
-// The Traces page. Optional: `traceId` (Tripwire's) opens that trace's panel; `sessionId` shows one
-// conversation; `range` keeps the time range (as tripwireUrl's).
-export function tracesUrl({ traceId, sessionId, range } = {}) {
+// The Traces page. Optional: `view: 'conversations'` groups it by conversation; `traceId` (Tripwire's)
+// opens that trace's panel; `sessionId` shows one conversation; `range` keeps the time range.
+export function tracesUrl({ view, traceId, sessionId, range } = {}) {
   const params = new URLSearchParams();
+  if (view && view !== 'traces') params.set('view', view);
   if (traceId) params.set('trace', traceId);
   if (sessionId) params.set('session', sessionId);
   if (range?.absolute) { params.set('startDate', range.start); params.set('endDate', range.end); }

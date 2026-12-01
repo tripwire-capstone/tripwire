@@ -1177,6 +1177,93 @@ def list_traces(since: datetime | None = None, until: datetime | None = None,
     return TracePage(total=total, traces=[trace_item(r, link) for r in page])
 
 
+# ---- the Traces page grouped by conversation (session ID): one row per conversation with traces in the
+# range. Traces with no session ID aren't in any conversation, so they only appear in the plain list.
+
+class ConversationSignalOut(BaseModel):
+    signal_id: int
+    name: str
+    severity: str                 # the worst of its events in the conversation
+    events: int
+
+
+class ConversationOut(BaseModel):
+    session_id: str
+    user_id: str | None           # the most recent trace's user, when the app sent one
+    traces: int                   # in the range
+    started_at: datetime
+    last_activity: datetime       # the newest trace's end
+    first_input: str | None       # the earliest trace's input preview, when there is one
+    signals: list[ConversationSignalOut]
+
+
+class ConversationPage(BaseModel):
+    total: int                    # conversations matching the filters, before paging
+    conversations: list[ConversationOut]
+
+
+# One row per conversation from the range's traces; %(…)s filters as in TRACES_FROM. Search matches the
+# session or user ID, or any of the conversation's previews.
+CONVERSATIONS_FROM = """
+FROM (
+    SELECT t.session_id,
+           (array_agg(t.user_id ORDER BY t.ended_at DESC) FILTER (WHERE t.user_id IS NOT NULL))[1] AS user_id,
+           count(*) AS traces, min(t.started_at) AS started_at, max(t.ended_at) AS last_activity,
+           (array_agg(t.input_preview ORDER BY t.started_at) FILTER (WHERE t.input_preview IS NOT NULL))[1]
+               AS first_input,
+           array_agg(t.id) AS trace_ids
+    FROM traces t
+    WHERE t.project_id = %(project)s AND t.session_id IS NOT NULL AND t.ended_at >= %(since)s
+      AND (%(until)s::timestamptz IS NULL OR t.ended_at < %(until)s)
+      AND (%(user_id)s::text IS NULL OR t.user_id = %(user_id)s)
+    GROUP BY t.session_id
+    HAVING %(pattern)s::text IS NULL
+        OR t.session_id ILIKE %(pattern)s
+        OR bool_or(t.user_id ILIKE %(pattern)s OR t.input_preview ILIKE %(pattern)s
+                   OR t.output_preview ILIKE %(pattern)s)
+) c
+WHERE %(signals)s::text IS NULL
+   OR (%(signals)s = 'fired') = EXISTS (SELECT 1 FROM signal_events e WHERE e.trace_id = ANY (c.trace_ids))
+"""
+
+CONVERSATION_COLUMNS = """
+SELECT c.session_id, c.user_id, c.traces, c.started_at, c.last_activity, c.first_input,
+       coalesce((
+           SELECT json_agg(json_build_object('signal_id', fired.signal_id, 'name', fired.name,
+                                             'severity', fired.severity, 'events', fired.events)
+                           ORDER BY fired.rank DESC, fired.name)
+           FROM (
+               SELECT s.id AS signal_id, s.name, count(*) AS events,
+                      max(CASE e.severity WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END) AS rank,
+                      (array_agg(e.severity ORDER BY CASE e.severity WHEN 'critical' THEN 3
+                                                                      WHEN 'warning' THEN 2 ELSE 1 END DESC))[1]
+                          AS severity
+               FROM signal_events e
+               JOIN signal_versions v ON v.id = e.signal_version_id
+               JOIN signals s ON s.id = v.signal_id
+               WHERE e.trace_id = ANY (c.trace_ids)
+               GROUP BY s.id, s.name
+           ) fired), '[]') AS signals
+"""
+
+
+@app.get("/api/conversations", response_model=ConversationPage)
+def list_conversations(since: datetime | None = None, until: datetime | None = None,
+                       signals: Literal["fired", "none"] | None = None, user_id: str | None = None,
+                       q: str | None = None, offset: int = Query(0, ge=0),
+                       limit: int = Query(100, ge=1, le=MAX_LIMIT),
+                       conn=Depends(get_conn), project: Project = Depends(get_project)):
+    """The Traces page grouped by conversation, most recently active first. `signals`: only conversations
+    where a signal fired on some trace ("fired") or on none ("none")."""
+    params = {"project": project.id, "signals": signals, "user_id": user_id or None, **search(q),
+              **time_range(since, until)}
+    total = conn.execute("SELECT count(*) " + CONVERSATIONS_FROM, params).fetchone()[0]
+    page = rows(conn, CONVERSATION_COLUMNS + CONVERSATIONS_FROM +
+                " ORDER BY c.last_activity DESC, c.session_id LIMIT %(limit)s OFFSET %(offset)s",
+                {**params, "limit": limit, "offset": offset})
+    return ConversationPage(total=total, conversations=[ConversationOut(**r) for r in page])
+
+
 def own_trace(conn, project, trace_id):
     row = rows(conn, TRACE_COLUMNS + "FROM traces t WHERE t.id = %(id)s AND t.project_id = %(project)s",
                {"id": trace_id, "project": project.id})

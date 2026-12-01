@@ -984,3 +984,56 @@ def test_trace_spans_when_laminar_fails_is_502(client, conn, test_keys):
     trace = add_trace(conn)
     fake_fetch(LaminarUnavailable("Laminar returned HTTP 503"))
     assert client.get(f"/api/traces/{trace}/spans").status_code == 502
+
+
+# ------------------------------------------------------------------ Traces page, by conversation
+
+def conversations(client, **params):
+    r = client.get("/api/conversations", params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_conversations_group_traces_most_recent_first(client, conn):
+    add_trace(conn, hours_ago=5, session_id="convo-a", user_id="visitor-1", input_preview="First question")
+    add_trace(conn, hours_ago=4, session_id="convo-a", user_id="visitor-1", input_preview="Follow-up")
+    add_trace(conn, hours_ago=1, session_id="convo-b", user_id=None, input_preview=None)
+    add_trace(conn, hours_ago=2, session_id=None)          # in no conversation: not listed
+    body = conversations(client)
+    assert body["total"] == 2
+    b, a = body["conversations"]
+    assert (b["session_id"], b["traces"], b["user_id"], b["first_input"]) == ("convo-b", 1, None, None)
+    assert (a["session_id"], a["traces"], a["user_id"], a["first_input"]) == ("convo-a", 2, "visitor-1", "First question")
+    assert a["started_at"] < a["last_activity"]
+
+
+def test_conversations_show_every_signal_that_fired_with_worst_severity(client, conn):
+    signal = create(client, name="Frustration").json()
+    first, _ = add_turn(conn, signal["version_id"], events=1, severity="info")
+    second, _ = add_turn(conn, signal["version_id"], events=1, severity="critical")
+    conn.execute("UPDATE traces SET session_id = 'convo-a' WHERE laminar_trace_id IN (%s, %s)", (first, second))
+    add_trace(conn, session_id="convo-quiet")
+    rows_ = {c["session_id"]: c for c in conversations(client)["conversations"]}
+    assert rows_["convo-a"]["signals"] == [
+        {"signal_id": signal["id"], "name": "Frustration", "severity": "critical", "events": 2}]
+    assert rows_["convo-quiet"]["signals"] == []
+
+
+def test_conversations_filter_search_range_and_paging(client, conn):
+    signal = create(client).json()
+    fired, _ = add_turn(conn, signal["version_id"], events=1)
+    conn.execute("UPDATE traces SET session_id = 'convo-fired' WHERE laminar_trace_id = %s", (fired,))
+    add_trace(conn, session_id="convo-half-dome", user_id="visitor-2", output_preview="Half Dome needs a permit")
+    add_trace(conn, session_id="convo-old", hours_ago=24 * 30)
+    assert [c["session_id"] for c in conversations(client, signals="fired")["conversations"]] == ["convo-fired"]
+    assert [c["session_id"] for c in conversations(client, signals="none")["conversations"]] == ["convo-half-dome"]
+    assert [c["session_id"] for c in conversations(client, q="permit")["conversations"]] == ["convo-half-dome"]
+    assert [c["session_id"] for c in conversations(client, q="HALF-DOME")["conversations"]] == ["convo-half-dome"]
+    assert [c["session_id"] for c in conversations(client, user_id="visitor-2")["conversations"]] == ["convo-half-dome"]
+    page = conversations(client, limit=1)
+    assert page["total"] == 2 and len(page["conversations"]) == 1
+
+
+def test_conversations_of_another_project_are_hidden(client, conn):
+    add_trace(conn, session_id="convo-a")
+    assert client.get("/api/conversations", headers=other_project(conn)).json()["total"] == 0

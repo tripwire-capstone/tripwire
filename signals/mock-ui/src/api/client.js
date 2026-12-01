@@ -65,6 +65,8 @@ export const getEventTrace = (eventId) => request("GET", `/events/${eventId}/tra
 // Returns { total, traces }; each trace has its previews and the signals that fired on it.
 export const listTraces = (range, filters) => request("GET", `/traces?${query(range, filters)}`);
 export const getTrace = (id) => request("GET", `/traces/${id}`);
+// The Traces page by conversation. filters: { signals, user_id, q, offset, limit }. Returns { total, conversations }.
+export const listConversations = (range, filters) => request("GET", `/conversations?${query(range, filters)}`);
 // One trace read live from Laminar, every span its events cited marked: same shape as getEventTrace.
 export const getTraceSpans = (id) => request("GET", `/traces/${id}/spans`);
 export const listClusters = (id, range) => request("GET", `/signals/${id}/clusters?${query(range)}`);
