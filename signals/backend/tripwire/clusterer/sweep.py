@@ -42,8 +42,8 @@ log = logging.getLogger("clusterer.sweep")
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
 SCHEMA_PREFIX = "calib_"
 # Everything the clusterer reads, parents before children (foreign keys).
-COPIED_TABLES = ("projects", "traces", "signals", "signal_versions", "signal_runs", "signal_events",
-                 "event_summaries")
+COPIED_TABLES = ("workspaces", "projects", "traces", "signals", "signal_versions", "signal_runs",
+                 "signal_events", "event_summaries")
 MAX_SETTLING_PASSES = 50
 
 

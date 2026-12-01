@@ -1,8 +1,8 @@
 """Shared test setup.
 
 Loads .env so tests can see TEST_DATABASE_URL. The `conn` fixture gives each test a
-throwaway schema with every migration applied and one project row (no saved keys), dropped afterwards,
-so real tables are never touched. Without TEST_DATABASE_URL, database tests are skipped.
+throwaway schema with every migration applied and one project row (no saved keys) in one workspace,
+dropped afterwards, so real tables are never touched. Without TEST_DATABASE_URL, database tests are skipped.
 """
 
 import os
@@ -33,8 +33,9 @@ def conn(monkeypatch):
         c.execute(f"SET search_path TO {schema}, public")
         for f in sorted(MIGRATIONS.glob("*.sql")):
             c.execute(f.read_text())
-        c.execute("""INSERT INTO projects (name, laminar_api_url, laminar_ui_url)
-                     VALUES ('test', 'http://laminar.test:8000', 'http://laminar.test:5667')""")
+        c.execute("INSERT INTO workspaces (name, created_by) VALUES ('Test', 'owner@example.com')")
+        c.execute("""INSERT INTO projects (workspace_id, name, laminar_api_url, laminar_ui_url)
+                     SELECT id, 'test', 'http://laminar.test:8000', 'http://laminar.test:5667' FROM workspaces""")
         try:
             yield c
         finally:

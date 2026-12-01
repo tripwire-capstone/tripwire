@@ -66,9 +66,23 @@ def test_critical_alert_shows_the_finding_and_links_to_it(conn, project, slack_o
     (text,) = sent
     assert text.startswith(":rotating_light: *Critical* in *Frustration*")
     assert "\n> The user says for the third time that the refund must go to their credit card." in text
-    assert f"<{UI}/signals/{signal_id}?event={event_id}&severity=critical|Open in Tripwire>" in text
+    # Tripwire's pages for the project live under /p/<Laminar project id>
+    assert f"<{UI}/p/{laminar_project}/signals/{signal_id}?event={event_id}&severity=critical|Open in Tripwire>" in text
     assert f"<https://laminar.test/project/{laminar_project}/traces/{trace}|View trace in Laminar>" in text
     assert "run #" not in text
+
+
+def test_the_deploy_turns_the_laminar_link_off(conn, project, slack_out, monkeypatch):
+    monkeypatch.setenv("TRIPWIRE_LAMINAR_LINKS", "false")
+    sent, _ = slack_out
+    conn.execute("UPDATE projects SET laminar_project_id = %s, laminar_ui_url = 'https://laminar.test/'",
+                 (uuid.uuid4(),))
+    save_slack_webhook(conn, project, WEBHOOK, ENV)
+    add_critical_run(conn, project)
+
+    poll(conn)
+
+    assert "Open in Tripwire" in sent[0] and "Laminar" not in sent[0]
 
 
 def test_critical_alert_has_no_laminar_link_without_a_laminar_project(conn, project, slack_out):

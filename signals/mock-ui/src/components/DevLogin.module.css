@@ -1,0 +1,142 @@
+/* The pretend login of local development, made to look like the Cognito login it stands in for.
+   The colors, radii and logo are the Cognito login page's own, not the app theme's, so the two
+   pages match. */
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #171717;
+  color: #d4d4d4;
+  font-family: "Amazon Ember", "Helvetica Neue", Roboto, Arial, sans-serif;
+}
+
+.form {
+  width: 100%;
+  max-width: 440px;
+  padding: 32px 40px 40px;
+  background: #313131;
+  border: 1px solid #3a3a3a;
+  border-radius: 12px;
+}
+
+.logo {
+  display: block;
+  width: 180px;
+  margin: 0 auto 28px;
+}
+
+.heading {
+  margin: 0 0 24px;
+  color: #f5f5f5;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30px;
+}
+
+.field {
+  display: block;
+  margin-bottom: 20px;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  color: #e6e6e6;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+}
+
+.description {
+  display: block;
+  margin-top: 4px;
+  color: #b5b5b5;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 12px;
+  background: #262626;
+  border: 2px solid #5a5a5a;
+  border-radius: 8px;
+  color: #f5f5f5;
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.input::placeholder {
+  color: #8a8a8a;
+  font-style: italic;
+}
+
+.input:focus {
+  outline: none;
+  border-color: #7a7a7a;
+}
+
+.button {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 20px;
+  background: #f26a33;
+  border: 0;
+  border-radius: 8px;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #d9592a;
+}
+
+.button:active {
+  background: #bf4c22;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.error {
+  margin-bottom: 20px;
+  padding: 8px 12px;
+  background: #1a0000;
+  border: 2px solid #eb6f6f;
+  border-radius: 12px;
+  color: #eb6f6f;
+  font-size: 14px;
+}
+
+.link {
+  display: block;
+  margin-top: 16px;
+  color: #f58c61;
+  font-size: 14px;
+  text-align: center;
+  text-decoration: none;
+}
+
+.link:hover {
+  color: #f8a985;
+  text-decoration: underline;
+}
+
+.note {
+  margin-top: 16px;
+  color: #8a8a8a;
+  font-size: 12px;
+  text-align: center;
+}

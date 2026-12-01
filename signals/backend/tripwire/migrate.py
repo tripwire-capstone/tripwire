@@ -8,7 +8,6 @@ Every step is safe to run again:
      database owned by it, and enable pgvector there (needs the master user's rights on RDS).
   2. As the tripwire user: apply each file in migrations/ that isn't recorded yet in
      schema_migrations, in name order, each in its own transaction with its record.
-  3. Seed the project (tripwire/seed.py; does nothing if already seeded).
 
 Files are recorded by name: never edit or rename a migration once it has been deployed, add a new
 one (infra/docs/TRIPWIRE_ON_AWS_RULES.md). Exits 0 on success, 1 on failure; passwords are never
@@ -19,8 +18,8 @@ Settings (env):
   TRIPWIRE_DB_PASSWORD  the password to give the tripwire user
   TRIPWIRE_DB_NAME      default tripwire (also the user's name)
   PGSSLMODE             require on RDS (read by libpq itself)
-  Seed: JUDGE_DEFAULT_MODEL, LMNR_API_URL, LMNR_UI_URL, LMNR_PROJECT_ID (no keys: they're saved
-  on the Settings page, or come from each service's environment)
+
+Projects aren't made here: people create or connect them after logging in (tripwire/api/setup.py).
 """
 
 import logging
@@ -31,8 +30,6 @@ from pathlib import Path
 import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
-
-from . import seed
 
 log = logging.getLogger("migrate")
 
@@ -82,13 +79,6 @@ def apply_migrations(conn, directory=MIGRATIONS_DIR):
     return applied
 
 
-def seed_from_env(conn):
-    return seed.seed(conn,
-                     api_url=os.environ["LMNR_API_URL"],
-                     ui_url=os.environ["LMNR_UI_URL"],
-                     laminar_project_id=os.environ.get("LMNR_PROJECT_ID") or None)
-
-
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     master = os.environ["MASTER_DATABASE_URL"]
@@ -99,11 +89,10 @@ def main():
         tripwire_conninfo = make_conninfo(master, dbname=name, user=name, password=password)
         with psycopg.connect(tripwire_conninfo, autocommit=True) as conn:
             applied = apply_migrations(conn)
-            seeded = seed_from_env(conn)
     except Exception:
         log.exception("migration failed")
         return 1
-    log.info("done: %d migration(s) applied%s", len(applied), ", seeded" if seeded else "")
+    log.info("done: %d migration(s) applied", len(applied))
     return 0
 
 

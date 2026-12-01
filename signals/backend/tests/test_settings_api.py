@@ -56,17 +56,24 @@ def client(conn, env, checks):
 
 # ------------------------------------------------------------------ GET /api/settings
 
-def test_settings_shows_environment_keys_as_hints_only(client):
+def test_settings_never_use_the_environments_keys(client):
     body = client.get("/api/settings").json()
-    assert body["connected"] is True
-    assert body["laminar"] == {"source": "environment", "hint": "env-...0000", "unreadable": False,
+    assert body["connected"] is False
+    assert body["laminar"] == {"source": "missing", "hint": None, "unreadable": False,
                                "project_id": None, "project_url": None}
-    assert body["openai"] == {"source": "environment", "hint": "sk-e...1111", "unreadable": False}
+    assert body["openai"] == {"source": "missing", "hint": None, "unreadable": False}
 
 
-def test_settings_with_a_key_missing_is_not_connected(client, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY")
-    body = client.get("/api/settings").json()
+def test_settings_shows_saved_keys_as_hints_only(client):
+    client.put("/api/settings/laminar", json={"api_key": "lmnr-saved-key-3333"})
+    body = client.put("/api/settings/openai", json={"api_key": "sk-saved-key-2222222"}).json()
+    assert body["connected"] is True
+    assert (body["laminar"]["source"], body["laminar"]["hint"]) == ("saved", "lmnr...3333")
+    assert body["openai"] == {"source": "saved", "hint": "sk-s...2222", "unreadable": False}
+
+
+def test_settings_with_a_key_missing_is_not_connected(client):
+    body = client.put("/api/settings/laminar", json={"api_key": "lmnr-saved-key-3333"}).json()
     assert body["connected"] is False and body["openai"]["source"] == "missing"
 
 
@@ -133,22 +140,21 @@ def test_settings_with_a_changed_secret_key_says_the_saved_key_is_unreadable(cli
     client.put("/api/settings/openai", json={"api_key": "sk-saved-key-2222222"})
     monkeypatch.setenv("TRIPWIRE_SECRET_KEY", "cd" * 32)
     openai_key = client.get("/api/settings").json()["openai"]
-    assert (openai_key["source"], openai_key["unreadable"]) == ("environment", True)
+    assert (openai_key["source"], openai_key["unreadable"]) == ("missing", True)
 
 
 # ------------------------------------------------------------------ DELETE /api/settings/{kind}
 
-def test_settings_clearing_a_key_falls_back_to_the_environment(client):
+def test_settings_clearing_a_key_leaves_none(client):
     client.put("/api/settings/openai", json={"api_key": "sk-saved-key-2222222"})
     response = client.delete("/api/settings/openai")
-    assert response.status_code == 200 and response.json()["openai"]["source"] == "environment"
+    assert response.status_code == 200 and response.json()["openai"]["source"] == "missing"
 
 
-def test_settings_clearing_the_laminar_key_restores_the_deploys_project(client, conn, monkeypatch):
-    monkeypatch.setenv("LMNR_PROJECT_ID", "11111111-1111-1111-1111-111111111111")
+def test_settings_clearing_the_laminar_key_keeps_the_project_it_belongs_to(client):
     client.put("/api/settings/laminar", json={"api_key": "lmnr-saved-key-3333"})
     laminar = client.delete("/api/settings/laminar").json()["laminar"]
-    assert laminar["project_id"] == "11111111-1111-1111-1111-111111111111"
+    assert (laminar["source"], laminar["project_id"]) == ("missing", LAMINAR_PROJECT)
 
 
 # ------------------------------------------------------------------ KeyChecks against fake providers

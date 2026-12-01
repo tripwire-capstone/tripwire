@@ -9,8 +9,7 @@ shows unhealthy, and the message is in the logs.
 This is the only place defaults live; `.env.example` lists the same ones (a test checks they
 match). Defaults come from docs/clustering/DESIGN.md's settings table.
 
-The OpenAI key isn't a setting: it's the project's key (saved on the Settings page, else
-OPENAI_API_KEY), looked up on every pass (__main__.py), so real mode starts without one and
+The OpenAI key isn't a setting: it's the project's key (saved on the Settings page), looked up on every pass (__main__.py), so real mode starts without one and
 waits until a key is saved.
 """
 

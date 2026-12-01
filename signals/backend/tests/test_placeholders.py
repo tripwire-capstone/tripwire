@@ -1,17 +1,15 @@
-"""Tests for the seed and the placeholder runner and clusterer (real Postgres)."""
+"""Tests for the placeholder runner and clusterer (real Postgres)."""
 
 import uuid
 
 from tripwire.clusterer.cluster import cluster_step
 from tripwire.placeholder import picked
 from tripwire.runner.run import run_step
-from tripwire.seed import seed
 
 
 def seeded(conn):
-    """The seeded project plus one active signal (the seed itself makes no signals)."""
-    seed(conn, api_url="https://api.lmnr.ai", ui_url="https://laminar.sh")
-    project_id = conn.execute("SELECT id FROM projects WHERE name = 'default'").fetchone()[0]
+    """The test project (conftest.py) plus one active signal."""
+    project_id = conn.execute("SELECT id FROM projects WHERE name = 'test'").fetchone()[0]
     add_signal(conn, project_id)
     return project_id
 
@@ -46,18 +44,6 @@ def add_traces(conn, project_id, n):
 def count(conn, table):
     return conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
 
-
-# ------------------------------------------------------------------ seed
-
-def test_seed_creates_only_the_project_once(conn, monkeypatch):
-    # No signal means no model to pick, so the seed works without JUDGE_DEFAULT_MODEL
-    monkeypatch.delenv("JUDGE_DEFAULT_MODEL")
-    assert seed(conn, api_url="https://api.lmnr.ai", ui_url="https://laminar.sh")
-    assert not seed(conn, api_url="https://api.lmnr.ai", ui_url="https://laminar.sh")
-    assert [count(conn, t) for t in ("signals", "signal_versions", "clusters")] == [0, 0, 0]
-    keys = conn.execute("SELECT laminar_api_key_encrypted, laminar_api_key_hint, openai_api_key_encrypted, "
-                        "openai_api_key_hint FROM projects WHERE name = 'default'").fetchone()
-    assert keys == (None, None, None, None)   # no saved keys: the workers use their environment
 
 
 # ------------------------------------------------------------------ runner
@@ -136,5 +122,6 @@ def test_clusterer_second_step_does_nothing(conn):
 
 def test_signal_without_a_cluster_leaves_every_event_in_the_pool(conn):
     add_traces(conn, seeded(conn), 5)
-    run_step(conn, 1.0)                                    # the seed makes no cluster
+    run_step(conn, 1.0)                                    # nothing has made a cluster
     assert cluster_step(conn, 1.0) == (5, 0)
+

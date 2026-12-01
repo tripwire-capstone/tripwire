@@ -88,8 +88,8 @@ Design notes:
 - **Laminar keys are per project and encrypted.** Each Laminar project has its own API key, so keys
   live on `projects`, encrypted by the app (`encrypt()` / `decrypt()` in `tripwire/crypto.py`) with the
   master key `TRIPWIRE_SECRET_KEY`. Postgres only sees ciphertext; the API returns only a hint (first 4 +
-  last 4). The OpenAI key is stored the same way. Keys are saved on the Settings page; with none saved,
-  the environment's key is used (`tripwire/project_keys.py`).
+  last 4). The OpenAI key is stored the same way. Keys are saved when a project is connected (setup page) or on
+  the Settings page; there's no fallback to keys in the environment (`tripwire/project_keys.py`).
   The poller polls every project row with its own decrypted key and its own marker; one project's
   failure (e.g. an expired key) doesn't stop the others. A second project is just a second row.
 - **No poller marker table.** Marker = `max(ended_at)` of `traces` for the project, so the marker and
@@ -201,8 +201,9 @@ Real traffic goes through the real poller; the runner and clusterer are placehol
 write **real rows in the final shape**, so swapping in real logic changes nothing downstream.
 
 - **Poller (real):** the prototype's sync, adapted. One row per finished Laminar trace.
-- **Seed:** one project, no signals (they're created in the UI, blank or from a template in
-  `tripwire/signal_templates/`).
+- **Projects:** none at install. People create or connect them after logging in
+  (`tripwire/api/setup.py`); each gets its own row then. Signals are created in the UI, blank or
+  from a template in `tripwire/signal_templates/`.
 - **Runner (placeholder):** for each trace with no run for an active signal's current version,
   a `done` run; for about `STUB_EVENT_RATE` of traces (hash of the trace ID), also an event with
   a canned description. No fan-out, claiming or leases yet: it finds unjudged traces with a query
@@ -219,7 +220,8 @@ Temporary answers the skeleton uses for open questions (each lives in one functi
 - No `skipped` rows for sampled-out traces (the placeholder doesn't sample).
 - Fan-out not built yet; the real runner decides between poller and runner fan-out (section 4).
 - ~~Laminar key read from `.env`; the `projects` key column holds a placeholder (section 6).~~ Done
-  (SIG-103): keys saved on the Settings page, encrypted; `.env` is the fallback.
+  (SIG-103): keys saved on the Settings page, encrypted; no `.env` fallback since projects are
+  created by people.
 
 ---
 
@@ -231,18 +233,19 @@ Temporary answers the skeleton uses for open questions (each lives in one functi
   `db` container runs them on its **first** start only (empty volume); after a schema change,
   `docker compose down -v` and start again (deletes local data). Never edit a merged migration;
   add a new one.
-- **Env vars:** `DATABASE_URL` (set by compose), `LMNR_PROJECT_API_KEY`, `LMNR_API_URL`,
-  `LMNR_UI_URL`, `LMNR_PROJECT_ID`, `STUB_EVENT_RATE`, `STUB_CLUSTER_RATE`, optional timing
+- **Env vars:** `DATABASE_URL` (set by compose), `LMNR_API_URL` and `LMNR_UI_URL` (the Laminar
+  every connected project is on), `STUB_EVENT_RATE`, `STUB_CLUSTER_RATE`, optional timing
   settings, `TEST_DATABASE_URL`, `TRIPWIRE_SECRET_KEY` (master key for saved keys; the one secret
-  that can't live in the database), `OPENAI_API_KEY`. See `.env.example`.
+  that can't live in the database). See `.env.example`.
 - **Saved keys:** encrypted per project in `projects.laminar_api_key_encrypted` /
   `openai_api_key_encrypted` with `TRIPWIRE_SECRET_KEY`, as Laminar itself does for provider keys
-  (`AEAD_SECRET_KEY`). Saved on the Settings page (`tripwire/api/settings.py`); the seed stores none.
-  Read through `tripwire/project_keys.py`: saved key first, then the environment's.
+  (`AEAD_SECRET_KEY`). Saved when a project is connected (`tripwire/api/setup.py`) or on the
+  Settings page (`tripwire/api/settings.py`). Read through `tripwire/project_keys.py`: the saved
+  key only.
 - **Compose service names** = section 2 names (and later the ECS service names).
 - **Images:** one Dockerfile for every service; builds for amd64 and arm64 (Fargate is ARM64).
 
 **Open**
 - [ ] Migration runner (a `schema_migrations` table + small script) so new migrations apply without
       wiping the database.
-- [ ] "Connect Laminar" settings page in the MVP, or the seed only?
+- [x] "Connect Laminar" settings page in the MVP, or the seed only? The setup page; no seed.

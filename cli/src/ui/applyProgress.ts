@@ -12,6 +12,17 @@ export function withHint(message: string, hint: string): string {
   return at === -1 ? `${message}\n\n${hint}` : `${message.slice(0, at)}\n\n${hint}${message.slice(at + 1)}`;
 }
 
+// ACM refused the certificate because the domain's CAA records don't list Amazon
+export const CAA_HINT =
+  "Your domain has CAA records, which list who may issue HTTPS certificates for it, and Amazon\n" +
+  "isn't on the list. At your DNS provider, add a CAA record `0 issue \"amazon.com\"` next to the\n" +
+  "existing ones (on the same name).";
+
+// The hint for a failed command, with the CAA explanation first when that's why it failed
+export function hintFor(err: CommandError, hint: string): string {
+  return `${err.message}\n${err.stderr}`.includes("CAA_ERROR") ? `${CAA_HINT}\n\n${hint}` : hint;
+}
+
 // Applies the saved plan while showing its groups live
 export async function applyWithProgress(
   log: Log,
@@ -37,7 +48,7 @@ export async function applyWithProgress(
     status = "done";
   } catch (err) {
     status = "failed";
-    if (err instanceof CommandError) throw new CommandError(withHint(err.message, options.hint), err.stderr);
+    if (err instanceof CommandError) throw new CommandError(withHint(err.message, hintFor(err, options.hint)), err.stderr);
     throw err;
   } finally {
     display.stop();

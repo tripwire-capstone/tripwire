@@ -40,7 +40,7 @@ from datetime import datetime
 from decimal import Decimal
 from fractions import Fraction
 
-from .naming import NAME_CANDIDATES_SQL, unique_name
+from .naming import NAME_CANDIDATES_SQL, in_project, unique_name
 from .sql import leaf_cluster
 from ..llm import LLMBadOutput, LLMError, LLMServiceError
 from ..llm.usage_log import record_paid_call
@@ -116,13 +116,14 @@ def renames_due(clusters, growth, max_renames):
     return sorted(due, key=most_overdue_first)[:max_renames]
 
 
-def find_work(conn, growth, max_renames):
+def find_work(conn, growth, max_renames, project_id=None):
     """This pass's jobs: every unnamed cluster that can be named, then up to `max_renames`
     renames. New clusters come in ID order, so when two want the same name in one Signal the
-    older one gets it plain (as naming.py does)."""
-    new = [Job(cluster_id, signal_id, "new", fallback=summary)
-           for cluster_id, signal_id, summary in conn.execute(NAME_CANDIDATES_SQL).fetchall()]
-    named = [NamedCluster(*row) for row in conn.execute(NAMED_CLUSTERS_SQL).fetchall()]
+    older one gets it plain (as naming.py does). With `project_id`, only that project's clusters."""
+    new = [Job(cluster_id, signal_id, "new", fallback=summary) for cluster_id, signal_id, summary
+           in in_project(conn, project_id, conn.execute(NAME_CANDIDATES_SQL).fetchall())]
+    named = [NamedCluster(*row)
+             for row in in_project(conn, project_id, conn.execute(NAMED_CLUSTERS_SQL).fetchall())]
     renames = [Job(cluster.cluster_id, cluster.signal_id, "rename", current_name=cluster.name,
                    current_source=cluster.source, named_at=cluster.named_at)
                for cluster in renames_due(named, growth, max_renames)]
@@ -364,10 +365,10 @@ class NamingResult:
         return bool(self.written() or self.kept or self.skipped)
 
 
-def name_clusters(conn, llm, model, prompt, growth, max_renames):
+def name_clusters(conn, llm, model, prompt, growth, max_renames, project_id=None):
     """One pass of step 4. Returns a NamingResult; raises only for non-LLM errors."""
     result = NamingResult()
-    for job in find_work(conn, growth, max_renames):
+    for job in find_work(conn, growth, max_renames, project_id):
         cluster = load_input(conn, job)
         if cluster is None:
             result.skipped += 1
@@ -413,8 +414,9 @@ class Namer:
     """Step 4 with its settings, as loop.run_pass calls it: name(conn) -> clusters written.
     Built once at startup (like Preparer), so the OpenAI client and the prompt are reused."""
 
-    def __init__(self, llm, model, growth, max_renames, prompt=None):
+    def __init__(self, llm, model, growth, max_renames, prompt=None, project_id=None):
         self.llm = llm
+        self.project_id = project_id  # only this project's clusters; None = every project's
         self.model = model
         self.growth = growth
         self.max_renames = max_renames
@@ -422,7 +424,7 @@ class Namer:
 
     def __call__(self, conn):
         result = name_clusters(conn, self.llm, self.model, self.prompt, self.growth,
-                               self.max_renames)
+                               self.max_renames, self.project_id)
         if result.anything_happened():
             log.info("naming: %d named, %d fallback, %d renamed, %d kept, %d skipped%s",
                      result.named, result.fallback, result.renamed, result.kept, result.skipped,

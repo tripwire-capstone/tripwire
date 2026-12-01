@@ -32,3 +32,14 @@ services:
       QW_DISABLE_TELEMETRY: "1"
     volumes:
       - /data/quickwit:/quickwit/qwdata
+
+  # Laminar's shared cache (REDIS_URL in ecs.tf): the app-server and frontend see the same API keys,
+  # so a deleted project's keys stop working at once instead of staying cached for up to a day in the
+  # app-server. Only a cache: nothing is saved to disk, and it gives up old entries before it runs
+  # the box out of memory. Laminar falls back to its in-memory cache if it's down.
+  valkey:
+    image: ${valkey_image}
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"

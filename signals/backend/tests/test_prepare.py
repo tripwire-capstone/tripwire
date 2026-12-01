@@ -73,6 +73,23 @@ def test_live_events_go_before_backfill_then_oldest_first(conn):
     assert seen == [live_old, live_new, backfill_old]
 
 
+def test_a_project_preparer_only_takes_its_own_projects_events(conn):
+    _, version_id = add_signal(conn)
+    ours = unembedded_event(conn, version_id)
+    theirs = unembedded_event(conn, version_id)
+    other = conn.execute("""INSERT INTO projects (workspace_id, name, laminar_api_url, laminar_ui_url)
+                            VALUES ((SELECT id FROM workspaces LIMIT 1), 'other', 'http://laminar.test:8000', 'http://laminar.test:5667')
+                            RETURNING id""").fetchone()[0]
+    conn.execute("""UPDATE traces SET project_id = %s
+                    WHERE id = (SELECT trace_id FROM signal_events WHERE id = %s)""", (other, theirs))
+    own_project = conn.execute("SELECT id FROM projects WHERE id <> %s", (other,)).fetchone()[0]
+
+    Preparer(FakeLLM([GOOD] * 2), FakeEmbedder(), "gpt-6-luna", 1, clock=FakeClock(), now=lambda: NOW,
+             project_id=own_project).prepare_events(conn, 10)
+
+    assert summarized_ids(conn) == [ours]
+
+
 def test_picks_never_tried_and_waits_that_are_over_but_not_finished_or_still_waiting(conn):
     _, version_id = add_signal(conn)
     never_tried = unembedded_event(conn, version_id)
@@ -182,7 +199,9 @@ def test_a_bug_on_one_event_is_saved_as_crashed_and_the_others_still_run(conn, c
 
 
 def test_a_crashed_event_does_not_count_as_stalled_for_the_health_check(conn, monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-env-openai-key-1111")   # health rules apply only with a key
+    from tripwire.project_keys import save_key
+    monkeypatch.setenv("TRIPWIRE_SECRET_KEY", "ab" * 32)    # health rules apply only with a key
+    save_key(conn, conn.execute("SELECT id FROM projects").fetchone()[0], "openai", "sk-saved-key-2222222")
     from tests.test_health import settings_for_tests
     from tripwire.clusterer.health import check_clustering
     _, version_id = add_signal(conn)

@@ -22,8 +22,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
 from .. import crypto
+from ..notifier import project_url
 from ..slack import SlackResult, parse_slack_webhook_url, post_slack
 from .db import get_conn
+from .projects import Project, get_project
 
 log = logging.getLogger("api.slack_settings")
 router = APIRouter(prefix="/api/settings/slack")
@@ -115,13 +117,16 @@ def connect_message(conn, project_id: int, ui_url: str) -> str:
     lines = [":white_check_mark: *Tripwire is connected to this channel.* "
              "You'll get an alert for each new critical problem and each new cluster."]
     recent = conn.execute(RECENT_CRITICAL_SQL, (project_id,)).fetchall()
+    laminar_project_id = conn.execute("SELECT laminar_project_id FROM projects WHERE id = %s",
+                                      (project_id,)).fetchone()[0]
+    pages = project_url(ui_url, laminar_project_id)
     if recent:
         total = sum(events for _, _, events in recent)
         lines.append(f"Before connecting, Tripwire found {_plural(total, 'critical event')} in the last "
                      "24 hours. They won't get their own alerts:")
         for signal_id, name, events in recent[:RECENT_SIGNALS_SHOWN]:
             name = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-            lines.append(f"• <{ui_url}/signals/{signal_id}?severity=critical&pastHours=24|{name}>: {events}")
+            lines.append(f"• <{pages}/signals/{signal_id}?severity=critical&pastHours=24|{name}>: {events}")
         if len(recent) > RECENT_SIGNALS_SHOWN:
             lines.append(f"• and {_plural(len(recent) - RECENT_SIGNALS_SHOWN, 'more signal')}")
     return "\n".join(lines)
@@ -266,16 +271,6 @@ def get_ui_url():
     return (os.getenv("TRIPWIRE_UI_URL", "").strip() or DEFAULT_UI_URL).rstrip("/")
 
 
-def _project_id(conn) -> int:
-    rows = conn.execute("SELECT id FROM projects ORDER BY id LIMIT 2").fetchall()
-    if not rows:
-        raise HTTPException(503, "no Laminar project yet: run the seed first")
-    if len(rows) > 1:
-        log.error("more than one row in projects; the API supports one project")
-        raise HTTPException(500, "server misconfigured")
-    return rows[0][0]
-
-
 def _out(conn, project_id: int) -> SlackOut:
     url, unreadable = stored_webhook(conn, project_id)
     return SlackOut(**get_slack_status(conn, project_id), hint=webhook_hint(url) if url else None,
@@ -283,14 +278,14 @@ def _out(conn, project_id: int) -> SlackOut:
 
 
 @router.get("", response_model=SlackOut)
-def read_slack(conn=Depends(get_conn)):
-    return _out(conn, _project_id(conn))
+def read_slack(conn=Depends(get_conn), project: Project = Depends(get_project)):
+    return _out(conn, project.id)
 
 
 @router.put("", response_model=SlackOut)
 def set_slack(body: WebhookIn, conn=Depends(get_conn), post=Depends(get_slack_post),
-              ui_url=Depends(get_ui_url)):
-    project_id = _project_id(conn)
+              ui_url=Depends(get_ui_url), project: Project = Depends(get_project)):
+    project_id = project.id
     try:
         connect_slack(conn, project_id, body.webhook_url, ui_url=ui_url, post=post)
     except ValueError as error:
@@ -305,8 +300,9 @@ def set_slack(body: WebhookIn, conn=Depends(get_conn), post=Depends(get_slack_po
 
 
 @router.delete("", response_model=SlackOut)
-def remove_slack(conn=Depends(get_conn), post=Depends(get_slack_post)):
-    project_id = _project_id(conn)
+def remove_slack(conn=Depends(get_conn), post=Depends(get_slack_post),
+                 project: Project = Depends(get_project)):
+    project_id = project.id
     disconnect_slack(conn, project_id, post=post)
     log.info("disconnected Slack")
     return _out(conn, project_id)

@@ -8,11 +8,13 @@ import {
   runCountsFromApi,
   runFiltersToApi,
   runPageFromApi,
+  membersFromApi,
   settingsFromApi,
   signalFromApi,
   slackFromApi,
   summaryFromApi,
   templateFromApi,
+  traceFromApi,
 } from "./adapt";
 
 // Loads data when the page opens or a dependency changes. Returns { data, error, loading, reload }.
@@ -102,3 +104,14 @@ export const useSettings = () => useApi(() => client.getSettings().then(settings
 
 // Settings → Slack.
 export const useSlack = () => useApi(() => client.getSlack().then(slackFromApi), []);
+
+// The Members page. Null workspace (not loaded yet) loads nothing.
+export const useMembers = (workspaceId) =>
+  useApi(() => (workspaceId ? client.getMembers(workspaceId).then(membersFromApi) : Promise.resolve(null)), [workspaceId]);
+
+// An event's trace for the event panel, or null when no event is open. reload() is "Try again".
+export const useEventTrace = (eventId) =>
+  useApi(
+    () => (eventId == null ? Promise.resolve(null) : client.getEventTrace(eventId).then(traceFromApi)),
+    [eventId],
+  );

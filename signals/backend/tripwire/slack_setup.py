@@ -10,7 +10,8 @@ first. Leave WEBHOOK_URL out to read TRIPWIRE_SLACK_WEBHOOK_URL from the environ
 which keeps the URL out of your shell history. Only alerts for runs and clusters that finish after
 connecting are sent; reconnecting starts that clock again.
 
---project picks the project by name (default: the seeded "default" project).
+--project picks the project by its Laminar project ID or its row name; leave it out when the
+database has only one project.
 Settings (env or .env): DATABASE_URL, TRIPWIRE_SECRET_KEY, TRIPWIRE_UI_URL (links in the connect message).
 """
 
@@ -25,14 +26,23 @@ from .api.slack_settings import (SlackRefused, SlackUnavailable, connect_slack, 
                                  get_slack_status, get_ui_url)
 from .slack import post_slack
 
-DEFAULT_PROJECT = "default"
+PROJECT_HELP = "Laminar project ID or row name (default: the only project)"
 
 
-def find_project(conn, name: str) -> int:
-    row = conn.execute("SELECT id FROM projects WHERE name = %s", (name,)).fetchone()
-    if row is None:
-        raise SystemExit(f"No project named {name!r}. Run the seed first: python -m tripwire.seed")
-    return row[0]
+def find_project(conn, project: str | None = None) -> int:
+    """The project's row id, by Laminar project ID or row name; without one, the only project."""
+    if project:
+        row = conn.execute("SELECT id FROM projects WHERE laminar_project_id::text = %s OR name = %s",
+                           (project, project)).fetchone()
+        if row is None:
+            raise SystemExit(f"No project {project!r}. Connect it on the setup page first.")
+        return row[0]
+    rows = conn.execute("SELECT id FROM projects ORDER BY id LIMIT 2").fetchall()
+    if not rows:
+        raise SystemExit("No project yet. Connect one on the setup page first.")
+    if len(rows) > 1:
+        raise SystemExit("There are several projects: pick one with --project (its Laminar project ID).")
+    return rows[0][0]
 
 
 def describe(status: dict) -> str:
@@ -52,7 +62,7 @@ def main(argv=None):
     load_dotenv()
     parser = argparse.ArgumentParser(prog="python -m tripwire.slack_setup",
                                      description="Turn Slack notifications on or off.")
-    parser.add_argument("--project", default=DEFAULT_PROJECT, help="project name (default: %(default)s)")
+    parser.add_argument("--project", help=PROJECT_HELP)
     commands = parser.add_subparsers(dest="command", required=True)
     connect = commands.add_parser("connect", help="store a Slack incoming webhook for the project")
     connect.add_argument("webhook_url", nargs="?",

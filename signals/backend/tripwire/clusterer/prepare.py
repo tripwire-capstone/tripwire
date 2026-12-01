@@ -47,13 +47,16 @@ TIME_BUDGET_SECONDS = 60      # MVP constant (Q21)
 DATABASE_OUTAGES = (psycopg.OperationalError, psycopg.InterfaceError)
 
 # `source = 'backfill'` is false for live runs, and false sorts first: live before backfill.
+# %(project)s limits both to one project's events (each project has its own OpenAI key); NULL = all.
 NEEDS_SUMMARY_SQL = """
 SELECT e.id
 FROM signal_events e
 JOIN signal_runs r ON r.id = e.run_id
+JOIN traces t ON t.id = r.trace_id
 LEFT JOIN event_summaries s ON s.event_id = e.id
 WHERE (s.event_id IS NULL
        OR (s.status = 'pending' AND (s.not_before IS NULL OR s.not_before <= %(now)s)))
+  AND (%(project)s::bigint IS NULL OR t.project_id = %(project)s)
 ORDER BY r.source = 'backfill', e.created_at, e.id
 LIMIT %(limit)s
 """
@@ -64,8 +67,10 @@ FROM event_summaries s
 JOIN signal_events e ON e.id = s.event_id
 {event_signal("e", "v")}
 JOIN signal_runs r ON r.id = e.run_id
+JOIN traces t ON t.id = r.trace_id
 WHERE s.status = 'done'
   AND NOT EXISTS (SELECT 1 FROM event_embeddings x WHERE x.event_id = s.event_id)
+  AND (%(project)s::bigint IS NULL OR t.project_id = %(project)s)
 ORDER BY r.source = 'backfill', e.created_at, e.id
 LIMIT %(limit)s
 """
@@ -73,7 +78,7 @@ LIMIT %(limit)s
 
 class Preparer:
     def __init__(self, llm, embedder, model, prompt_version, threads=1,
-                 clock=time.monotonic, now=lambda: datetime.now(timezone.utc)):
+                 clock=time.monotonic, now=lambda: datetime.now(timezone.utc), project_id=None):
         if threads < 1:
             raise ValueError(f"threads must be at least 1, got {threads}")
         self.llm = llm
@@ -85,6 +90,7 @@ class Preparer:
         self.threads = threads
         self.clock = clock            # for the time budget; tests pass a fake one
         self.now = now                # for waits and timestamps; tests pass a fixed time
+        self.project_id = project_id  # only this project's events; None = every project's
         # Last resort only: events whose crash couldn't even be saved. Cleared on restart.
         self.skipped = set()
 
@@ -100,7 +106,7 @@ class Preparer:
         # Skipped events (their crash couldn't be saved) wait for a restart, so they don't fill
         # a chunk or count as left for the next pass.
         event_ids = [row[0] for row in conn.execute(
-            NEEDS_SUMMARY_SQL, {"now": self.now(), "limit": limit}) if row[0] not in self.skipped]
+            NEEDS_SUMMARY_SQL, {"now": self.now(), "limit": limit, "project": self.project_id}) if row[0] not in self.skipped]
 
         for position in range(0, len(event_ids), self.threads):
             if self.clock() - started >= TIME_BUDGET_SECONDS:
@@ -183,7 +189,7 @@ class Preparer:
         """One embedding call per signal (cost display step 3), so each call's cost belongs to one
         signal. A failed call leaves that signal's summaries for the next pass; the other signals'
         calls still go out (at most one call per signal with new summaries, usually 1-3)."""
-        rows = conn.execute(NEEDS_EMBEDDING_SQL, {"limit": limit}).fetchall()
+        rows = conn.execute(NEEDS_EMBEDDING_SQL, {"limit": limit, "project": self.project_id}).fetchall()
         by_signal = {}
         for event_id, summary, signal_id in rows:     # dicts keep order: oldest signal first
             by_signal.setdefault(signal_id, []).append((event_id, summary))

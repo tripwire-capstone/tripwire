@@ -6,8 +6,8 @@
 Settings come from env vars (or .env): DATABASE_URL, and TRIPWIRE_SECRET_KEY for keys saved on
 the Settings page. Each project's Laminar address comes from its row in `projects`.
 
-Each project's Laminar key is looked up on every poll (tripwire/project_keys.py): the key saved on
-the Settings page, else LMNR_PROJECT_API_KEY. A key saved there is used on the next poll, with no
+Each project's Laminar key is looked up on every poll (tripwire/project_keys.py): the key saved when
+the project was connected (or on the Settings page). A key saved there is used on the next poll, with no
 restart. A project with no key is skipped (one log line, not one per poll) until a key is saved.
 """
 
@@ -21,6 +21,8 @@ from datetime import timedelta
 import psycopg
 from dotenv import load_dotenv
 
+from .. import project_deletion
+from ..laminar_admin import laminar_admin
 from ..project_keys import KeyWatch, project_key
 from .laminar import LaminarError, LaminarSQL
 from .poll import poll_once
@@ -61,6 +63,8 @@ def main():
                 # A fresh connection per poll: nothing goes stale between polls.
                 with psycopg.connect(database_url) as conn:
                     poll_all(conn, watch, lookback, settle)
+                    # Projects being deleted: their Laminar side is retried until Laminar confirms.
+                    project_deletion.finish_pending(conn, laminar_admin())
             except psycopg.OperationalError as e:
                 log.error("can't reach Postgres, will retry: %s", e)
             if args.once:
@@ -73,9 +77,10 @@ def main():
 def poll_all(conn, watch, lookback, settle, poll=None):
     """Poll every project that has a Laminar key. `poll` lets tests replace poll_project."""
     poll = poll or poll_project
-    projects = conn.execute("SELECT id, name, laminar_api_url FROM projects ORDER BY id").fetchall()
+    projects = conn.execute("""SELECT id, name, laminar_api_url FROM projects
+                               WHERE deleting_since IS NULL ORDER BY id""").fetchall()
     if not projects:
-        log.warning("no rows in projects: run the seed first")
+        log.info("no projects yet: connect one on the setup page")
     for project_id, name, api_url in projects:
         key = watch.check(f"project {name}", "laminar", project_key(conn, project_id, "laminar"))
         if key.value is not None:

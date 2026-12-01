@@ -33,7 +33,7 @@ from dataclasses import dataclass, field
 import psycopg
 from dotenv import load_dotenv
 
-from ..project_keys import single_project_key
+from ..project_keys import any_project_key
 from .settings import SettingsError, load_settings
 from .sql import unfinished
 
@@ -87,7 +87,7 @@ class HealthReport:
 def check_clustering(conn, settings):
     """Q12's two rules against the database. Returns a HealthReport."""
     report = HealthReport()
-    if settings.mode == "real" and single_project_key(conn, "openai").value is None:
+    if settings.mode == "real" and not any_project_key(conn, "openai"):
         report.waiting = WAITING_FOR_KEY
         return report
 

@@ -1,5 +1,6 @@
 import type { LiveApplyOptions } from "./progress.js";
 import type { Restore } from "./terraform.js";
+import type { DnsProvider } from "./config.js";
 
 export interface DeployOptions {
   lite?: boolean;
@@ -28,11 +29,10 @@ export interface DestroyOptions {
   yes?: boolean;
 }
 
-export type DnsProvider = "route53" | "cloudflare" | "other";
-
 export interface DomainChoice {
   domain: string;
   zoneId: string | null;
+  dnsProvider: DnsProvider;
 }
 
 export interface RemoveOptions {

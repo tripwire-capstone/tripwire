@@ -1,14 +1,19 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import * as p from "@clack/prompts";
 import { bucketExists } from "../terraform/bootstrap.js";
 import { checkLogin } from "../aws/checks.js";
 import { readConfig, writeConfig } from "../core/config.js";
-import { publicNameServers, sameNameServers } from "../aws/dns.js";
+import {
+  DELEGATION_LIMIT_MS,
+  delegationNote,
+  publicNameServers,
+  sameNameServers,
+  waitUntilDelegated,
+} from "../aws/dns.js";
 import { LAMINAR, TRIPWIRE, startupRows, trackStartup, waitForServices } from "../aws/ecs.js";
 import { UserError } from "../core/errors.js";
 import { syncInfra } from "../terraform/infra.js";
 import { bundledInfraDir, deploymentDir } from "../core/paths.js";
-import { applyWithProgress, withHint } from "../ui/applyProgress.js";
+import { applyWithProgress, hintFor, withHint } from "../ui/applyProgress.js";
 import { showProgress } from "../ui/progressView.js";
 import { CommandError, Log } from "../core/run.js";
 import { formatDate, latestFinal, listSnapshots } from "../aws/snapshots.js";
@@ -107,7 +112,7 @@ async function applyStack(
     await tfApply(log, stack);
   } catch (err) {
     spin.error(labels.title);
-    if (err instanceof CommandError) throw new CommandError(withHint(err.message, HINT), err.stderr);
+    if (err instanceof CommandError) throw new CommandError(withHint(err.message, hintFor(err, HINT)), err.stderr);
     throw err;
   }
   spin.stop(labels.title);
@@ -156,7 +161,7 @@ async function applyServicesImage(log: Log): Promise<void> {
   try {
     await tfApply(log, "stack");
   } catch (err) {
-    if (err instanceof CommandError) throw new CommandError(withHint(err.message, HINT), err.stderr);
+    if (err instanceof CommandError) throw new CommandError(withHint(err.message, hintFor(err, HINT)), err.stderr);
     throw err;
   }
 }
@@ -211,38 +216,35 @@ async function startTripwire(
   }
 }
 
-// Keys live in Tripwire → Settings, not in the deploy. A restored database brings back keys saved
-// there, so the steps only matter while Tripwire shows "Not connected yet"; the CLI can't tell from
-// here (the page is behind the login), so it always shows them.
-export const connectSteps = (config: TripwireConfig, laminarUrl: string): string =>
+// Setup happens in Tripwire's own setup page, which creates the Laminar workspace, project and keys.
+// A restored database is already set up, and the page then shows the agent setup prompt instead, so
+// the steps are always shown (the CLI can't see the page: it's behind the login).
+export const setupSteps = (config: TripwireConfig, tripwireUrl: string): string =>
   [
-    "If Tripwire says \"Not connected yet\":",
-    `1. Open ${laminarUrl} and sign in. First time: use the temporary password AWS`,
+    `1. Open ${tripwireUrl} and log in. First time: use the temporary password AWS`,
     `   emailed to ${config.laminarUsers[0] ?? "the address you gave tripwire init"}.`,
-    "2. Create a project (or open the one your app sends traces to), and create a",
-    "   project API key in its settings.",
-    "3. Open Tripwire → Settings and add that key and your OpenAI API key.",
-    "4. A new install has no signals yet: click New signal and pick a template",
-    "   (Issues, Friction or Intent), or start blank. It reads traces within a minute.",
+    "2. Name your workspace and project. Tripwire creates them in Laminar, with their keys.",
+    "3. Copy the setup prompt into your coding agent so it sends traces.",
+    "4. Create your first signal from a template. Turning it on asks for your OpenAI key.",
+    "Invite teammates from Tripwire's Members page.",
   ].join("\n");
 
-// Waits until public DNS sends the domain to the zone
-async function waitForDelegation(domain: string, expected: string[]): Promise<void> {
-  if (sameNameServers(await publicNameServers(domain), expected)) return;
+// Waits until public DNS sends the domain to the zone, showing how to add the NS records
+async function waitForDelegation(config: TripwireConfig, expected: string[]): Promise<void> {
+  if (sameNameServers(await publicNameServers(config.domain), expected)) return;
 
-  p.note(
-    `At your DNS provider, add NS records for ${domain}:\n\n${expected.join("\n")}`,
-    "Point your domain at AWS",
-  );
-  await step(
+  p.note(delegationNote(config.domain, expected, config.dnsProvider), "Point your domain at AWS");
+  const delegated = await step(
     "Waiting for DNS (Ctrl-C is safe, deploy again later)",
-    async () => {
-      while (!sameNameServers(await publicNameServers(domain), expected)) {
-        await sleep(30_000);
-      }
-    },
-    () => "DNS points at AWS",
+    () => waitUntilDelegated(config.domain, expected),
+    (done) => (done ? "DNS points at AWS" : "DNS doesn't point at AWS yet"),
   );
+  if (!delegated) {
+    throw new UserError(
+      `DNS doesn't point at AWS after ${DELEGATION_LIMIT_MS / 60_000} minutes. Check the 4 NS records for ` +
+        `${config.domain} at your DNS provider, then run \`tripwire deploy --lite\` again; it picks up here.`,
+    );
+  }
 }
 
 // The zone has count, so its state address has an index
@@ -265,7 +267,7 @@ async function deployPersistent(log: Log, config: TripwireConfig, yes: boolean):
       );
     }
     const zone = findResource(await tfState(log, "persistent"), ZONE);
-    await waitForDelegation(config.domain, (zone?.values.name_servers as string[]) ?? []);
+    await waitForDelegation(config, (zone?.values.name_servers as string[]) ?? []);
   }
   await applyStack(log, "persistent", yes, {
     title: "Domain and HTTPS certificate",
@@ -403,12 +405,6 @@ export async function deploy(options: DeployOptions): Promise<void> {
     ].join("\n"),
     "Deployed",
   );
-  p.note(connectSteps(config, String(outputs.laminar_url)), "Connect Tripwire");
-
-  const others = config.laminarUsers.slice(1);
-  p.outro(
-    data.stackEmpty && others.length > 0
-      ? `Done. Tripwire uses the same login as Laminar. ${others.join(", ")} also got AWS's email with a temporary password.`
-      : "Done. Tripwire uses the same login as Laminar.",
-  );
+  p.note(setupSteps(config, String(outputs.tripwire_url)), "Set up Tripwire");
+  p.outro("Done.");
 }

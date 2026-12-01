@@ -24,7 +24,11 @@ locals {
     poller = {
       command = ["python", "-m", "tripwire.poller"]
       secrets = ["database_url", "secret_key"]
-      env     = {}
+      env = {
+        # Finishing project deletions through Tripwire's Laminar account (project_deletion.py)
+        LAMINAR_FRONTEND_URL = "http://${local.laminar_frontend_host}:5667"
+        LMNR_UI_URL          = local.laminar_url
+      }
       # Exactly one copy, even during a deploy: two pollers would read the same traces
       maximum_percent         = 100
       minimum_healthy_percent = 0
@@ -47,7 +51,10 @@ locals {
     notifier = {
       command = ["python", "-m", "tripwire.notifier"]
       secrets = ["database_url", "secret_key"]
-      env     = {}
+      env = {
+        # People never use Laminar: alerts don't link to its pages (tripwire/laminar_links.py)
+        TRIPWIRE_LAMINAR_LINKS = "false"
+      }
       # Exactly one copy: two notifiers could send the same Slack alert twice
       maximum_percent         = 100
       minimum_healthy_percent = 0
@@ -63,6 +70,21 @@ locals {
         MCP_COGNITO_REGION       = var.region
         MCP_COGNITO_USER_POOL_ID = aws_cognito_user_pool.main.id
         MCP_COGNITO_CLIENT_ID    = aws_cognito_user_pool_client.mcp.id
+        # Who is logged in: the load balancer's signed login header, checked against this load balancer
+        TRIPWIRE_ALB_REGION = var.region
+        TRIPWIRE_ALB_ARN    = aws_lb.main.arn
+        # Tripwire's Laminar account makes and deletes projects and keys (laminar_admin.py), and the
+        # Members page creates and deletes teammates' Cognito logins
+        LAMINAR_FRONTEND_URL = "http://${local.laminar_frontend_host}:5667"
+        # The account owner (projects.py): the login tripwire-cli init made, the first in laminar_users
+        TRIPWIRE_OWNER_EMAIL = lower(var.laminar_users[0])
+        # People never use Laminar: no links to its pages (tripwire/laminar_links.py)
+        TRIPWIRE_LAMINAR_LINKS        = "false"
+        TRIPWIRE_COGNITO_USER_POOL_ID = aws_cognito_user_pool.main.id
+        # Stored on each project connected (api/setup.py): where the poller and judge reach Laminar
+        # (inside the VPC), and the base of "Open in Laminar" links.
+        LMNR_API_URL = "http://${local.app_server_host}:8000"
+        LMNR_UI_URL  = local.laminar_url
       }
       maximum_percent         = 200
       minimum_healthy_percent = 100
@@ -144,11 +166,6 @@ resource "aws_ecs_task_definition" "tripwire_migrate" {
       command   = ["python", "-m", "tripwire.migrate"]
       environment = [for name, value in merge(local.tripwire_common_env, {
         TRIPWIRE_DB_NAME = "tripwire"
-        # The seed stores these on the project row: where the poller and judge reach Laminar
-        # (inside the VPC), and the base of "Open in Laminar" links. The project ID comes from the
-        # Laminar key saved in Settings.
-        LMNR_API_URL = "http://${local.app_server_host}:8000"
-        LMNR_UI_URL  = local.laminar_url
       }) : { name = name, value = value }]
       secrets = [
         # The master user, only here: it creates the tripwire user and database
@@ -174,7 +191,8 @@ resource "aws_ecs_task_definition" "tripwire" {
   cpu                      = var.tripwire_task_sizes[each.key].cpu
   memory                   = var.tripwire_task_sizes[each.key].memory
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.laminar_task.arn
+  # Only the API manages logins, so only it gets its own role with Cognito permissions
+  task_role_arn = each.key == "api" ? aws_iam_role.tripwire_api.arn : aws_iam_role.laminar_task.arn
 
   runtime_platform {
     operating_system_family = "LINUX"
@@ -246,7 +264,36 @@ resource "aws_ecs_service" "tripwire" {
     aws_lb_listener_rule.tripwire,
     aws_iam_role_policy.ecs_execution_secrets,
     aws_iam_role_policy_attachment.ecs_execution,
+    aws_iam_role_policy.tripwire_api_exec,
+    aws_iam_role_policy.tripwire_api_logins,
   ]
+}
+
+# ---- The API's task role: ECS Exec like the others, plus teammates' logins (Members page)
+
+resource "aws_iam_role" "tripwire_api" {
+  name               = "${var.name}-tripwire-api-task"
+  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+}
+
+resource "aws_iam_role_policy" "tripwire_api_exec" {
+  name   = "ecs-exec"
+  role   = aws_iam_role.tripwire_api.id
+  policy = data.aws_iam_policy_document.ecs_exec.json
+}
+
+data "aws_iam_policy_document" "tripwire_api_logins" {
+  statement {
+    sid       = "TeammateLogins"
+    actions   = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminDeleteUser"]
+    resources = [aws_cognito_user_pool.main.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "tripwire_api_logins" {
+  name   = "teammate-logins"
+  role   = aws_iam_role.tripwire_api.id
+  policy = data.aws_iam_policy_document.tripwire_api_logins.json
 }
 
 # ---- Load balancer: /tripwire/* on Laminar's address, behind the same Cognito login
@@ -357,6 +404,58 @@ resource "aws_lb_listener_rule" "tripwire_from_laminar_signals" {
       values = ["/project/*/signals", "/project/*/signals/*"]
     }
   }
+}
+
+# Users land in Tripwire, never on Laminar's own login or onboarding. Three redirects, all before
+# Laminar's catch-all (30); their paths don't overlap /tripwire, so the order among them doesn't matter.
+#   /             the site's root goes to Tripwire
+#   /sign-in      Laminar's sign-in page: Tripwire signs the user in with their Cognito email, then
+#                 sends them back to callbackUrl (the query string is kept)
+#   /onboarding   where Laminar sends a user with no workspace: Tripwire's setup page instead
+locals {
+  tripwire_redirects = {
+    root       = { priority = 26, from = "/", to = "/tripwire/" }
+    sign_in    = { priority = 27, from = "/sign-in", to = "/tripwire/signin" }
+    onboarding = { priority = 28, from = "/onboarding", to = "/tripwire/setup" }
+  }
+}
+
+resource "aws_lb_listener_rule" "tripwire_redirect" {
+  for_each = local.tripwire_redirects
+
+  listener_arn = aws_lb_listener.https.arn
+  priority     = each.value.priority
+
+  action {
+    type = "redirect"
+
+    redirect {
+      path        = each.value.to
+      status_code = "HTTP_302" # temporary: the paths belong to Laminar and may change upstream
+    }
+  }
+
+  condition {
+    host_header {
+      values = [local.laminar_domain]
+    }
+  }
+
+  condition {
+    path_pattern {
+      values = [each.value.from]
+    }
+  }
+}
+
+# The Members page calls Laminar's frontend from inside the network, as the user
+resource "aws_vpc_security_group_ingress_rule" "laminar_frontend_from_tripwire" {
+  security_group_id            = aws_security_group.app.id
+  description                  = "Laminar frontend from the Tripwire API"
+  referenced_security_group_id = aws_security_group.app.id
+  ip_protocol                  = "tcp"
+  from_port                    = 5667
+  to_port                      = 5667
 }
 
 resource "aws_vpc_security_group_ingress_rule" "tripwire_from_alb" {

@@ -32,8 +32,8 @@ Vite sends every `/api/...` request to `localhost:8080`, so there's no CORS or A
 If the backend isn't running, pages say they can't reach the API.
 
 To see events, the backend needs traces: point it at a Laminar project with traffic (see
-`signals/backend/.env.example`). The seed (runs once on `docker compose up`) creates the project but no signals: create them on the
-New signal form, blank or from a template.
+`signals/backend/.env.example`). There's no project until you connect one on the setup page, and
+no signals until you create them on the New signal form, blank or from a template.
 
 ## Counting happens in the database
 
@@ -81,6 +81,11 @@ can decide what it shows. Data that already exists and could go in it:
   written by the clusterer's summarizer (status `done`; may be pending or failed).
 - **`signal_runs.analysis`**: the judge's reasoning. It covers the **whole run**, and a run can produce up
   to 5 events, so label it that way or it reads as an explanation of this one event.
+
+**The trace** is shown in the drawer too: `useEventTrace(eventId)` calls `GET /api/events/{id}/trace`,
+which reads the spans and up to 5 earlier traces of the same session live from Laminar (nothing is stored), marks the spans in
+`span_ids` as evidence, and adds each span's error, tokens and cost. `traceFromApi` (`adapt.js`) turns it
+into the Transcript (chat) and Steps (span timing) views.
 
 Adding a field takes four small steps: a column in `EVENT_COLUMNS` (`tripwire/api/app.py`), a field on
 `EventOut`, one line in `eventFromApi` (`src/api/adapt.js`), and the display in `EventDrawer`
