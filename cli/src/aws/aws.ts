@@ -111,6 +111,14 @@ export async function findExistingZone(log: Log, domain: string): Promise<Zone |
   return own.has(closest.id) ? null : closest;
 }
 
+// The zone Tripwire created for exactly this domain (a deploy stopped during the DNS wait); null if none
+export async function findOwnZone(log: Log, domain: string): Promise<Zone | null> {
+  const named = (await listPublicZones(log)).filter((zone) => zone.name === domain);
+  if (named.length === 0) return null;
+  const own = await ownZoneIds(log, named.map((zone) => zone.id));
+  return named.find((zone) => own.has(zone.id)) ?? null;
+}
+
 // The name servers Route 53 gave the zone
 export async function zoneNameServers(log: Log, zoneId: string): Promise<string[]> {
   const out = await run(log, "aws", ["route53", "get-hosted-zone", "--id", zoneId, "--output", "json"]);
