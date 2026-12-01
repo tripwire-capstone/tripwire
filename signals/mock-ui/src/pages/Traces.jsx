@@ -26,17 +26,17 @@ const SEARCH_PAUSE_MS = 300; // search runs after a short pause in typing, not o
 const SIGNAL_BADGES = 2; // badges shown in a row before "+N more"
 const ICON = { size: 18, stroke: 1.6 };
 
-// Raindrop's order and names. An error shows as a red mark next to the time (no Status column).
+// An error shows as a red mark next to the time (no Status column).
 const COLUMNS = [
-  { key: 'time', label: 'Created', w: 140 },
-  { key: 'name', label: 'Name' },
-  { key: 'session', label: 'Convo ID' },
-  { key: 'user', label: 'User ID' },
+  { key: 'time', label: 'Time', w: 170 },
   { key: 'input', label: 'Input' },
   { key: 'output', label: 'Output' },
   { key: 'signals', label: 'Signals', w: 220 },
+  { key: 'name', label: 'Name' },
+  { key: 'user', label: 'User' },
+  { key: 'session', label: 'Convo ID' },
 ];
-const HIDDEN_AT_FIRST = ['name', 'session', 'user'];
+const HIDDEN_AT_FIRST = ['name', 'user', 'session'];
 
 // The Filter button's choices. User and conversation are set by clicking one in a row or the panel.
 const FILTERS = [
