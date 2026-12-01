@@ -24,6 +24,8 @@ locals {
     CLICKHOUSE_USER     = "ch_user"
     CLICKHOUSE_RO_USER  = "ch_user"
     QUICKWIT_SEARCH_URL = "http://${aws_instance.data.private_ip}:7280"
+    # One cache for the app-server and frontend, on the data box (files/docker-compose.yml.tftpl)
+    REDIS_URL = "redis://${aws_instance.data.private_ip}:6379"
   }
 
   app_server_env = merge(local.laminar_common_env, {
