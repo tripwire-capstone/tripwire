@@ -4,6 +4,7 @@ export { FEATURES } from "./features";
 export {
   useSignals,
   useSignal,
+  useVersions,
   useEvents,
   useEventCounts,
   useRuns,

@@ -15,6 +15,7 @@ import {
   summaryFromApi,
   templateFromApi,
   traceFromApi,
+  versionFromApi,
 } from "./adapt";
 
 // Loads data when the page opens or a dependency changes. Returns { data, error, loading, reload }.
@@ -51,6 +52,10 @@ export const useSignals = (range) =>
 
 export const useSignal = (id) =>
   useApi(() => client.getSignal(id).then(signalFromApi), [id]);
+
+// A signal's versions, newest first (Settings → Versions).
+export const useVersions = (id) =>
+  useApi(() => client.listVersions(id).then((rows) => rows.map(versionFromApi)), [id]);
 
 // `filters` is a plain object of strings and numbers; its values are the dependencies.
 const valuesOf = (filters) => Object.values(filters ?? {});
