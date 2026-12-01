@@ -1,14 +1,295 @@
-import Placeholder from '../components/Placeholder';
+import { useState } from 'react';
+import { useDebouncedValue } from '@mantine/hooks';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Alert, Anchor, Badge, Button, Checkbox, CloseButton, Drawer, Group, Menu, Pagination, Stack, Table, Text, TextInput,
+  Tooltip,
+} from '@mantine/core';
+import { IconAlertCircle, IconSearch } from '@tabler/icons-react';
+import { useTrace, useTraceSpans, useTraces } from '../api';
+import PageHeader from '../components/PageHeader';
+import TimeRangePicker from '../components/TimeRangePicker';
+import TraceView from '../components/TraceView';
+import { formatTime, formatRelative, plural, shortId } from '../components/format';
+import { tripwireUrl } from '../components/links';
+import { rangeFromParams, shortLabel } from '../components/timeRange';
+import { SEVERITY_COLOR, cssColor } from '../theme';
+
+// Every trace the poller stored, so people rarely need Laminar's trace pages (SPEC.md, Traces).
+// Kept simple on purpose: four columns, filters behind one button, the rest under Columns.
+// The list and its previews come from Tripwire's database; opening a trace reads it live from Laminar.
+// Address: /traces?trace=&session=&user=&signals=&status=&pastHours=&pageNumber=
+
+const PAGE_SIZE = 25;
+const DEFAULT_HOURS = 168; // the past 7 days, like the API's default
+const SEARCH_PAUSE_MS = 300; // search runs after a short pause in typing, not on every keystroke
+const SIGNAL_BADGES = 2; // badges shown in a row before "+N more"
+const ICON = { size: 18, stroke: 1.6 };
+
+const COLUMNS = [
+  { key: 'time', label: 'Time', w: 170 },
+  { key: 'input', label: 'Input' },
+  { key: 'output', label: 'Output' },
+  { key: 'signals', label: 'Signals', w: 220 },
+  { key: 'name', label: 'Name' },
+  { key: 'user', label: 'User' },
+  { key: 'session', label: 'Convo ID' },
+  { key: 'status', label: 'Status', w: 100 },
+];
+const HIDDEN_AT_FIRST = ['name', 'user', 'session', 'status'];
+
+// The Filter button's choices. User and conversation are set by clicking one in a row or the panel.
+const FILTERS = [
+  { key: 'signals', label: 'Signals', options: [{ value: 'fired', label: 'A signal fired' }, { value: 'none', label: 'No signal fired' }] },
+  { key: 'status', label: 'Status', options: [{ value: 'error', label: 'Error' }, { value: 'success', label: 'Success' }] },
+];
+const CHIPS = [
+  ...FILTERS,
+  { key: 'user', label: 'User' },
+  { key: 'session', label: 'Conversation' },
+];
+
+// "Now" in the pages' time format (UTC, no zone). Read once, and again when Refresh is clicked.
+const currentTime = () => new Date().toISOString().slice(0, 19);
 
 export default function Traces() {
+  const [params, setParams] = useSearchParams();
+  const [now, setNow] = useState(currentTime);
+  const [search, setSearch] = useState('');
+  const [q] = useDebouncedValue(search.trim(), SEARCH_PAUSE_MS);
+  const [hidden, setHidden] = useState(HIDDEN_AT_FIRST);
+  const range = rangeFromParams(params, now, DEFAULT_HOURS);
+  const page = Math.max(0, Number(params.get('pageNumber')) || 0);
+
+  // Change some params, keep the rest. Changing anything but the page (or the open trace) resets paging.
+  const update = (changes) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) (v === null || v === undefined || v === '' ? next.delete(k) : next.set(k, v));
+    if (!('pageNumber' in changes) && !('trace' in changes)) next.delete('pageNumber');
+    setParams(next);
+  };
+
+  const filters = {
+    signals: params.get('signals'), status: params.get('status'), user_id: params.get('user'),
+    session_id: params.get('session'), q, offset: page * PAGE_SIZE, limit: PAGE_SIZE,
+  };
+  const { data, error, loading } = useTraces(range, filters);
+  const rows = data?.traces ?? [];
+  const filtered = Boolean(filters.signals || filters.status || filters.user_id || filters.session_id || q);
+  const columns = COLUMNS.filter((c) => !hidden.includes(c.key));
+
+  // The open trace: its row from this page when it's here, else loaded on its own (e.g. from a link).
+  const openId = params.get('trace');
+  const openRow = rows.find((t) => String(t.id) === openId) ?? null;
+  const loaded = useTrace(openId && !openRow ? openId : null);
+  const open = openRow ?? loaded.data;
+
+  const showConversation = (sessionId) => update({ session: sessionId, trace: null });
+
   return (
-    <Placeholder
-      title="Traces"
-      shows={[
-        'Every trace in the time range, newest first: time, the start of the input and output, and the signals that fired',
-        'Search, a time range, and filters (signals fired or not, status, user, conversation)',
-        'Click a trace to read the whole conversation and its steps, with cited spans flagged',
-      ]}
-    />
+    <Stack gap="md">
+      <PageHeader title="Traces" description="Every message your agent answered. Open one to read the whole turn." />
+
+      <Group gap="sm">
+        <TimeRangePicker defaultHours={DEFAULT_HOURS} now={now} />
+        <TextInput flex={1} miw={240} value={search} placeholder="Search messages, replies, users, IDs…"
+          leftSection={<IconSearch size={14} stroke={ICON.stroke} />}
+          onChange={(e) => { setSearch(e.currentTarget.value); if (page) update({ pageNumber: null }); }} />
+        <Button variant="default" size="sm" onClick={() => setNow(currentTime())}>↻ Refresh</Button>
+      </Group>
+
+      <Toolbar params={params} update={update} hidden={hidden} setHidden={setHidden} />
+      {error && <Alert color="red" title="Couldn't load traces">{error.message}</Alert>}
+
+      <Table.ScrollContainer minWidth={760}>
+        <Table highlightOnHover verticalSpacing="sm" layout="fixed">
+          <Table.Thead>
+            <Table.Tr>{columns.map((c) => <Table.Th key={c.key} w={c.w}>{c.label}</Table.Th>)}</Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {rows.length === 0 && (
+              <Table.Tr><Table.Td colSpan={columns.length}>
+                <Text ta="center" c="dimmed" py="md">
+                  {loading && !data ? 'Loading…'
+                    : !filtered ? `No traces in the last ${range.absolute ? 'selected range' : shortLabel(range.hours)}`
+                      : 'No traces match these filters'}
+                </Text>
+              </Table.Td></Table.Tr>
+            )}
+            {rows.map((t) => (
+              <Table.Tr key={t.id} onClick={() => update({ trace: String(t.id) })} style={{ cursor: 'pointer' }}
+                bg={String(t.id) === openId ? 'var(--mantine-color-dark-5)' : undefined}>
+                {columns.map((c) => (
+                  <Table.Td key={c.key}>
+                    <Cell column={c.key} trace={t} now={now} onConversation={showConversation}
+                      onUser={(userId) => update({ user: userId, trace: null })} />
+                  </Table.Td>
+                ))}
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      <Paging total={data?.total ?? 0} page={page} update={update} />
+
+      <TraceDrawer opened={Boolean(openId)} trace={open} error={loaded.error} range={range} now={now}
+        onClose={() => update({ trace: null })} onConversation={showConversation} />
+    </Stack>
   );
+}
+
+// A preview or an ID, or "—" when there's none (traces from before previews, or the app sent nothing).
+function Clipped({ text, lines = 2, mono = false }) {
+  if (!text) return <Text size="sm" c="dimmed">—</Text>;
+  return <Text size="sm" lineClamp={lines} ff={mono ? 'monospace' : undefined} style={{ wordBreak: 'break-word' }}>{text}</Text>;
+}
+
+function Cell({ column, trace, now, onConversation, onUser }) {
+  // A click on a user or conversation filters to it instead of opening the row.
+  const filterLink = (value, onClick) => (value ? (
+    <Anchor size="sm" ff="monospace" lineClamp={1} onClick={(e) => { e.stopPropagation(); onClick(value); }}>{value}</Anchor>
+  ) : <Text size="sm" c="dimmed">—</Text>);
+  switch (column) {
+    case 'time':
+      return (
+        <Group gap={6} wrap="nowrap">
+          {trace.status === 'error' && <ErrorMark />}
+          <Tooltip label={formatTime(trace.time)} withArrow>
+            <Text size="sm" style={{ whiteSpace: 'nowrap' }}>{formatRelative(trace.time, now)}</Text>
+          </Tooltip>
+        </Group>
+      );
+    case 'input': return <Clipped text={trace.inputPreview} />;
+    case 'output': return <Clipped text={trace.outputPreview} />;
+    case 'signals': return <SignalBadges signals={trace.signals} limit={SIGNAL_BADGES} />;
+    case 'name': return <Clipped text={trace.name} lines={1} mono />;
+    case 'user': return filterLink(trace.userId, onUser);
+    case 'session': return filterLink(trace.sessionId, onConversation);
+    case 'status': return <Text size="sm" c={trace.status === 'error' ? 'red.4' : 'dimmed'}>{trace.status}</Text>;
+    default: return null;
+  }
+}
+
+function ErrorMark() {
+  return (
+    <Tooltip label="This trace ended with an error" withArrow>
+      <IconAlertCircle {...ICON} color={cssColor('red.5')} style={{ flexShrink: 0 }} aria-label="Error" />
+    </Tooltip>
+  );
+}
+
+// One badge per signal that fired, colored by its worst event. `limit` = how many before "+N more".
+// `links` (the panel) makes each badge open its newest event on the signal's page.
+function SignalBadges({ signals, limit, links }) {
+  if (signals.length === 0) return <Text size="sm" c="dimmed">—</Text>;
+  const shown = limit ? signals.slice(0, limit) : signals;
+  const rest = signals.length - shown.length;
+  return (
+    <Group gap={4}>
+      {shown.map((s) => {
+        const badge = (
+          <Badge key={s.signalId} color={SEVERITY_COLOR[s.severity]} variant="light" tt="none" maw={200}>
+            {s.name}{s.eventIds.length > 1 ? ` · ${s.eventIds.length}` : ''}
+          </Badge>
+        );
+        return links ? (
+          <Anchor key={s.signalId} component={Link} underline="never" onClick={(e) => e.stopPropagation()}
+            to={tripwireUrl(s.signalId, { eventId: s.eventIds[0], range: links.range })}>{badge}</Anchor>
+        ) : badge;
+      })}
+      {rest > 0 && (
+        <Tooltip label={signals.slice(limit).map((s) => s.name).join(', ')} withArrow>
+          <Badge color="gray" variant="outline" tt="none">+{rest} more</Badge>
+        </Tooltip>
+      )}
+    </Group>
+  );
+}
+
+// Filter (signals fired or not, status) · Columns, plus the active filters as removable chips.
+function Toolbar({ params, update, hidden, setHidden }) {
+  const active = CHIPS.filter((c) => params.get(c.key));
+  return (
+    <Group gap="xs">
+      <Menu position="bottom-start" withinPortal>
+        <Menu.Target><Button variant="default" size="xs">+ Filter</Button></Menu.Target>
+        <Menu.Dropdown>
+          {FILTERS.map((f) => (
+            <div key={f.key}>
+              <Menu.Label>{f.label}</Menu.Label>
+              {f.options.map((o) => <Menu.Item key={o.value} onClick={() => update({ [f.key]: o.value })}>{o.label}</Menu.Item>)}
+            </div>
+          ))}
+        </Menu.Dropdown>
+      </Menu>
+      <Menu position="bottom-start" closeOnItemClick={false} withinPortal>
+        <Menu.Target><Button variant="default" size="xs">Columns</Button></Menu.Target>
+        <Menu.Dropdown>
+          {COLUMNS.map((c) => (
+            <Menu.Item key={c.key}>
+              <Checkbox size="xs" label={c.label} checked={!hidden.includes(c.key)}
+                onChange={() => setHidden(hidden.includes(c.key) ? hidden.filter((k) => k !== c.key) : [...hidden, c.key])} />
+            </Menu.Item>
+          ))}
+        </Menu.Dropdown>
+      </Menu>
+      {active.map((c) => {
+        const value = params.get(c.key);
+        const label = c.options?.find((o) => o.value === value)?.label ?? shortId(value, 24);
+        return (
+          <Badge key={c.key} variant="light" color="gray" size="lg" tt="none"
+            rightSection={<CloseButton size="xs" aria-label={`Remove ${c.label} filter`} onClick={() => update({ [c.key]: null })} />}>
+            {c.label}: {label}
+          </Badge>
+        );
+      })}
+    </Group>
+  );
+}
+
+function Paging({ total, page, update }) {
+  const pages = Math.ceil(total / PAGE_SIZE);
+  if (pages <= 1) return null;
+  return (
+    <Group justify="space-between">
+      <Text size="sm" c="dimmed">{page * PAGE_SIZE + 1}–{Math.min(total, (page + 1) * PAGE_SIZE)} of {total}</Text>
+      <Pagination size="sm" total={pages} value={page + 1} onChange={(p) => update({ pageNumber: String(p - 1) })} />
+    </Group>
+  );
+}
+
+// The open trace: one line of time · user · conversation, the signals that fired (each opens its event),
+// then the trace itself, read live from Laminar (Transcript first; Steps one click away).
+function TraceDrawer({ opened, trace, error, range, now, onClose, onConversation }) {
+  return (
+    <Drawer opened={opened} onClose={onClose} position="right" size="lg"
+      title={<Group gap="xs"><Text fw={600}>Trace</Text>{trace?.status === 'error' && <ErrorMark />}</Group>}>
+      {!trace && error && <Alert color="red" title="Couldn't open this trace">{error.message}</Alert>}
+      {!trace && !error && <Text size="sm" c="dimmed">Loading…</Text>}
+      {trace && (
+        <Stack gap="md">
+          <Group gap={6} wrap="wrap">
+            <Text size="sm" c="dimmed">{formatTime(trace.time)} · {formatRelative(trace.time, now)}</Text>
+            {trace.userId && <Text size="sm" c="dimmed">· {trace.userId}</Text>}
+            {trace.sessionId && (
+              <Text size="sm" c="dimmed">
+                · <Anchor size="sm" onClick={() => onConversation(trace.sessionId)}>whole conversation</Anchor>
+              </Text>
+            )}
+          </Group>
+          {trace.signals.length > 0 && (
+            <Stack gap={4}>
+              <Text size="xs" c="dimmed">{plural(trace.signals.length, 'signal')} fired · click one to open its event</Text>
+              <SignalBadges signals={trace.signals} links={{ range }} />
+            </Stack>
+          )}
+          <OpenTrace trace={trace} />
+        </Stack>
+      )}
+    </Drawer>
+  );
+}
+
+function OpenTrace({ trace }) {
+  return <TraceView trace={useTraceSpans(trace)} laminarUrl={trace.laminarUrl} />;
 }
