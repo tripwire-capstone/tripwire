@@ -231,3 +231,41 @@ def test_broken_filter_skips_only_that_signal(conn):
     add_signal(conn, "fine")
     poll_once(FakeLaminar([root(TRACES[0])]), conn, PROJECT, now=NOW)
     assert runs(conn) == [("fine", 1, "pending")]
+
+# ------------------------------------------------------------------ previews (Traces page)
+
+def previews_of(conn):
+    return conn.execute("SELECT name, user_id, input_preview, output_preview FROM traces "
+                        "ORDER BY ended_at").fetchall()
+
+
+def test_trace_is_stored_with_its_previews(conn):
+    row = {**root(TRACES[0]), "name": "park_chat", "user_id": "visitor-1",
+           "input_head": '"Can I camp at\\nYosemite?"', "output_head": '{"answer": "Yes, at Upper Pines."}'}
+    poll_once(FakeLaminar([row]), conn, PROJECT, now=NOW)
+    assert previews_of(conn) == [("park_chat", "visitor-1", "Can I camp at Yosemite?",
+                                  '{"answer": "Yes, at Upper Pines."}')]
+
+
+def test_trace_without_previews_is_stored_with_nulls(conn):
+    row = {**root(TRACES[0]), "name": "", "user_id": "", "input_head": "", "output_head": ""}
+    poll_once(FakeLaminar([row]), conn, PROJECT, now=NOW)
+    assert previews_of(conn) == [(None, None, None, None)]
+
+
+def test_broken_preview_still_stores_the_trace_and_its_runs(conn, monkeypatch):
+    def broken(raw):
+        raise RuntimeError("boom")
+    monkeypatch.setattr("tripwire.poller.poll.preview", broken)
+    add_signal(conn, "A")
+    row = {**root(TRACES[0]), "name": "park_chat", "input_head": '"hi"', "output_head": '"hello"'}
+    result = poll_once(FakeLaminar([row]), conn, PROJECT, now=NOW)
+    assert result.written == 1 and result.runs_created == 1
+    assert previews_of(conn) == [(None, None, None, None)]
+
+
+def test_poll_query_reads_previews_by_characters():
+    assert "name," in NEW_TRACES_SQL
+    assert "lmnr.association.properties.user_id" in NEW_TRACES_SQL
+    assert "leftUTF8(toString(input), 2000) AS input_head" in NEW_TRACES_SQL
+    assert "leftUTF8(toString(output), 2000) AS output_head" in NEW_TRACES_SQL
