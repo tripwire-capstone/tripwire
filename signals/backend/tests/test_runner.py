@@ -87,6 +87,35 @@ def test_success_writes_done_and_one_event_per_finding(conn):
                             (2, {"n": 2}, "rendered trace")]
 
 
+def judge_noting_version(seen):
+    """A fake judge that notes the signal version it was given."""
+    def fake(laminar, trace, version, *, openai_api_key):
+        seen.append(version)
+        return result(findings=0)
+    return fake
+
+
+def test_a_run_pending_across_a_rename_is_judged_with_its_versions_name(conn):
+    run_id, _, version_id = add_run(conn)
+    conn.execute("UPDATE signal_versions SET name = 'Old name' WHERE id = %s", (version_id,))
+    # The rename: the signal gets the new name and a version 2 that records it.
+    conn.execute("""UPDATE signals SET name = 'New name'
+                    WHERE id = (SELECT signal_id FROM signal_versions WHERE id = %s)""", (version_id,))
+    conn.execute("""INSERT INTO signal_versions (signal_id, version_number, name, instruction, output_schema, model)
+                    SELECT signal_id, 2, 'New name', instruction, output_schema, model
+                    FROM signal_versions WHERE id = %s""", (version_id,))
+    seen = []
+    work_once(conn, SETTINGS, CLIENTS, judge_noting_version(seen))
+    assert [v.name for v in seen] == ["Old name"]
+
+
+def test_a_version_saved_without_a_name_is_judged_with_the_signals_name(conn):
+    add_run(conn)                                   # add_run's version has no name
+    seen = []
+    work_once(conn, SETTINGS, CLIENTS, judge_noting_version(seen))
+    assert seen[0].name.startswith("S-")
+
+
 def test_each_event_keeps_its_own_evidence_labels(conn):
     add_run(conn)
     work_once(conn, SETTINGS, CLIENTS, judge_that(result(findings=2)))

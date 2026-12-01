@@ -74,9 +74,11 @@ class EventInput:
     judge_input: str
 
 
-# The version joined is the one that judged THIS event (shared rule: sql.event_signal).
+# The version joined is the one that judged THIS event (shared rule: sql.event_signal), and the
+# name is that version's too, so the summarizer sees what the judge saw (older versions without a
+# name fall back to the signal's).
 LOAD_EVENT_SQL = f"""
-SELECT e.id, s.name, v.instruction, v.output_schema, e.severity, e.payload, e.description,
+SELECT e.id, coalesce(v.name, s.name), v.instruction, v.output_schema, e.severity, e.payload, e.description,
        e.judge_input, e.evidence_labels
 FROM signal_events e
 {event_signal("e", "v")}

@@ -46,9 +46,12 @@ WHERE id = (
 RETURNING id, attempts, created_at
 """
 
+# The name is the version's (it goes into the judge's prompt, like the instruction), so a run still
+# pending after a rename is judged as its version was saved. Versions saved before names were
+# versioned have none: they fall back to the signal's name.
 LOAD_SQL = """
 SELECT t.id, t.laminar_trace_id::text, t.session_id, t.started_at, t.ended_at, t.status,
-       v.id, v.signal_id, s.name, v.instruction, v.critical_guidance, v.output_schema, v.model,
+       v.id, v.signal_id, coalesce(v.name, s.name), v.instruction, v.critical_guidance, v.output_schema, v.model,
        p.id, p.name, p.laminar_api_url
 FROM signal_runs r
 JOIN traces t ON t.id = r.trace_id
