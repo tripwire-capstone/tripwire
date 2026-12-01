@@ -844,3 +844,140 @@ def test_event_trace_when_laminar_fails(client, conn, test_keys, error, status):
     event_id, _ = event_with_trace(client, conn)
     fake_fetch(error)
     assert client.get(f"/api/events/{event_id}/trace").status_code == status
+
+
+# ------------------------------------------------------------------ Traces page
+
+def add_trace(conn, *, hours_ago=1, status="success", session_id=None, user_id=None, name="park_chat",
+              input_preview=None, output_preview=None):
+    """A stored trace with its previews and no runs: what the poller writes for every trace."""
+    project = conn.execute("SELECT id FROM projects").fetchone()[0]
+    return conn.execute(
+        """INSERT INTO traces (project_id, laminar_trace_id, started_at, ended_at, status, session_id,
+                               user_id, name, input_preview, output_preview)
+           VALUES (%s, gen_random_uuid(), now() - make_interval(hours => %s) - interval '2 seconds',
+                   now() - make_interval(hours => %s), %s, %s, %s, %s, %s, %s)
+           RETURNING id""",
+        (project, hours_ago, hours_ago, status, session_id, user_id, name, input_preview,
+         output_preview)).fetchone()[0]
+
+
+def trace_id_of(conn, laminar_id):
+    return conn.execute("SELECT id FROM traces WHERE laminar_trace_id = %s", (laminar_id,)).fetchone()[0]
+
+
+def listed(client, **params):
+    r = client.get("/api/traces", params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_traces_list_newest_first_with_previews_and_laminar_links(client, conn):
+    conn.execute("UPDATE projects SET laminar_project_id = '11111111-1111-1111-1111-111111111111'")
+    older = add_trace(conn, hours_ago=3, input_preview="Can I camp?", output_preview="Yes.",
+                      user_id="visitor-1", session_id="convo-1")
+    newer = add_trace(conn, hours_ago=1)
+    body = listed(client)
+    assert body["total"] == 2
+    assert [t["id"] for t in body["traces"]] == [newer, older]
+    first = body["traces"][1]
+    assert (first["name"], first["user_id"], first["session_id"]) == ("park_chat", "visitor-1", "convo-1")
+    assert (first["input_preview"], first["output_preview"], first["signals"]) == ("Can I camp?", "Yes.", [])
+    assert first["laminar_url"].endswith(first["laminar_trace_id"])
+
+
+def test_traces_list_shows_signals_that_fired_with_their_worst_severity(client, conn):
+    frustration = create(client, name="Frustration").json()
+    made_up = create(client, name="Made-up facts").json()
+    laminar_id, _ = add_turn(conn, frustration["version_id"], events=2, severity="info")
+    trace = trace_id_of(conn, laminar_id)
+    conn.execute("UPDATE signal_events SET severity = 'critical' WHERE finding_index = 1")
+    run = conn.execute("""INSERT INTO signal_runs (trace_id, signal_version_id, status, attempts, finished_at)
+                          VALUES (%s, %s, 'done', 1, now()) RETURNING id""",
+                       (trace, made_up["version_id"])).fetchone()[0]
+    conn.execute("""INSERT INTO signal_events (run_id, trace_id, signal_version_id, finding_index, severity,
+                                               judge_input) VALUES (%s, %s, %s, 0, 'warning', 'input')""",
+                 (run, trace, made_up["version_id"]))
+    signals = listed(client)["traces"][0]["signals"]
+    assert [(s["name"], s["severity"], len(s["event_ids"])) for s in signals] == [
+        ("Frustration", "critical", 2), ("Made-up facts", "warning", 1)]
+    assert signals[0]["event_ids"] == sorted(signals[0]["event_ids"], reverse=True)
+
+
+def test_traces_list_filters_search_and_total_ignores_paging(client, conn):
+    signal = create(client).json()
+    fired, _ = add_turn(conn, signal["version_id"], events=1)
+    quiet = add_trace(conn, status="error", user_id="visitor-2", session_id="convo-9",
+                      input_preview="Where is Half Dome?", output_preview="In Yosemite.")
+    add_trace(conn, input_preview="Book a site", output_preview="Done 100% booked")
+
+    assert [t["laminar_trace_id"] for t in listed(client, signals="fired")["traces"]] == [fired]
+    assert listed(client, signals="none")["total"] == 2
+    assert [t["id"] for t in listed(client, status="error")["traces"]] == [quiet]
+    assert [t["id"] for t in listed(client, user_id="visitor-2")["traces"]] == [quiet]
+    assert [t["id"] for t in listed(client, session_id="convo-9")["traces"]] == [quiet]
+    assert [t["id"] for t in listed(client, q="half dome")["traces"]] == [quiet]     # case-insensitive
+    assert [t["id"] for t in listed(client, q="yosemite")["traces"]] == [quiet]      # output too
+    assert listed(client, q="100%")["total"] == 1                                     # % is plain text
+    assert listed(client, q="nothing like this")["total"] == 0
+    page = listed(client, limit=1, offset=1)
+    assert page["total"] == 3 and len(page["traces"]) == 1
+    assert client.get("/api/traces", params={"signals": "maybe"}).status_code == 422
+
+
+def test_traces_list_keeps_to_the_time_range(client, conn):
+    add_trace(conn, hours_ago=1)
+    add_trace(conn, hours_ago=24 * 30)        # older than the default range
+    assert listed(client)["total"] == 1
+    since = (datetime.now(timezone.utc) - timedelta(days=60)).isoformat()
+    assert listed(client, since=since)["total"] == 2
+
+
+def other_project(conn):
+    other = "22222222-2222-2222-2222-222222222222"
+    conn.execute("""INSERT INTO projects (workspace_id, name, laminar_project_id, laminar_api_url, laminar_ui_url)
+                    SELECT id, 'other', %s, 'http://laminar.test:8000', 'http://laminar.test:5667'
+                    FROM workspaces LIMIT 1""", (other,))
+    return {"x-tripwire-project": other}
+
+
+def test_traces_of_another_project_are_hidden(client, conn):
+    trace = add_trace(conn)
+    headers = other_project(conn)
+    assert client.get("/api/traces", headers=headers).json()["total"] == 0
+    assert client.get(f"/api/traces/{trace}", headers=headers).status_code == 404
+    calls = fake_fetch((SPANS, [], {}))
+    assert client.get(f"/api/traces/{trace}/spans", headers=headers).status_code == 404
+    assert calls == []
+
+
+def test_one_trace_is_its_list_row(client, conn):
+    trace = add_trace(conn, user_id="visitor-1", input_preview="Hi")
+    body = client.get(f"/api/traces/{trace}").json()
+    assert (body["id"], body["user_id"], body["input_preview"], body["signals"]) == (trace, "visitor-1", "Hi", [])
+    assert client.get("/api/traces/999999").status_code == 404
+
+
+def test_trace_spans_mark_every_span_its_events_cited(client, conn, test_keys):
+    signal = create(client).json()
+    laminar_id, run_id = add_turn(conn, signal["version_id"], events=2)
+    conn.execute("UPDATE signal_events SET span_ids = '{llm-1}' WHERE finding_index = 0")
+    conn.execute("UPDATE signal_events SET span_ids = '{tool-1}' WHERE finding_index = 1")
+    calls = fake_fetch((SPANS, [], {}))
+    r = client.get(f"/api/traces/{trace_id_of(conn, laminar_id)}/spans")
+    assert r.status_code == 200
+    assert calls == [("env-laminar-key-0000", laminar_id)]
+    assert [s["evidence"] for s in r.json()["spans"]] == [False, True, True]
+
+
+def test_trace_spans_of_a_trace_no_signal_flagged_mark_nothing(client, conn, test_keys):
+    trace = add_trace(conn)
+    fake_fetch((SPANS, [], {}))
+    body = client.get(f"/api/traces/{trace}/spans").json()
+    assert [s["evidence"] for s in body["spans"]] == [False, False, False]
+
+
+def test_trace_spans_when_laminar_fails_is_502(client, conn, test_keys):
+    trace = add_trace(conn)
+    fake_fetch(LaminarUnavailable("Laminar returned HTTP 503"))
+    assert client.get(f"/api/traces/{trace}/spans").status_code == 502
