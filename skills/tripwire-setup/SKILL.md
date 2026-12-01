@@ -76,6 +76,10 @@ The key is ingest-only: it can send traces but not read them. Still, treat it as
    (TypeScript), and set a session ID that stays the same for the whole conversation
    (`Laminar.set_trace_session_id(...)` in Python, `sessionId` in TypeScript's `observe` options).
    If the agent already has a conversation or thread ID, use it.
+   Make that function's input the user's message and its output the reply text, not a request object
+   or a structured result: Tripwire's Traces page lists the start of both. If the function takes or
+   returns more, record just those: in Python, `@observe(input_formatter=lambda ...: message,
+   ignore_output=True)` and `Laminar.set_span_output(reply_text)` inside the function.
 
 6. **Flush before short-lived processes exit.** Scripts, CLIs and serverless handlers must call
    `Laminar.flush()` (Python) or `await Laminar.shutdown()` (TypeScript) before they exit, or the
