@@ -273,6 +273,20 @@ function messageText(m) {
   return [contentText(m.content), ...calls].filter(Boolean).join("\n");
 }
 
+// One chat message for the Steps view: { role, text, calls }, each call as { name, args }.
+function messagePart(m) {
+  const calls = (m.tool_calls ?? []).map((c) => ({ name: c.function?.name ?? "tool", args: contentText(c.function?.arguments) }));
+  return { role: m.role, text: contentText(m.content), calls };
+}
+
+// Any input or output as message parts: one per chat message, or one part with no role for anything else.
+function messageParts(value) {
+  const messages = messagesIn(value);
+  if (messages) return messages.map(messagePart);
+  const text = displayText(value);
+  return text ? [{ role: null, text, calls: [] }] : [];
+}
+
 // What the assistant said in a span's output ("" when it only called tools).
 function assistantText(value) {
   if (typeof value === "string") return value.trim();
@@ -297,10 +311,7 @@ function userText(value) {
 // are text (null when empty); what's new is a list of { role, text } (role is null for input that isn't chat).
 function splitInput(value) {
   const messages = messagesIn(value);
-  if (!messages) {
-    const text = displayText(value);
-    return { system: null, earlier: null, earlierCount: 0, latest: text ? [{ role: null, text }] : [] };
-  }
+  if (!messages) return { system: null, earlier: null, earlierCount: 0, latest: messageParts(value) };
   const system = messages.filter((m) => m.role === "system");
   const rest = messages.filter((m) => m.role !== "system");
   const cut = Math.max(rest.map((m) => m.role).lastIndexOf("user"), 0);
@@ -309,7 +320,7 @@ function splitInput(value) {
     system: system.length ? system.map((m) => contentText(m.content)).join("\n\n") : null,
     earlier: earlier.length ? displayText(earlier) : null,
     earlierCount: earlier.length,
-    latest: rest.slice(cut).map((m) => ({ role: m.role, text: messageText(m) })),
+    latest: rest.slice(cut).map(messagePart),
   };
 }
 
@@ -351,7 +362,7 @@ export function traceFromApi(t) {
       earlier,
       earlierCount,
       input: latest,
-      output: s.output == null ? null : displayText(s.output),
+      output: s.output == null ? null : messageParts(s.output),
     };
   });
 

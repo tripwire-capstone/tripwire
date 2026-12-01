@@ -731,7 +731,7 @@ function Bubble({ user = false, flagged = false, muted = false, children }) {
 }
 
 function ToolCard({ tool }) {
-  const [open, setOpen] = useState(tool.failed || tool.flagged);
+  const [open, setOpen] = useState(false);
   return (
     <Box ml="lg" pl="sm" style={{ borderLeft: `2px solid ${cssColor(tool.failed ? 'red.7' : 'cyan.8')}` }}>
       <UnstyledButton onClick={() => setOpen((o) => !o)}>
@@ -798,20 +798,53 @@ function SpanRow({ span, total, selected, onClick }) {
 const LONG_TOOL_RESULT = 300;
 const TOOL_PREVIEW = 100;
 
-function InputPart({ part }) {
-  const long = part.role === 'tool' && part.text.length > LONG_TOOL_RESULT;
-  const [open, setOpen] = useState(false);
-  const prefix = part.role ? `${part.role}: ` : '';
-  if (!long) return `${prefix}${part.text}`;
+// One message in a step's input or output: "role: text", then each tool call it makes, folded to its name.
+function MessagePart({ part }) {
   return (
     <>
-      {prefix}{open ? part.text : `${part.text.slice(0, TOOL_PREVIEW)}…`}
+      {part.role ? `${part.role}: ` : ''}
+      <PartText part={part} />
+      {part.calls.map((call, i) => (
+        <span key={i}>{(part.text || i > 0) && '\n'}<ToolCallLine call={call} /></span>
+      ))}
+    </>
+  );
+}
+
+// A message's text; a long tool result shows a short preview with "Show all".
+function PartText({ part }) {
+  const [open, setOpen] = useState(false);
+  if (part.role !== 'tool' || part.text.length <= LONG_TOOL_RESULT) return part.text;
+  return (
+    <>
+      {open ? part.text : `${part.text.slice(0, TOOL_PREVIEW)}…`}
       {'\n'}
       <Anchor component="button" type="button" size="xs" onClick={() => setOpen((o) => !o)}>
         {open ? 'Show less' : `Show all (${part.text.length.toLocaleString()} characters)`}
       </Anchor>
     </>
   );
+}
+
+// A tool call, folded to its name until clicked.
+function ToolCallLine({ call }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <UnstyledButton onClick={() => setOpen((o) => !o)}
+        style={{ font: 'inherit', color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 4, verticalAlign: 'bottom' }}>
+        {open ? <IconChevronDown {...ICON} /> : <IconChevronRight {...ICON} />}
+        <IconTool {...ICON} color={cssColor('cyan.5')} />
+        {open ? call.name : `${call.name}(…)`}
+      </UnstyledButton>
+      {open && `(${call.args})`}
+    </>
+  );
+}
+
+function MessageParts({ parts, empty }) {
+  if (!parts?.length) return empty;
+  return parts.map((part, i) => <span key={i}>{i > 0 && '\n\n'}<MessagePart part={part} /></span>);
 }
 
 function SpanDetail({ span }) {
@@ -860,12 +893,12 @@ function SpanDetail({ span }) {
         </Box>
       )}
       <Code block mb="sm" style={{ whiteSpace: 'pre-wrap' }}>
-        {span.input.length === 0 ? '(empty)' : span.input.map((part, i) => (
-          <span key={i}>{i > 0 && '\n\n'}<InputPart part={part} /></span>
-        ))}
+        <MessageParts parts={span.input} empty="(empty)" />
       </Code>
       <Label>Output</Label>
-      <Code block style={{ whiteSpace: 'pre-wrap' }}>{span.output ?? (failed ? '(no output: the call failed)' : '(empty)')}</Code>
+      <Code block style={{ whiteSpace: 'pre-wrap' }}>
+        <MessageParts parts={span.output} empty={failed ? '(no output: the call failed)' : '(empty)'} />
+      </Code>
     </Paper>
   );
 }
