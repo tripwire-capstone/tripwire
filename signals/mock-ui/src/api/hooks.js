@@ -16,6 +16,7 @@ import {
   templateFromApi,
   traceFromApi,
   tracePageFromApi,
+  traceCountsFromApi,
   traceRowFromApi,
   conversationPageFromApi,
   conversationSpansFromApi,
@@ -118,6 +119,13 @@ export const useTraces = (range, filters) =>
   useApi(
     () => client.listTraces(range, filters).then(tracePageFromApi),
     [range?.start, range?.end, ...valuesOf(filters)],
+  );
+
+// [{ bucket, traces, withEvents }]: the Traces page's bar chart. Same filters as useTraces, minus paging.
+export const useTraceCounts = (range, bucketMinutes, filters) =>
+  useApi(
+    () => client.countTraces(range, bucketMinutes, filters).then(traceCountsFromApi),
+    [range?.start, range?.end, bucketMinutes, ...valuesOf(filters)],
   );
 
 // { total, conversations }: the Traces page grouped by conversation. filters: { signals, user_id, q, offset, limit }.

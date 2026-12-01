@@ -64,6 +64,8 @@ export const getEventTrace = (eventId) => request("GET", `/events/${eventId}/tra
 // The Traces page. filters: { signals ("fired" | "none"), status, user_id, session_id, q, offset, limit }.
 // Returns { total, traces }; each trace has its previews and the signals that fired on it.
 export const listTraces = (range, filters) => request("GET", `/traces?${query(range, filters)}`);
+export const countTraces = (range, bucketMinutes, filters) =>
+  request("GET", `/traces/counts?${query(range, { ...filters, bucket_minutes: bucketMinutes, tz: browserZone() })}`);
 export const getTrace = (id) => request("GET", `/traces/${id}`);
 // The Traces page by conversation. filters: { signals, user_id, session_id, q, offset, limit }. Returns { total, conversations }.
 export const listConversations = (range, filters) => request("GET", `/conversations?${query(range, filters)}`);

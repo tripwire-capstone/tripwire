@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Anchor, Badge, Button, CloseButton, Drawer, Group, Menu, Pagination, SegmentedControl, Stack, Table, Text,
+  Alert, Anchor, Badge, Box, Button, CloseButton, Drawer, Group, Menu, Pagination, SegmentedControl, Stack, Table, Text,
   TextInput, Tooltip,
 } from '@mantine/core';
 import { IconAlertCircle, IconSearch } from '@tabler/icons-react';
-import { useConversationSpans, useConversations, useTrace, useTraceSpans, useTraces } from '../api';
+import { useConversationSpans, useConversations, useTrace, useTraceCounts, useTraceSpans, useTraces } from '../api';
 import PageHeader from '../components/PageHeader';
 import TimeRangePicker from '../components/TimeRangePicker';
+import { TraceCountChart } from '../components/Charts';
 import TraceView, { ConversationView } from '../components/TraceView';
 import { formatCost, formatTime, formatRelative, plural, shortId } from '../components/format';
 import { tripwireUrl } from '../components/links';
@@ -18,7 +19,8 @@ import { SEVERITY_COLOR, cssColor } from '../theme';
 // Every trace the poller stored, so people rarely need Laminar's trace pages (SPEC.md, Traces).
 // Kept simple on purpose: one Filter button; the ID columns are narrow so the text keeps the room.
 // The list and its previews come from Tripwire's database; opening a trace reads it live from Laminar.
-// Address: /traces?view=conversations&conversation=&trace=&session=&user=&signals=&pastHours=&pageNumber=
+// Code says "conversation" where the UI says "session" (the glossary's word for one whole chat).
+// Address: /traces?view=sessions&conversation=&trace=&session=&user=&signals=&pastHours=&pageNumber=
 
 const PAGE_SIZE = 25;
 const DEFAULT_HOURS = 168; // the past 7 days, like the API's default
@@ -33,11 +35,11 @@ const COLUMNS = [
   { key: 'time', label: 'Time', w: 170 },
   { key: 'input', label: 'Input' },
   { key: 'output', label: 'Output' },
-  { key: 'signals', label: 'Signals', w: 220 },
+  { key: 'events', label: 'Events', w: 150 },
   // Narrow, so Input and Output keep the room: long values are clipped (full value on hover).
   { key: 'name', label: 'Name', w: 150 },
   { key: 'user', label: 'User', w: 160 },
-  { key: 'session', label: 'Convo ID', w: 170 },
+  { key: 'session', label: 'Session', w: 170 },
 ];
 
 // The Filter button's choice: traces where a signal fired, or none did. User and conversation are set by
@@ -48,10 +50,10 @@ const FILTERS = [
 const CHIPS = [
   ...FILTERS,
   { key: 'user', label: 'User' },
-  { key: 'session', label: 'Conversation' },
+  { key: 'session', label: 'Session' },
 ];
 const CONVERSATION_CHIPS = CHIPS.filter((c) => c.key !== 'session');
-const VIEWS = [{ value: 'traces', label: 'All traces' }, { value: 'conversations', label: 'By conversation' }];
+const VIEWS = [{ value: 'traces', label: 'All traces' }, { value: 'sessions', label: 'By session' }];
 
 // "Now" in the pages' time format (UTC, no zone). Read once, and again when Refresh is clicked.
 const currentTime = () => new Date().toISOString().slice(0, 19);
@@ -73,19 +75,19 @@ export default function Traces() {
   };
 
   // All traces, or grouped by conversation (?view=conversations). Each list loads only its own data.
-  const view = params.get('view') === 'conversations' ? 'conversations' : 'traces';
+  const view = params.get('view') === 'sessions' ? 'conversations' : 'traces';
   const listProps = { params, update, range, now, q, page };
 
   return (
     <Stack gap="md">
-      <PageHeader title="Traces" description="Every message your agent answered. Open one to read the whole turn." />
+      <PageHeader title="Traces" description="Every message your agent answered. Open one to read the whole trace." />
 
       <Group gap="sm">
-        <SegmentedControl value={view} data={VIEWS}
+        <SegmentedControl value={view === 'conversations' ? 'sessions' : view} data={VIEWS}
           onChange={(v) => update({ view: v === 'traces' ? null : v, trace: null, session: null, conversation: null })} />
         <TimeRangePicker defaultHours={DEFAULT_HOURS} now={now} />
         <TextInput flex={1} miw={240} value={search}
-          placeholder={view === 'traces' ? 'Search messages, replies, users, IDs…' : 'Search conversations…'}
+          placeholder={view === 'traces' ? 'Search messages, replies, users, IDs…' : 'Search sessions…'}
           leftSection={<IconSearch size={14} stroke={ICON.stroke} />}
           onChange={(e) => { setSearch(e.currentTarget.value); if (page) update({ pageNumber: null }); }} />
         <Button variant="default" size="sm" onClick={() => setNow(currentTime())}>↻ Refresh</Button>
@@ -115,12 +117,13 @@ function TraceList({ params, update, range, now, q, page }) {
   const open = openRow ?? loaded.data;
 
   const showConversation = (sessionId) => update({ session: sessionId, trace: null });
-  // "whole conversation" in a trace's panel opens the conversation panel (By conversation).
-  const openConversation = (sessionId) => update({ view: 'conversations', conversation: sessionId, trace: null, session: null });
+  // "whole session" in a trace's panel opens the session panel (By session).
+  const openConversation = (sessionId) => update({ view: 'sessions', conversation: sessionId, trace: null, session: null });
 
   return (
     <>
       {error && <Alert color="red" title="Couldn't load traces">{error.message}</Alert>}
+      <TraceChart range={range} filters={filters} />
       <Table.ScrollContainer minWidth={760}>
         <Table highlightOnHover verticalSpacing="sm" layout="fixed">
           <Table.Thead>
@@ -157,9 +160,9 @@ function TraceList({ params, update, range, now, q, page }) {
 
 const CONVERSATION_COLUMNS = [
   { key: 'last', label: 'Last activity', w: 150 },
-  { key: 'session', label: 'Conversation', w: 170 },
+  { key: 'session', label: 'Session', w: 170 },
   { key: 'user', label: 'User', w: 160 },
-  { key: 'turns', label: 'Turns', w: 80 },
+  { key: 'turns', label: 'Traces', w: 80 },
   { key: 'first', label: 'First message' },
   { key: 'signals', label: 'Signals', w: 220 },
 ];
@@ -175,7 +178,7 @@ function ConversationList({ params, update, range, now, q, page }) {
 
   return (
     <>
-      {error && <Alert color="red" title="Couldn't load conversations">{error.message}</Alert>}
+      {error && <Alert color="red" title="Couldn't load sessions">{error.message}</Alert>}
       <Table.ScrollContainer minWidth={760}>
         <Table highlightOnHover verticalSpacing="sm" layout="fixed">
           <Table.Thead>
@@ -184,7 +187,7 @@ function ConversationList({ params, update, range, now, q, page }) {
           <Table.Tbody>
             {rows.length === 0 && (
               <EmptyRow columns={CONVERSATION_COLUMNS.length} loading={loading && !data} filtered={filtered} range={range}
-                what="conversations" />
+                what="sessions" />
             )}
             {rows.map((c) => (
               <Table.Tr key={c.sessionId} onClick={() => update({ conversation: c.sessionId })} style={{ cursor: 'pointer' }}
@@ -271,12 +274,63 @@ function Cell({ column, trace, now, onConversation, onUser }) {
       );
     case 'input': return <Clipped text={trace.inputPreview} />;
     case 'output': return <Clipped text={trace.outputPreview} />;
-    case 'signals': return <SignalBadges signals={trace.signals} limit={SIGNAL_BADGES} />;
+    case 'events': return <EventDots events={trace.events} />;
     case 'name': return <Clipped text={trace.name} lines={1} mono />;
     case 'user': return filterLink(trace.userId, onUser, USER_ID_CHARS);
     case 'session': return filterLink(trace.sessionId, onConversation, CONVO_ID_CHARS);
     default: return null;
   }
+}
+
+// The demo's Events column: one badge per severity with a dot and a count, worst first ("—" for none).
+const SEVERITIES = ['critical', 'warning', 'info'];
+
+function EventDots({ events }) {
+  if (events.length === 0) return <Text size="sm" c="dimmed">—</Text>;
+  const count = {};
+  for (const e of events) count[e.severity] = (count[e.severity] ?? 0) + 1;
+  return (
+    <Group gap={4} wrap="nowrap">
+      {SEVERITIES.filter((s) => count[s]).map((s) => (
+        <Tooltip key={s} label={`${count[s]} ${s}`} withArrow>
+          <Badge size="sm" variant="light" color={SEVERITY_COLOR[s]} tt="none"
+            leftSection={<Box w={6} h={6} bg={`${SEVERITY_COLOR[s]}.5`} style={{ borderRadius: '50%' }} />}>
+            {count[s]}
+          </Badge>
+        </Tooltip>
+      ))}
+    </Group>
+  );
+}
+
+// "Events on this trace" in the trace panel: each event's severity, signal, and a link to it on the
+// signal's page (same tab).
+function TraceEvents({ events, range }) {
+  return (
+    <Stack gap={4}>
+      <Text size="xs" c="dimmed" tt="uppercase" fw={600}>Events on this trace</Text>
+      {events.map((e) => (
+        <Group key={e.id} gap="xs" wrap="nowrap">
+          <Badge size="sm" variant="light" color={SEVERITY_COLOR[e.severity]}>{e.severity}</Badge>
+          <Text size="sm" lineClamp={1}>{e.signal}</Text>
+          <Anchor component={Link} size="xs" ml="auto" style={{ whiteSpace: 'nowrap' }}
+            to={tripwireUrl(e.signalId, { eventId: e.id, range })}>Open event {e.id}</Anchor>
+        </Group>
+      ))}
+    </Stack>
+  );
+}
+
+// Bar size for the chart, as in the demo: the smallest step that keeps it to about 60 bars.
+const CHART_STEPS = [1, 5, 15, 60, 180, 360, 720, 1440, 2880, 10080];
+const chartMinutes = (hours) => CHART_STEPS.find((m) => (hours * 60) / m <= 60) ?? 10080;
+
+function TraceChart({ range, filters }) {
+  const minutes = chartMinutes(range.hours);
+  const { signals, user_id, session_id, q } = filters;
+  const counts = useTraceCounts(range, minutes, { signals, user_id, session_id, q });
+  if (counts.error) return <Alert color="red" title="Couldn't load the chart">{counts.error.message}</Alert>;
+  return <TraceCountChart counts={counts.data ?? []} range={range} minutes={minutes} />;
 }
 
 function ErrorMark() {
@@ -373,16 +427,11 @@ function TraceDrawer({ opened, trace, error, range, now, onClose, onConversation
             {trace.userId && <Text size="sm" c="dimmed">· {trace.userId}</Text>}
             {trace.sessionId && (
               <Text size="sm" c="dimmed">
-                · <Anchor size="sm" onClick={() => onConversation(trace.sessionId)}>whole conversation</Anchor>
+                · <Anchor size="sm" onClick={() => onConversation(trace.sessionId)}>whole session</Anchor>
               </Text>
             )}
           </Group>
-          {trace.signals.length > 0 && (
-            <Stack gap={4}>
-              <Text size="xs" c="dimmed">{plural(trace.signals.length, 'signal')} fired · click one to open its event</Text>
-              <SignalBadges signals={trace.signals} links={{ range }} />
-            </Stack>
-          )}
+          {trace.events.length > 0 && <TraceEvents events={trace.events} range={range} />}
           <OpenTrace trace={trace} />
         </Stack>
       )}
@@ -412,13 +461,13 @@ function ConversationDrawer({ conversation, range, now, onClose, onShowTraces })
     ['Started', c.startedAt ? formatTime(c.startedAt) : '—'],
     ['Last activity', c.lastActivity ? formatRelative(c.lastActivity, now) : '—'],
     ['Duration', seconds == null ? '—' : formatDuration(seconds)],
-    ['Turns', c.traces ?? (loaded ? loaded.turns.length + loaded.earlierLeftOut : '—')],
+    ['Traces', c.traces ?? (loaded ? loaded.turns.length + loaded.earlierLeftOut : '—')],
     ['Total cost', loaded?.cost != null ? formatCost(loaded.cost) : '—'],
     ['Model', loaded?.models.length ? loaded.models.join(', ') : '—'],
-    ['Conversation', c.sessionId],
+    ['Session', c.sessionId],
   ] : [];
   return (
-    <Drawer opened={Boolean(c)} onClose={onClose} position="right" size="xl" title={<Text fw={600}>Conversation</Text>}>
+    <Drawer opened={Boolean(c)} onClose={onClose} position="right" size="xl" title={<Text fw={600}>Session</Text>}>
       {c && (
         <Stack gap="md">
           <Table verticalSpacing={4} withRowBorders={false}>
@@ -426,7 +475,7 @@ function ConversationDrawer({ conversation, range, now, onClose, onShowTraces })
               {facts.map(([k, v]) => (
                 <Table.Tr key={k}>
                   <Table.Td w={130}><Text size="sm" c="dimmed">{k}</Text></Table.Td>
-                  <Table.Td><Text size="sm" ff={k === 'Conversation' || k === 'User' ? 'monospace' : undefined}
+                  <Table.Td><Text size="sm" ff={k === 'Session' || k === 'User' ? 'monospace' : undefined}
                     style={{ wordBreak: 'break-all' }}>{v}</Text></Table.Td>
                 </Table.Tr>
               ))}

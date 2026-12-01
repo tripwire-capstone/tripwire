@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Anchor, Box, Paper, Text, Group, Stack, ColorSwatch, Tooltip, UnstyledButton } from '@mantine/core';
 import { AreaChart, BarChart, LineChart, Sparkline } from '@mantine/charts';
-import { formatTime, toDate } from './format';
+import { formatTime, plural, toDate } from './format';
+import { bucketIndex, makeBuckets } from './timeRange';
 
 // Small trend line for tables and cards. `data` is a list of numbers (one per day).
 export function ActivitySparkline({ data, w = 100, h = 28 }) {
@@ -136,4 +137,87 @@ function spacedMarkers(markers, data) {
     last = i;
     return m;
   });
+}
+
+// ---- Traces page: traces over time, those with events stacked in red on top (the demo's chart).
+//   counts:  [{ bucket, traces, withEvents }] from useTraceCounts (empty buckets left out)
+//   range:   the page's range; minutes: bar size (the API grouped by the same local-clock buckets)
+const CHART_H = 160;
+const MAX_TIME_LABELS = 5;
+
+const dayOf = (iso) => toDate(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const timeOf = (iso) => toDate(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const barSize = (minutes) => (minutes >= 1440 ? plural(minutes / 1440, 'day')
+  : minutes >= 60 ? plural(minutes / 60, 'hour') : plural(minutes, 'minute'));
+
+export function TraceCountChart({ counts, range, minutes }) {
+  const [hover, setHover] = useState(null);
+  const buckets = makeBuckets(range.start, range.end, minutes).map((b) => ({ ...b, all: 0, flagged: 0 }));
+  for (const c of counts) {
+    const i = bucketIndex(buckets, c.bucket);
+    if (i >= 0) { buckets[i].all += c.traces; buckets[i].flagged += c.withEvents; }
+  }
+  const n = buckets.length;
+  if (n === 0) return null;
+  const top = Math.max(2, Math.ceil(Math.max(...buckets.map((b) => b.all)) / 2) * 2);
+  const ticks = [top, top / 2, 0];
+  // Up to 5 time labels spread along the bars; a label shows the date when it's the first or the day changed.
+  const shown = Math.min(MAX_TIME_LABELS, n);
+  const labelAt = [...new Set(Array.from({ length: shown }, (_, k) => Math.round((k * (n - 1)) / Math.max(1, shown - 1))))];
+  const total = buckets.reduce((sum, b) => sum + b.all, 0);
+  const hovered = hover == null ? null : buckets[hover];
+
+  return (
+    <Paper withBorder p="md">
+      <Group justify="space-between" gap="md" mb="xs">
+        <Text size="xs" c="dimmed">One bar per {barSize(minutes).replace(/^1 /, '')} · {plural(total, 'trace')}</Text>
+        <Group gap="md">
+          <Group gap={4}><Box w={10} h={10} bg="dark.3" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">No events</Text></Group>
+          <Group gap={4}><Box w={10} h={10} bg="red.7" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">With events</Text></Group>
+        </Group>
+      </Group>
+      <Box style={{ display: 'grid', gridTemplateColumns: '28px 1fr', columnGap: 8 }}>
+        <Box h={CHART_H} style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+          {ticks.map((v) => <Text key={v} size="xs" c="dimmed" ta="right" lh={1}>{v}</Text>)}
+        </Box>
+        <Box h={CHART_H} pos="relative">
+          {ticks.map((v, i) => (
+            <Box key={v} pos="absolute" left={0} right={0}
+              style={{ top: `${(i / 2) * 100}%`, borderTop: '1px dashed var(--mantine-color-dark-4)' }} />
+          ))}
+          <Group gap={n > 40 ? 1 : 3} align="flex-end" h="100%" wrap="nowrap" pos="relative">
+            {buckets.map((b, i) => (
+              <Stack key={b.start} gap={0} justify="flex-end" h="100%" style={{ flex: 1, minWidth: 0 }}
+                bg={hover === i ? 'dark.5' : undefined} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                <Box bg="dark.3" h={`${((b.all - b.flagged) / top) * 100}%`} style={{ borderRadius: b.flagged ? '3px 3px 0 0' : 3 }} />
+                <Box bg="red.7" h={`${(b.flagged / top) * 100}%`} style={{ borderRadius: b.all === b.flagged ? '3px 3px 0 0' : 0 }} />
+              </Stack>
+            ))}
+          </Group>
+          {hovered && (
+            <Paper shadow="md" withBorder p="sm" pos="absolute"
+              style={{ top: 8, left: `min(calc(${((hover + 0.5) / n) * 100}% + 12px), calc(100% - 210px))`, width: 200, pointerEvents: 'none', zIndex: 2 }}>
+              <Text size="sm" fw={700}>{minutes >= 1440 ? dayOf(hovered.start) : `${dayOf(hovered.start)}, ${timeOf(hovered.start)}`}</Text>
+              <Text size="sm">{plural(hovered.all, 'trace')}</Text>
+              <Text size="xs" c="red.4">{hovered.flagged} with events</Text>
+            </Paper>
+          )}
+        </Box>
+        <Box />
+        <Box pos="relative" h={18} mt={6}>
+          {labelAt.map((i, k) => {
+            const at = buckets[i].start;
+            const showDay = minutes >= 1440 || k === 0 || dayOf(at) !== dayOf(buckets[labelAt[k - 1]].start);
+            const text = minutes >= 1440 ? dayOf(at) : `${showDay ? `${dayOf(at)} · ` : ''}${timeOf(at)}`;
+            return (
+              <Text key={i} size="xs" c="dimmed" pos="absolute" style={{
+                left: `${((i + 0.5) / n) * 100}%`, whiteSpace: 'nowrap',
+                transform: k === 0 ? 'none' : k === labelAt.length - 1 ? 'translateX(-100%)' : 'translateX(-50%)',
+              }}>{text}</Text>
+            );
+          })}
+        </Box>
+      </Box>
+    </Paper>
+  );
 }

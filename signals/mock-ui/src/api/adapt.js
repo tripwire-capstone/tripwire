@@ -180,6 +180,10 @@ export const eventCountsFromApi = (rows) =>
 export const runCountsFromApi = (rows) =>
   rows.map((r) => ({ bucket: pageTime(r.bucket), event: r.event, noEvent: r.nothing, failed: r.failed }));
 
+// [{ bucket, traces, with_events }] -> the Traces chart's rows: { bucket, traces, withEvents }
+export const traceCountsFromApi = (rows) =>
+  rows.map((r) => ({ bucket: pageTime(r.bucket), traces: r.traces, withEvents: r.with_events }));
+
 export const clustersFromApi = (body) => ({
   events: body.events,
   clusteredEvents: body.clustered_events,
@@ -396,6 +400,8 @@ export function traceRowFromApi(t) {
     signals: t.signals.map((s) => ({
       signalId: s.signal_id, name: s.name, severity: s.severity, eventIds: s.event_ids,
     })),
+    // Every event on the trace, worst severity first: the Events column's dots and the panel's list.
+    events: t.events.map((e) => ({ id: e.id, signalId: e.signal_id, signal: e.signal_name, severity: e.severity })),
     evidenceSpanIds: t.evidence_span_ids, // every span any of its events cites
     laminarUrl: t.laminar_url,
   };

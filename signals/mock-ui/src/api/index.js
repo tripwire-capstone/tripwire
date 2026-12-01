@@ -15,6 +15,7 @@ export {
   useTemplates,
   useEventTrace,
   useTraces,
+  useTraceCounts,
   useTrace,
   useTraceSpans,
   useConversations,

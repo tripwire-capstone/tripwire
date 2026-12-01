@@ -130,13 +130,13 @@ export function ConversationView({ conversation: query }) {
     return (
       <Stack gap={6}>
         {[0, 1, 2, 3].map((i) => <Skeleton key={i} h={26} />)}
-        <Text size="xs" c="dimmed">Loading the conversation from Laminar…</Text>
+        <Text size="xs" c="dimmed">Loading the session from Laminar…</Text>
       </Stack>
     );
   }
   if (error) {
     return (
-      <Alert color="yellow" variant="light" icon={<IconAlertTriangle {...ICON} />} title="Couldn't load this conversation">
+      <Alert color="yellow" variant="light" icon={<IconAlertTriangle {...ICON} />} title="Couldn't load this session">
         <Text size="sm" mb="sm">{error.message} The details above are still correct.</Text>
         <Button size="xs" variant="light" leftSection={<IconRefresh {...ICON} />} onClick={reload}>Try again</Button>
       </Alert>
@@ -149,7 +149,7 @@ export function ConversationView({ conversation: query }) {
       <Stack gap="sm">
         {system && <Folder label="System prompt"><Code block style={{ whiteSpace: 'pre-wrap' }}>{system}</Code></Folder>}
         {conversation.earlierLeftOut > 0 && (
-          <Text size="xs" c="dimmed">{plural(conversation.earlierLeftOut, 'earlier turn')} not shown (only the newest are loaded).</Text>
+          <Text size="xs" c="dimmed">{plural(conversation.earlierLeftOut, 'earlier trace')} not shown (only the newest are loaded).</Text>
         )}
         {conversation.turns.map((turn, i) => (
           <Stack key={turn.traceId} gap="sm">
@@ -161,7 +161,7 @@ export function ConversationView({ conversation: query }) {
                   ? <ToolCard key={item.id} tool={item} />
                   : <Bubble key={item.id} flagged={item.flagged}>{item.text}</Bubble>))}
               </>
-            ) : <Text size="sm" c="dimmed">This turn is no longer in Laminar.</Text>}
+            ) : <Text size="sm" c="dimmed">This trace is no longer in Laminar.</Text>}
           </Stack>
         ))}
       </Stack>
