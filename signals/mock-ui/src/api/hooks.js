@@ -15,6 +15,8 @@ import {
   summaryFromApi,
   templateFromApi,
   traceFromApi,
+  tracePageFromApi,
+  traceRowFromApi,
 } from "./adapt";
 
 // Loads data when the page opens or a dependency changes. Returns { data, error, loading, reload }.
@@ -109,9 +111,54 @@ export const useSlack = () => useApi(() => client.getSlack().then(slackFromApi),
 export const useMembers = (workspaceId) =>
   useApi(() => (workspaceId ? client.getMembers(workspaceId).then(membersFromApi) : Promise.resolve(null)), [workspaceId]);
 
-// An event's trace for the event panel, or null when no event is open. reload() is "Try again".
-export const useEventTrace = (eventId) =>
+// { total, traces }: one page of the Traces page. filters: { signals, status, user_id, session_id, q, offset, limit }.
+export const useTraces = (range, filters) =>
   useApi(
-    () => (eventId == null ? Promise.resolve(null) : client.getEventTrace(eventId).then(traceFromApi)),
-    [eventId],
+    () => client.listTraces(range, filters).then(tracePageFromApi),
+    [range?.start, range?.end, ...valuesOf(filters)],
   );
+
+// One Traces page row (its previews and signals), or null when none is open.
+export const useTrace = (id) =>
+  useApi(() => (id == null ? Promise.resolve(null) : client.getTrace(id).then(traceRowFromApi)), [id]);
+
+// ---- traces read live from Laminar, remembered until the page reloads
+// Opening a trace asks Laminar once; opening it again (here, or from the other place that shows it)
+// reuses the answer. Kept by Laminar trace ID without evidence flags, because they depend on where it's
+// opened: an event flags its own spans, the Traces page every event's. They're applied on each open.
+const MAX_REMEMBERED_TRACES = 50;
+const rememberedTraces = new Map();
+
+function remember(laminarTraceId, trace) {
+  rememberedTraces.delete(laminarTraceId);
+  rememberedTraces.set(laminarTraceId, trace);
+  if (rememberedTraces.size > MAX_REMEMBERED_TRACES) {
+    rememberedTraces.delete(rememberedTraces.keys().next().value); // the oldest
+  }
+}
+
+const withEvidence = (trace, spanIds) => {
+  const evidence = new Set(spanIds ?? []);
+  return { ...trace, spans: trace.spans.map((s) => ({ ...s, evidence: evidence.has(s.span_id) })) };
+};
+
+function useLiveTrace(laminarTraceId, load, evidenceSpanIds) {
+  return useApi(async () => {
+    if (laminarTraceId == null) return null;
+    let trace = rememberedTraces.get(laminarTraceId);
+    if (!trace) {
+      trace = await load();
+      remember(laminarTraceId, trace); // failures aren't remembered, so "Try again" asks Laminar again
+    }
+    return traceFromApi(withEvidence(trace, evidenceSpanIds));
+  }, [laminarTraceId, (evidenceSpanIds ?? []).join(",")]);
+}
+
+// An event's trace for the event panel (`event` from useEvents), or null when no event is open.
+// reload() is "Try again".
+export const useEventTrace = (event) =>
+  useLiveTrace(event?.traceId, () => client.getEventTrace(event.id), event?.spanIds);
+
+// A Traces page row's whole trace (`trace` from useTraces or useTrace), or null when none is open.
+export const useTraceSpans = (trace) =>
+  useLiveTrace(trace?.laminarTraceId, () => client.getTraceSpans(trace.id), trace?.evidenceSpanIds);

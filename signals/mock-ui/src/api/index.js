@@ -14,6 +14,9 @@ export {
   useSlack,
   useTemplates,
   useEventTrace,
+  useTraces,
+  useTrace,
+  useTraceSpans,
 } from "./hooks";
 export {
   createSignal, editSignal, setActive, testRun, saveKey, clearKey, connectSlack, disconnectSlack,

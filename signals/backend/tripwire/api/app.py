@@ -1096,6 +1096,7 @@ class TraceListItem(BaseModel):
     input_preview: str | None
     output_preview: str | None
     signals: list[TraceSignalOut]  # empty when no signal fired (or none ran yet)
+    evidence_span_ids: list[str]  # every span any of its events cites: flagged when the trace is opened
     laminar_url: str | None
 
 
@@ -1127,7 +1128,9 @@ coalesce((
 
 TRACE_COLUMNS = f"""
 SELECT t.id, t.laminar_trace_id::text AS laminar_trace_id, t.name, t.user_id, t.session_id, t.status,
-       t.started_at, t.ended_at, t.input_preview, t.output_preview, {TRACE_SIGNALS}
+       t.started_at, t.ended_at, t.input_preview, t.output_preview, {TRACE_SIGNALS},
+       (SELECT coalesce(array_agg(DISTINCT span ORDER BY span), '{{}}')
+        FROM signal_events e, unnest(e.span_ids) span WHERE e.trace_id = t.id) AS evidence_span_ids
 """
 
 # FROM + WHERE shared by the list and its total, so they always agree. By trace end, like every list.
@@ -1194,11 +1197,8 @@ def trace_spans(trace_id: int, conn=Depends(get_conn), project: Project = Depend
     """The whole trace, read live from Laminar like an event's, with every span any of its events cited
     marked as evidence."""
     row = own_trace(conn, project, trace_id)
-    evidence = conn.execute(
-        "SELECT coalesce(array_agg(DISTINCT s), '{}') FROM signal_events e, unnest(e.span_ids) s "
-        "WHERE e.trace_id = %s", (trace_id,)).fetchone()[0]
     return read_trace(conn, project, fetch, row["laminar_trace_id"], row["started_at"], row["session_id"],
-                      evidence)
+                      row["evidence_span_ids"])
 
 
 # Settings page: Slack (slack_settings.py) before the keys' /{kind} routes (settings.py), so

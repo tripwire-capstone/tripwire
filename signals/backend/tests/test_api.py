@@ -955,6 +955,7 @@ def test_one_trace_is_its_list_row(client, conn):
     trace = add_trace(conn, user_id="visitor-1", input_preview="Hi")
     body = client.get(f"/api/traces/{trace}").json()
     assert (body["id"], body["user_id"], body["input_preview"], body["signals"]) == (trace, "visitor-1", "Hi", [])
+    assert body["evidence_span_ids"] == []
     assert client.get("/api/traces/999999").status_code == 404
 
 
@@ -964,10 +965,12 @@ def test_trace_spans_mark_every_span_its_events_cited(client, conn, test_keys):
     conn.execute("UPDATE signal_events SET span_ids = '{llm-1}' WHERE finding_index = 0")
     conn.execute("UPDATE signal_events SET span_ids = '{tool-1}' WHERE finding_index = 1")
     calls = fake_fetch((SPANS, [], {}))
-    r = client.get(f"/api/traces/{trace_id_of(conn, laminar_id)}/spans")
+    trace = trace_id_of(conn, laminar_id)
+    r = client.get(f"/api/traces/{trace}/spans")
     assert r.status_code == 200
     assert calls == [("env-laminar-key-0000", laminar_id)]
     assert [s["evidence"] for s in r.json()["spans"]] == [False, True, True]
+    assert client.get(f"/api/traces/{trace}").json()["evidence_span_ids"] == ["llm-1", "tool-1"]
 
 
 def test_trace_spans_of_a_trace_no_signal_flagged_mark_nothing(client, conn, test_keys):

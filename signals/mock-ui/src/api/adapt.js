@@ -67,6 +67,7 @@ export function eventFromApi(e, signalId) {
     severity: e.severity,
     payload: e.payload,
     evidenceLabels: e.evidence_labels,
+    spanIds: e.span_ids, // the spans this event cites, flagged in its trace
     traceId: e.laminar_trace_id,
     laminarUrl: e.laminar_url,
     conversationId: e.session_id,
@@ -377,6 +378,30 @@ function systemPrompt(spans) {
   }
   return "";
 }
+
+// A row of the Traces page (GET /api/traces, /api/traces/{id}). Previews are null for traces stored
+// before the poller kept them, and when the app sent nothing for them.
+export function traceRowFromApi(t) {
+  return {
+    id: t.id,
+    laminarTraceId: t.laminar_trace_id,
+    name: t.name,
+    userId: t.user_id,
+    sessionId: t.session_id,
+    status: t.status,
+    time: pageTime(t.ended_at), // when the turn happened, like every list
+    startedAt: pageTime(t.started_at),
+    inputPreview: t.input_preview,
+    outputPreview: t.output_preview,
+    signals: t.signals.map((s) => ({
+      signalId: s.signal_id, name: s.name, severity: s.severity, eventIds: s.event_ids,
+    })),
+    evidenceSpanIds: t.evidence_span_ids, // every span any of its events cites
+    laminarUrl: t.laminar_url,
+  };
+}
+
+export const tracePageFromApi = (page) => ({ total: page.total, traces: page.traces.map(traceRowFromApi) });
 
 export function traceFromApi(t) {
   const startOf = (s) => Date.parse(s.started_at);
