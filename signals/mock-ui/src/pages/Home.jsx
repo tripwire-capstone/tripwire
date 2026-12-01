@@ -116,6 +116,12 @@ export default function Home() {
             sub: hasBreakdown(s) ? `runs ${formatCost(s.runCost)} · clustering ${formatCost(s.clusteringCost)}` : undefined,
             to: tripwireUrl(s.id, { tab: 'runs', range }),
           }))} />
+          {/* The total covers every signal; this line makes the rows add up to it when some aren't shown. */}
+          {byCost.length > TOP && (
+            <Text size="xs" c="dimmed" mt={6}>
+              + {plural(byCost.length - TOP, 'more signal')} · {formatCost(byCost.slice(TOP).reduce((sum, s) => sum + s.value, 0))}
+            </Text>
+          )}
         </Card>
       </SimpleGrid>
 
