@@ -202,6 +202,7 @@ export const overviewFromApi = (body) => ({
     clusteringCost: s.clustering_cost_usd,
     unpricedRuns: s.unpriced_runs,
     unpricedSummaries: s.unpriced_summaries,
+    unpricedClusteringCalls: s.unpriced_clustering_calls,
   })),
   problemClusters: body.problem_clusters.map((c) => ({
     id: c.id,

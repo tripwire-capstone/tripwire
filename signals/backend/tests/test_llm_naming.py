@@ -1,9 +1,13 @@
 """Tests for llm_naming.py (SIG-65/66): LLM cluster names, fallback, renames on growth."""
 
+import logging
+from decimal import Decimal
+
 import pytest
 
 from tripwire.clusterer.llm_client import FakeLLM
-from tripwire.llm import LLMBadOutput, LLMRefused, LLMServiceError
+from tripwire.clusterer import llm_naming
+from tripwire.llm import LLMBadOutput, LLMRefused, LLMServiceError, LLMUsage, usage_log
 
 from tests.clustering_data import (
     add_cluster,
@@ -635,3 +639,62 @@ def test_namer_returns_how_many_clusters_it_wrote(conn):
     namer = Namer(FakeLLM([{"name": "Refund Delays"}, LLMRefused("no")]), "test-model",
                   growth=2.0, max_renames=10)
     assert namer(conn) == 2                                           # one LLM name, one fallback
+
+
+# ------------------------------------------------------------------ naming cost (llm_usage, cost display step 3)
+
+def usage_rows(conn):
+    return conn.execute(
+        """SELECT kind, signal_id, cluster_id, model, input_tokens, output_tokens, cost_usd
+           FROM llm_usage ORDER BY id""").fetchall()
+
+
+def test_each_naming_call_records_its_cost_against_the_signal_and_cluster(conn):
+    signal_id, (first, second) = new_clusters(conn, 2)
+    run(conn, FakeLLM([{"name": "Refund Delays"}, {"name": "Wrong Size Shipped"}],
+                      usage=LLMUsage(900, 0, 12, 0.0019)))
+    assert usage_rows(conn) == [
+        ("cluster_naming", signal_id, first, "test-model", 900, 12, Decimal("0.001900")),
+        ("cluster_naming", signal_id, second, "test-model", 900, 12, Decimal("0.001900"))]
+
+
+def test_a_bad_output_that_was_billed_is_recorded_but_an_outage_is_not(conn):
+    _, (first, second) = new_clusters(conn, 2)
+    billed = LLMBadOutput("not json", usage=LLMUsage(800, 0, 40, 0.0021))
+    run(conn, FakeLLM([billed, LLMServiceError("timeout")]))
+    assert [(row[2], row[6]) for row in usage_rows(conn)] == [(first, Decimal("0.002100"))]
+
+
+def test_cost_is_recorded_even_when_another_pass_named_the_cluster_first(conn, monkeypatch):
+    _, (cluster_id,) = new_clusters(conn, 1)
+    monkeypatch.setattr(llm_naming, "save", lambda *args: None)   # someone else named it meanwhile
+    assert run(conn, FakeLLM([{"name": "Refund Delays"}])) == NamingResult(skipped=1)
+    assert [row[2] for row in usage_rows(conn)] == [cluster_id]
+
+
+def test_deleting_a_cluster_keeps_its_naming_cost(conn):
+    signal_id, (cluster_id,) = new_clusters(conn, 1)
+    run(conn, FakeLLM([{"name": "Refund Delays"}]))
+    conn.execute("DELETE FROM cluster_members WHERE cluster_id = %s", (cluster_id,))
+    conn.execute("DELETE FROM clusters WHERE id = %s", (cluster_id,))
+    assert [(row[1], row[2]) for row in usage_rows(conn)] == [(signal_id, None)]
+
+
+def test_a_failed_cost_write_is_logged_and_naming_carries_on(conn, monkeypatch, caplog):
+    _, (cluster_id,) = new_clusters(conn, 1)
+    monkeypatch.setattr(usage_log, "INSERT_SQL", "INSERT INTO no_such_table VALUES (1)")
+    with caplog.at_level(logging.ERROR, logger="tripwire.llm.usage_log"):
+        assert run(conn, FakeLLM([{"name": "Refund Delays"}])) == NamingResult(named=1)
+    assert naming_row(conn, cluster_id)[:2] == ("Refund Delays", "llm")
+    assert "couldn't record the cost of a cluster_naming call" in caplog.text
+
+
+def test_a_failed_cost_write_inside_a_transaction_doesnt_abort_the_callers_work(conn, monkeypatch):
+    # Without the savepoint, the failed insert would abort the caller's transaction and its next
+    # statement (e.g. saving the name) would fail with "current transaction is aborted".
+    signal_id, (cluster_id,) = new_clusters(conn, 1)
+    monkeypatch.setattr(usage_log, "INSERT_SQL", "INSERT INTO no_such_table VALUES (1)")
+    with conn.transaction():
+        usage_log.record_paid_call(conn, "cluster_naming", signal_id, "m", LLMUsage(1, 0, 1, 0.1))
+        conn.execute("UPDATE clusters SET name = 'Still works' WHERE id = %s", (cluster_id,))
+    assert naming_row(conn, cluster_id)[0] == "Still works"

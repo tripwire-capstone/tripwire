@@ -43,6 +43,7 @@ from fractions import Fraction
 from .naming import NAME_CANDIDATES_SQL, unique_name
 from .sql import leaf_cluster
 from ..llm import LLMBadOutput, LLMError, LLMServiceError
+from ..llm.usage_log import record_paid_call
 from .summarize import PROMPTS, Prompt
 
 log = logging.getLogger("clusterer.naming")
@@ -374,13 +375,19 @@ def name_clusters(conn, llm, model, prompt, growth, max_renames):
 
         name = None
         if not result.service_down:
+            usage = None
             try:
-                name, _ = ask_llm(llm, model, cluster, prompt)
+                name, usage = ask_llm(llm, model, cluster, prompt)
             except LLMServiceError as error:
+                usage = error.usage
                 result.service_down = True
                 log.warning("naming: OpenAI unavailable (%s); no more naming calls this pass", error)
             except LLMError as error:
+                usage = error.usage      # e.g. bad output: the call was still paid for
                 log.warning("naming: cluster %s: %s: %s", job.cluster_id, type(error).__name__, error)
+            # Recorded before the save: if another pass named the cluster first, the name isn't
+            # written, but the call was still paid for (cost display, step 3).
+            record_paid_call(conn, "cluster_naming", job.signal_id, model, usage, cluster_id=job.cluster_id)
 
         if name is not None:
             source = "llm"

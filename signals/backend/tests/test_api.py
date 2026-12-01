@@ -581,6 +581,35 @@ def test_signals_costs_dont_mix(client, conn):
         pytest.approx((0.05, 0))
 
 
+def add_call(conn, signal_id, kind="cluster_naming", cost=0.002, hours_ago=1, input_tokens=900, output_tokens=10):
+    """An llm_usage row (a naming or embedding call) made `hours_ago`."""
+    conn.execute(
+        """INSERT INTO llm_usage (project_id, signal_id, kind, model, input_tokens, output_tokens,
+                                  cost_usd, created_at)
+           SELECT project_id, id, %s, 'gpt-6.1-sol', %s, %s, %s, now() - make_interval(hours => %s)
+           FROM signals WHERE id = %s""", (kind, input_tokens, output_tokens, cost, hours_ago, signal_id))
+
+
+def test_clustering_includes_naming_and_embedding_calls_by_when_they_ran(client, conn):
+    signal = create(client).json()
+    trace, _ = add_turn(conn, signal["version_id"], events=1, cost=0.02)
+    add_summary(conn, event_ids(conn, trace)[0], cost=0.004)
+    add_call(conn, signal["id"], "cluster_naming", cost=0.003)
+    add_call(conn, signal["id"], "embedding", cost=0.0001)
+    add_call(conn, signal["id"], "cluster_naming", cost=0.5, hours_ago=24 * 10)   # ran 10 days ago
+    row = cost_of(client, "Made-up facts")
+    assert (row["run_cost_usd"], row["clustering_cost_usd"], row["cost_usd"]) == \
+        pytest.approx((0.02, 0.0071, 0.0271))
+
+
+def test_an_unpriced_naming_call_is_counted_not_added_as_zero(client, conn):
+    signal = create(client).json()
+    add_call(conn, signal["id"], cost=None)
+    add_call(conn, signal["id"], cost=None, input_tokens=0, output_tokens=0)   # no tokens: not a cost
+    row = cost_of(client, "Made-up facts")
+    assert (row["unpriced_clustering_calls"], row["clustering_cost_usd"]) == (1, 0)
+
+
 def test_overview_says_which_price_list_the_costs_use(client):
     body = client.get("/api/overview", params={"bucket_minutes": 60}).json()
     assert body["prices_as_of"] == prices_as_of()

@@ -1,6 +1,7 @@
 """The embedder: summaries -> vectors in event_embeddings (prepare half, PR 3; Design Notes Q21).
 
-Only `summary` is embedded (Q1), many summaries per call. There is no failure bookkeeping: a summary
+Only `summary` is embedded (Q1), many summaries per call, one call per signal (cost display step 3:
+each call's usage then belongs to one signal; embeddings have no per-call fee, so this costs the same). There is no failure bookkeeping: a summary
 whose embedding call fails stays `done` without a vector and is simply picked again next pass. A
 one-sentence input can't be too long and an embedding can't be refused, so the only expected failure
 is a service problem (LLMServiceError); anything else raises as-is, like the summarizer's client.
@@ -10,7 +11,8 @@ import hashlib
 import math
 
 from ..placeholder import vector_text
-from ..llm import LLMServiceError
+from ..llm import LLMServiceError, LLMUsage
+from ..llm.prices import price
 from .llm_client import REQUEST_TIMEOUT_SECONDS
 
 EMBEDDING_MODEL = "text-embedding-3-small"
@@ -28,6 +30,10 @@ class OpenAIEmbedder:
 
     def embed(self, texts):
         """One call for all `texts`; returns their vectors in the same order."""
+        return self.embed_with_usage(texts)[0]
+
+    def embed_with_usage(self, texts):
+        """Like embed(), plus the call's LLMUsage (embeddings have input tokens only)."""
         openai = self._openai
         try:
             response = self._client.embeddings.create(model=self.model, input=list(texts))
@@ -35,7 +41,9 @@ class OpenAIEmbedder:
                 openai.InternalServerError) as error:
             raise LLMServiceError(f"{type(error).__name__}: {error}") from error
         vectors = [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
-        return check_vectors(vectors, len(texts))
+        tokens = response.usage.prompt_tokens if response.usage else 0
+        usage = LLMUsage(input_tokens=tokens, cost_usd=price(self.model, tokens, 0, 0, 0))
+        return check_vectors(vectors, len(texts)), usage
 
 
 def check_vectors(vectors, expected_count):
@@ -53,15 +61,26 @@ class FakeEmbedder:
     Records every call, so tests can check that a batch went out as one call."""
     model = "fake-embedding"
 
-    def __init__(self, fail_with=None):
+    def __init__(self, fail_with=None, model=None):
         self.calls = []
-        self.fail_with = fail_with      # an exception to raise instead of answering
+        self.fail_with = fail_with      # an exception (or {text: exception}) to raise instead of answering
+        if model is not None:
+            self.model = model          # e.g. "text-embedding-3-small" so its usage gets a real price
 
     def embed(self, texts):
+        return self.embed_with_usage(texts)[0]
+
+    def embed_with_usage(self, texts):
+        """Usage: one token per word, priced like the real thing (the fake model isn't priced)."""
         self.calls.append(list(texts))
-        if self.fail_with is not None:
-            raise self.fail_with
-        return [_fake_vector(text) for text in texts]
+        failure = self.fail_with
+        if isinstance(failure, dict):
+            failure = next((failure[t] for t in texts if t in failure), None)
+        if failure is not None:
+            raise failure
+        tokens = sum(len(text.split()) for text in texts)
+        return ([_fake_vector(text) for text in texts],
+                LLMUsage(input_tokens=tokens, cost_usd=price(self.model, tokens, 0, 0, 0)))
 
 
 def _fake_vector(text):

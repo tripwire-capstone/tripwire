@@ -32,7 +32,9 @@ import psycopg
 
 from ..llm import LLMServiceError
 from .embed import save_embedding
+from ..llm.usage_log import record_paid_call
 from .parallel import run_in_parallel
+from .sql import event_signal
 from .summarize import (call_summarizer, crash_update, finish_summary, load_prompt, load_row, save,
                         start_summary)
 
@@ -56,10 +58,11 @@ ORDER BY r.source = 'backfill', e.created_at, e.id
 LIMIT %(limit)s
 """
 
-NEEDS_EMBEDDING_SQL = """
-SELECT s.event_id, s.summary
+NEEDS_EMBEDDING_SQL = f"""
+SELECT s.event_id, s.summary, v.signal_id
 FROM event_summaries s
 JOIN signal_events e ON e.id = s.event_id
+{event_signal("e", "v")}
 JOIN signal_runs r ON r.id = e.run_id
 WHERE s.status = 'done'
   AND NOT EXISTS (SELECT 1 FROM event_embeddings x WHERE x.event_id = s.event_id)
@@ -177,15 +180,24 @@ class Preparer:
             self.skipped.add(event_id)
 
     def _embed(self, conn, limit, counts):
+        """One embedding call per signal (cost display step 3), so each call's cost belongs to one
+        signal. A failed call leaves that signal's summaries for the next pass; the other signals'
+        calls still go out (at most one call per signal with new summaries, usually 1-3)."""
         rows = conn.execute(NEEDS_EMBEDDING_SQL, {"limit": limit}).fetchall()
-        if not rows:
-            return
-        try:
-            vectors = self.embedder.embed([summary for _, summary in rows])
-        except LLMServiceError as error:
-            log.warning("prepare: embedding call failed (%s); %d summaries wait for the next pass",
-                        error, len(rows))
-            return
-        for (event_id, _), vector in zip(rows, vectors):
-            save_embedding(conn, event_id, vector, self.embedder.model)
-        counts["embedded"] = len(rows)
+        by_signal = {}
+        for event_id, summary, signal_id in rows:     # dicts keep order: oldest signal first
+            by_signal.setdefault(signal_id, []).append((event_id, summary))
+        embedded = 0
+        for signal_id, batch in by_signal.items():
+            try:
+                vectors, usage = self.embedder.embed_with_usage([summary for _, summary in batch])
+            except LLMServiceError as error:
+                log.warning("prepare: embedding call for signal %s failed (%s); %d summaries wait "
+                            "for the next pass", signal_id, error, len(batch))
+                continue
+            record_paid_call(conn, "embedding", signal_id, self.embedder.model, usage)
+            for (event_id, _), vector in zip(batch, vectors):
+                save_embedding(conn, event_id, vector, self.embedder.model)
+            embedded += len(batch)
+        if embedded:
+            counts["embedded"] = embedded

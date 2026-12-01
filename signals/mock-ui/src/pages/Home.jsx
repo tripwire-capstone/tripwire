@@ -48,6 +48,7 @@ export default function Home() {
   // unpriced_runs. Then the card shows totals without the runs/clustering lines instead of crashing.
   const unpricedRuns = signals.reduce((sum, s) => sum + (s.unpricedRuns ?? 0), 0);
   const unpricedSummaries = signals.reduce((sum, s) => sum + (s.unpricedSummaries ?? 0), 0);
+  const unpricedCalls = signals.reduce((sum, s) => sum + (s.unpricedClusteringCalls ?? 0), 0);
   const hasBreakdown = (s) => typeof s.runCost === 'number' && typeof s.clusteringCost === 'number';
 
   // Problem events over time: the top 5 signals get their own line, the rest are summed into "Other".
@@ -103,11 +104,13 @@ export default function Home() {
             key: c.id, label: c.name, sub: c.signalName, value: c.problemEvents, to: tripwireUrl(c.signalId, { clusterId: c.id, range }),
           }))} />
         </Card>
-        {/* A signal's cost = its judge runs + its clustering (summaries of its events), by when the trace
-            happened, like every other card here. Decided Nov 30 (Design Decisions, "Cost display"). */}
+        {/* A signal's cost = its judge runs + its clustering (summaries of its events by when the trace
+            happened, like every other card here; naming and embedding calls by when they ran).
+            Decided Nov 30 (Design Decisions, "Cost display"). */}
         <Card title="Cost by signal" note="Judge runs + clustering · estimated from token counts"
           totalLabel={formatCost(totalCost)}
-          footer={<CostFooter unpricedRuns={unpricedRuns} unpricedSummaries={unpricedSummaries} asOf={overview.pricesAsOf} />}>
+          footer={<CostFooter unpricedRuns={unpricedRuns} unpricedSummaries={unpricedSummaries}
+            unpricedCalls={unpricedCalls} asOf={overview.pricesAsOf} />}>
           <RankedList rows={byCost.slice(0, TOP).map((s) => ({
             key: s.id, label: s.name, value: s.value, display: formatCost(s.value),
             sub: hasBreakdown(s) ? `runs ${formatCost(s.runCost)} · clustering ${formatCost(s.clusteringCost)}` : undefined,
@@ -168,17 +171,18 @@ function RankedList({ rows }) {
   );
 }
 
-// What the cost total leaves out, and where the prices come from.
-// TODO(ledger step): drop the naming line once cluster naming cost is stored.
-function CostFooter({ unpricedRuns, unpricedSummaries, asOf }) {
-  const missing = [
+// What the cost total leaves out, how clustering is counted, and where the prices come from.
+function CostFooter({ unpricedRuns, unpricedSummaries, unpricedCalls, asOf }) {
+  const parts = [
     unpricedRuns && plural(unpricedRuns, 'run'),
     unpricedSummaries && `${unpricedSummaries} ${unpricedSummaries === 1 ? 'summary' : 'summaries'}`,
-  ].filter(Boolean).join(' and ');
+    unpricedCalls && plural(unpricedCalls, 'naming or embedding call'),
+  ].filter(Boolean);
+  const missing = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
   return (
     <Stack gap={2}>
       {missing && <Text size="xs" c="dimmed">{missing} without a known price not included.</Text>}
-      <Text size="xs" c="dimmed">Cluster naming isn&apos;t included yet.</Text>
+      <Text size="xs" c="dimmed">Clustering = summaries, cluster naming and embeddings (naming and embeddings by when they ran).</Text>
       {asOf && (
         <Text size="xs" c="dimmed">
           Prices: <Anchor href="https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json"
