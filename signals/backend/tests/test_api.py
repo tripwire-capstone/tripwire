@@ -1034,6 +1034,13 @@ def test_conversations_filter_search_range_and_paging(client, conn):
     assert page["total"] == 2 and len(page["conversations"]) == 1
 
 
+def test_conversations_can_be_just_one(client, conn):
+    add_trace(conn, session_id="convo-a", user_id="visitor-1")
+    add_trace(conn, session_id="convo-b")
+    body = conversations(client, session_id="convo-a")
+    assert [(c["session_id"], c["user_id"]) for c in body["conversations"]] == [("convo-a", "visitor-1")]
+
+
 def test_conversations_of_another_project_are_hidden(client, conn):
     add_trace(conn, session_id="convo-a")
     assert client.get("/api/conversations", headers=other_project(conn)).json()["total"] == 0

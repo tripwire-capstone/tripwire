@@ -1216,6 +1216,7 @@ FROM (
     WHERE t.project_id = %(project)s AND t.session_id IS NOT NULL AND t.ended_at >= %(since)s
       AND (%(until)s::timestamptz IS NULL OR t.ended_at < %(until)s)
       AND (%(user_id)s::text IS NULL OR t.user_id = %(user_id)s)
+      AND (%(session_id)s::text IS NULL OR t.session_id = %(session_id)s)
     GROUP BY t.session_id
     HAVING %(pattern)s::text IS NULL
         OR t.session_id ILIKE %(pattern)s
@@ -1250,12 +1251,14 @@ SELECT c.session_id, c.user_id, c.traces, c.started_at, c.last_activity, c.first
 @app.get("/api/conversations", response_model=ConversationPage)
 def list_conversations(since: datetime | None = None, until: datetime | None = None,
                        signals: Literal["fired", "none"] | None = None, user_id: str | None = None,
-                       q: str | None = None, offset: int = Query(0, ge=0),
+                       session_id: str | None = None, q: str | None = None, offset: int = Query(0, ge=0),
                        limit: int = Query(100, ge=1, le=MAX_LIMIT),
                        conn=Depends(get_conn), project: Project = Depends(get_project)):
     """The Traces page grouped by conversation, most recently active first. `signals`: only conversations
-    where a signal fired on some trace ("fired") or on none ("none")."""
-    params = {"project": project.id, "signals": signals, "user_id": user_id or None, **search(q),
+    where a signal fired on some trace ("fired") or on none ("none"). `session_id`: just that conversation
+    (the conversation panel opened from a trace)."""
+    params = {"project": project.id, "signals": signals, "user_id": user_id or None,
+              "session_id": session_id or None, **search(q),
               **time_range(since, until)}
     total = conn.execute("SELECT count(*) " + CONVERSATIONS_FROM, params).fetchone()[0]
     page = rows(conn, CONVERSATION_COLUMNS + CONVERSATIONS_FROM +
