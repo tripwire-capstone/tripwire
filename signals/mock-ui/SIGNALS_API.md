@@ -8,7 +8,7 @@ Every page reads and writes real data from the Tripwire API. There is no fake da
 | Signals list | Signals, event, cluster and run counts, Activity sparkline, last event, on/off | Delete |
 | Signal page → Events | Cluster strip, chart by cluster, events with severity, fields and Laminar link; severity / cluster / search filters; paging | App versions |
 | Signal page → Runs | Runs with status, attempts, model, cost, error; status / source / outcome / search filters; chart of finished runs; paging | |
-| Signal page → Settings | Edit the definition, turn on/off | Versions, Alerts, Backfill tabs |
+| Signal page → Settings | Edit the definition, turn on/off; **Versions**: every saved version, newest first, with a side-by-side diff of what changed from the one before (`GET /api/signals/{id}/versions`, `useVersions`) | Alerts, Backfill tabs |
 | New signal | Create, blank or from a template (Issues, Friction, Intent), and **Test on a trace** (judges one stored trace, saves nothing) | Sampling, span trigger, most filters |
 | Settings | Laminar and OpenAI API keys: hint, where each comes from, set (checked first) and remove (`GET/PUT/DELETE /api/settings`). The layout reads the same settings for the "not connected yet" banner and shares them with the page (`useOutletContext`). Slack: connect a webhook (a connect message is posted first; saved only if Slack accepts), status and alert counts, disconnect (`GET/PUT/DELETE /api/settings/slack`, `useSlack`) | |
 

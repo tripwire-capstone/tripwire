@@ -48,6 +48,8 @@ function query(range, extra = {}) {
 
 export const listSignals = (range) => request("GET", `/signals?${query(range)}`);
 export const getSignal = (id) => request("GET", `/signals/${id}`);
+// Every version of a signal, newest first, each with `changed` (fields that differ from the one before).
+export const listVersions = (id) => request("GET", `/signals/${id}/versions`);
 // filters: { severity, cluster, q, offset, limit }. Returns { total, events }.
 export const listEvents = (id, range, filters) =>
   request("GET", `/signals/${id}/events?${query(range, filters)}`);

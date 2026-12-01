@@ -9,7 +9,7 @@ export const FEATURES = {
   statusNotEquals: false, // "does not equal" for the Status filter
   sampling: false, // Sampling slider
   backfill: false, // Backfill button, Settings → Backfill
-  versionsTab: false, // Settings → Versions
+  versionsTab: true, // Settings → Versions
   alertsTab: false, // Settings → Alerts
   notifications: false, // Notifications page, its sidebar link and the bell
 };

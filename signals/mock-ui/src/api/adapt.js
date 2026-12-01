@@ -58,6 +58,24 @@ export function signalFromApi(s) {
   };
 }
 
+// One saved version of a signal (Settings → Versions). Fields keep the API's stored form, since the
+// Versions view shows them as they were saved (the schema and filters as JSON, like Laminar).
+export function versionFromApi(v) {
+  return {
+    number: v.version_number,
+    createdAt: pageTime(v.created_at),
+    changed: v.changed, // API field names: name, instruction, output_schema, filters, critical_guidance, model
+    fields: {
+      name: v.name,
+      instruction: v.instruction,
+      output_schema: v.output_schema,
+      filters: v.filters,
+      critical_guidance: v.critical_guidance,
+      model: v.model,
+    },
+  };
+}
+
 export function eventFromApi(e, signalId) {
   return {
     id: e.id,

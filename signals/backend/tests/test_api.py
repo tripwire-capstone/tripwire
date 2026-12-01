@@ -161,10 +161,11 @@ def test_edit_that_leaves_out_guidance_keeps_it_and_null_clears_it(client, conn)
 
     renamed = client.put(f"/api/signals/{signal_id}", json={**VALID, "name": "Renamed"}).json()
     assert renamed["critical_guidance"] == "Critical when a booking is lost"
-    assert renamed["version_number"] == 1                  # nothing in the definition changed
+    assert renamed["version_number"] == 2                  # a rename is a new version (like Laminar)
 
-    cleared = client.put(f"/api/signals/{signal_id}", json={**VALID, "critical_guidance": None}).json()
-    assert cleared["critical_guidance"] is None and cleared["version_number"] == 2
+    cleared = client.put(f"/api/signals/{signal_id}",
+                         json={**VALID, "name": "Renamed", "critical_guidance": None}).json()
+    assert cleared["critical_guidance"] is None and cleared["version_number"] == 3
 
 
 def test_unchanged_save_makes_no_version(client, conn):
@@ -173,11 +174,90 @@ def test_unchanged_save_makes_no_version(client, conn):
     assert versions(conn) == 1
 
 
-def test_rename_only_changes_the_name(client, conn):
+def test_rename_alone_makes_a_new_version_that_records_the_name(client, conn):
     signal_id = create(client).json()["id"]
     body = client.put(f"/api/signals/{signal_id}", json={**VALID, "name": "Invented facts"}).json()
-    assert (body["name"], body["version_number"]) == ("Invented facts", 1)
+    assert (body["name"], body["version_number"]) == ("Invented facts", 2)
+    assert conn.execute("SELECT name FROM signal_versions ORDER BY version_number").fetchall() == \
+        [("Made-up facts",), ("Invented facts",)]
+
+
+def test_rename_with_spaces_around_is_not_a_change(client, conn):
+    signal_id = create(client).json()["id"]
+    body = client.put(f"/api/signals/{signal_id}", json={**VALID, "name": "  Made-up facts "}).json()
+    assert body["version_number"] == 1
     assert versions(conn) == 1
+
+
+# ------------------------------------------------------------------ version history
+
+def history(client, signal_id):
+    response = client.get(f"/api/signals/{signal_id}/versions")
+    assert response.status_code == 200
+    return response.json()
+
+
+def edit(client, signal_id, **changes):
+    response = client.put(f"/api/signals/{signal_id}", json={**VALID, **changes})
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_versions_newest_first_with_each_full_definition(client):
+    signal_id = create(client).json()["id"]
+    edit(client, signal_id, instruction="Flag invented numbers.")
+    edit(client, signal_id, instruction="Flag invented numbers.", model="gpt-6.1-terra")
+
+    v3, v2, v1 = history(client, signal_id)
+    assert [v["version_number"] for v in (v3, v2, v1)] == [3, 2, 1]
+    assert v1["instruction"] == VALID["instruction"] and v1["model"] == "gpt-6-luna"
+    assert v3["instruction"] == "Flag invented numbers." and v3["model"] == "gpt-6.1-terra"
+    assert v1["output_schema"] == v3["output_schema"] and v1["name"] == "Made-up facts"
+    assert v3["created_at"] >= v2["created_at"] >= v1["created_at"]
+
+
+@pytest.mark.parametrize("changes, expected", [
+    ({"name": "Invented facts"}, ["name"]),
+    ({"instruction": "Flag invented numbers."}, ["instruction"]),
+    ({"model": "gpt-6.1-terra"}, ["model"]),
+    ({"critical_guidance": "Critical when a booking is lost"}, ["critical_guidance"]),
+    ({"filters": [{"field": "status", "op": "eq", "value": "error"}]}, ["filters"]),
+    ({"output_schema": VALID["output_schema"][:1]}, ["output_schema"]),
+    ({"name": "Invented facts", "instruction": "Flag invented numbers.", "model": "gpt-6.1-terra"},
+     ["name", "instruction", "model"]),
+])
+def test_versions_say_what_changed_from_the_version_before(client, changes, expected):
+    signal_id = create(client).json()["id"]
+    edit(client, signal_id, **changes)
+    newest, first = history(client, signal_id)
+    assert (newest["changed"], first["changed"]) == (expected, [])
+
+
+def test_reordered_schema_fields_count_as_a_change(client):
+    signal_id = create(client).json()["id"]
+    edit(client, signal_id, output_schema=VALID["output_schema"][::-1])
+    assert history(client, signal_id)[0]["changed"] == ["output_schema"]
+
+
+def test_changes_compare_with_the_version_just_before_not_the_first(client):
+    signal_id = create(client).json()["id"]
+    edit(client, signal_id, instruction="Flag invented numbers.")
+    edit(client, signal_id, instruction="Flag invented numbers.", name="Invented facts")
+    assert [v["changed"] for v in history(client, signal_id)] == [["name"], ["instruction"], []]
+
+
+def test_versions_of_another_projects_signal_are_404(client, conn):
+    signal_id = create(client).json()["id"]
+    other = "22222222-2222-2222-2222-222222222222"
+    conn.execute("""INSERT INTO projects (workspace_id, name, laminar_project_id, laminar_api_url, laminar_ui_url)
+                    SELECT id, 'other', %s, 'http://laminar.test:8000', 'http://laminar.test:5667'
+                    FROM workspaces LIMIT 1""", (other,))
+    r = client.get(f"/api/signals/{signal_id}/versions", headers={"x-tripwire-project": other})
+    assert r.status_code == 404
+
+
+def test_versions_of_a_missing_signal_are_404(client):
+    assert client.get("/api/signals/999999/versions").status_code == 404
 
 
 def test_rename_to_a_taken_name_is_409(client):

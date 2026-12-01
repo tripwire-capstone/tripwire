@@ -223,6 +223,7 @@ function TemplateButton({ template, selected, onSelect }) {
  * onTest(traceId, values): async test-on-a-trace handler. Without it, the test panel is hidden.
  * onCancel(): optional parent dismissal handler.
  * Changing the mode or supplied values resets the form, but parent rerenders do not.
+ * Editing: Save stays off until something changes; "Discard changes" resets the form to initialValues.
  */
 export default function TripwireForm({
   initialValues,
@@ -233,6 +234,7 @@ export default function TripwireForm({
 }) {
   // The form starts from a template, so it waits for them. If they can't load, it works without.
   const { data: templates, loading } = useTemplates();
+  const [discards, setDiscards] = useState(0); // bumped by "Discard changes": a new key resets the form
   if (loading) {
     return (
       <Center py="xl">
@@ -242,13 +244,14 @@ export default function TripwireForm({
   }
   return (
     <TripwireFormFields
-      key={`${mode}:${JSON.stringify(initialValues ?? null)}`}
+      key={`${mode}:${discards}:${JSON.stringify(initialValues ?? null)}`}
       templates={templates ?? []}
       initialValues={initialValues}
       mode={mode}
       onSubmit={onSubmit}
       onTest={onTest}
       onCancel={onCancel}
+      onDiscard={() => setDiscards((n) => n + 1)}
     />
   );
 }
@@ -257,7 +260,7 @@ export default function TripwireForm({
 const errorText = (error) =>
   Array.isArray(error?.detail) ? error.detail.join(" · ") : error?.message || "Unknown error";
 
-function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode, onSubmit, onTest, onCancel }) {
+function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode, onSubmit, onTest, onCancel, onDiscard }) {
   const editing = mode === "edit";
   // A new signal starts from the Friction template (as in Laminar); editing keeps the signal's own.
   const initial = tripwireTemplates.find(
@@ -414,10 +417,9 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
     setSaving(true);
     try {
       await onSubmit(currentValues());
-      setNotice({
-        color: "teal",
-        text: editing ? "Changes saved." : "Signal created.",
-      });
+      // Editing: the page shows a "Saved" popup, and these values are the saved ones now.
+      if (editing) setSaved(JSON.stringify(currentValues()));
+      else setNotice({ color: "teal", text: "Signal created." });
     } catch (error) {
       setNotice({
         color: "red",
@@ -456,6 +458,10 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
       status: active ? "active" : "paused",
     };
   }
+  // What the form said when it was loaded (or last saved), to tell whether anything changed since.
+  // Compared after trimming, as the API stores it, so added spaces alone aren't a change.
+  const [saved, setSaved] = useState(() => JSON.stringify(currentValues()));
+  const unsaved = editing && JSON.stringify(currentValues()) !== saved;
   // Judges one stored trace with the form as it is now, without saving anything.
   async function testLive() {
     if (!validate()) {
@@ -871,6 +877,14 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
                 </Button>
               ) : <span />}
               <Group gap="xs">
+                {unsaved && (
+                  <>
+                    <Text size="sm" c="dimmed" role="status">Unsaved changes</Text>
+                    <Button type="button" variant="subtle" color="gray" disabled={saving} onClick={onDiscard}>
+                      Discard changes
+                    </Button>
+                  </>
+                )}
                 {onCancel && (
                   <Button
                     type="button"
@@ -881,7 +895,7 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
                     Cancel
                   </Button>
                 )}
-                <Button type="submit" loading={saving}>
+                <Button type="submit" loading={saving} disabled={editing && !unsaved}>
                   {editing ? "Save changes" : "Create signal"}
                 </Button>
               </Group>

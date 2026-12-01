@@ -88,9 +88,9 @@ WHERE s.id = %s
 """
 
 INSERT_VERSION_SQL = """
-INSERT INTO signal_versions (signal_id, version_number, instruction, output_schema, filters,
+INSERT INTO signal_versions (signal_id, version_number, name, instruction, output_schema, filters,
                              critical_guidance, model)
-VALUES (%(signal_id)s, %(number)s, %(instruction)s, %(output_schema)s, %(filters)s,
+VALUES (%(signal_id)s, %(number)s, %(name)s, %(instruction)s, %(output_schema)s, %(filters)s,
         %(critical_guidance)s, %(model)s)
 """
 
@@ -108,7 +108,8 @@ UNUSABLE_MODELS = {"", "stub", "placeholder"}
 
 
 def definition(body, current=None):
-    """The parts of a signal that make up a version, in their stored form.
+    """The parts of a signal that make up a version, in their stored form. The name is one of them
+    (like Laminar's versions), so a rename alone makes a new version.
 
     On an edit (`current` = the signal's current version), a field the request leaves out keeps
     its current value: `model` and `critical_guidance` aren't on the form, so an edit that omits
@@ -130,7 +131,8 @@ def definition(body, current=None):
         except JudgeModelConfigError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    return {"instruction": body.instruction.strip(),
+    return {"name": body.name.strip(),
+            "instruction": body.instruction.strip(),
             "output_schema": normalize_fields(body.output_schema),
             "filters": body.filters,
             "critical_guidance": body.critical_guidance.strip() if body.critical_guidance else None,
@@ -249,6 +251,41 @@ def set_active(body: ActiveChange, signal_id: int = Depends(own_signal), conn=De
                     (body.active, signal_id)).rowcount == 0:
         raise HTTPException(404, "signal not found")
     return current(conn, signal_id)
+
+
+# ------------------------------------------------------------------ version history
+
+# The fields a version records, in the order the Versions view lists what changed.
+VERSIONED = ("name", "instruction", "output_schema", "filters", "critical_guidance", "model")
+
+
+class VersionOut(BaseModel):
+    version_number: int
+    created_at: datetime
+    name: str | None
+    instruction: str
+    output_schema: list
+    filters: list
+    critical_guidance: str | None
+    model: str
+    changed: list[str]  # VERSIONED fields that differ from the version before; [] for the first
+
+
+def changed_fields(before, after):
+    """Which versioned fields differ. Lists compare in order, so reordering fields or filters counts
+    as a change (Laminar shows a reordered `required` list as a change too)."""
+    return [f for f in VERSIONED if before[f] != after[f]]
+
+
+@app.get("/api/signals/{signal_id}/versions", response_model=list[VersionOut])
+def list_versions(signal_id: int = Depends(own_signal), conn=Depends(get_conn)):
+    """Every version of the signal, newest first, each with what changed from the one before."""
+    history = rows(conn, f"""SELECT version_number, created_at, {", ".join(VERSIONED)}
+                             FROM signal_versions WHERE signal_id = %s ORDER BY version_number""",
+                   (signal_id,))
+    out = [VersionOut(**v, changed=changed_fields(before, v) if before else [])
+           for before, v in zip([None] + history, history)]
+    return out[::-1]
 
 # ------------------------------------------------------------------ reading: lists, events, runs
 

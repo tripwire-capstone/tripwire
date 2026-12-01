@@ -1,10 +1,12 @@
 import '@mantine/core/styles.css';
 import '@mantine/charts/styles.css';
 import '@mantine/dates/styles.css';
+import '@mantine/notifications/styles.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { MantineProvider } from '@mantine/core';
+import { Notifications } from '@mantine/notifications';
 import { theme } from './theme';
 import App from './App';
 import { ROUTER_BASENAME } from './basePath';
@@ -12,6 +14,8 @@ import { ROUTER_BASENAME } from './basePath';
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <MantineProvider theme={theme} defaultColorScheme="dark" forceColorScheme="dark">
+      {/* Short popups, e.g. "Saved" after editing a signal (notifications.show from @mantine/notifications) */}
+      <Notifications position="bottom-center" autoClose={4000} />
       <BrowserRouter basename={ROUTER_BASENAME}>
         <App />
       </BrowserRouter>

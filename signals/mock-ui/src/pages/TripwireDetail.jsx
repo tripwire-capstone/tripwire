@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { notifications } from '@mantine/notifications';
 import { useDebouncedValue } from '@mantine/hooks';
 import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -18,6 +19,7 @@ import { TimeBarChart } from '../components/Charts';
 import TimeRangePicker from '../components/TimeRangePicker';
 import PageHeader from '../components/PageHeader';
 import TripwireForm from '../components/TripwireForm';
+import SignalVersions from '../components/SignalVersions';
 import { useOpenAIKeyGate } from '../components/OpenAIKeyGate';
 import { formatTime, formatRelative, formatCost, shortId, plural } from '../components/format';
 import { tripwireListUrl } from '../components/links';
@@ -90,8 +92,15 @@ export default function TripwireDetail() {
     }
   }
 
+  // A popup, since the Save button is at the bottom of a long form and this page's notice is at the top.
   function saved(signal) {
-    setNotice(`Saved. ${signal.name} is on version ${signal.versionNumber}.`);
+    notifications.show({
+      color: 'teal',
+      message: signal.versionNumber === tripwire.versionNumber
+        ? `Saved. Nothing in the definition changed, so ${signal.name} stays on version ${signal.versionNumber}.`
+        : `Saved: ${signal.name} is now on version ${signal.versionNumber}.`,
+    });
+    setNotice('');
     reload();
   }
 
@@ -392,7 +401,8 @@ function runCell(column, r) {
 
 // ---------------------------------------------------------------- Settings tab
 // Laminar's section menu (General / Versions / Alerts / Backfill). General is the shared form in edit
-// mode, saving through the API; the others stay hidden until they have endpoints.
+// mode, saving through the API; Versions is the signal's version history; Alerts and Backfill stay
+// hidden until they have endpoints.
 
 const SECTIONS = [
   { id: 'general', label: 'General', shown: true },
@@ -415,10 +425,10 @@ function SettingsTab({ tripwire, params, update, onSaved }) {
       </Stack>
       <Stack gap="xs" style={{ flex: 1, minWidth: 0 }}>
         <Title order={3}>{section.label}</Title>
-        {section.id === 'general'
-          ? <TripwireForm mode="edit" initialValues={tripwire} onTest={testRun}
-              onSubmit={(values) => editSignal(tripwire.id, values).then(onSaved)} />
-          : <Text c="dimmed">Placeholder</Text>}
+        {section.id === 'general' && <TripwireForm mode="edit" initialValues={tripwire} onTest={testRun}
+          onSubmit={(values) => editSignal(tripwire.id, values).then(onSaved)} />}
+        {section.id === 'versions' && <SignalVersions signalId={tripwire.id} />}
+        {!['general', 'versions'].includes(section.id) && <Text c="dimmed">Placeholder</Text>}
       </Stack>
     </Group>
   );
