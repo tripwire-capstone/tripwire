@@ -24,7 +24,11 @@ locals {
     poller = {
       command = ["python", "-m", "tripwire.poller"]
       secrets = ["database_url", "secret_key"]
-      env     = {}
+      env = {
+        # Finishing project deletions through Tripwire's Laminar account (project_deletion.py)
+        LAMINAR_FRONTEND_URL = "http://${local.laminar_frontend_host}:5667"
+        LMNR_UI_URL          = local.laminar_url
+      }
       # Exactly one copy, even during a deploy: two pollers would read the same traces
       maximum_percent         = 100
       minimum_healthy_percent = 0
@@ -47,7 +51,10 @@ locals {
     notifier = {
       command = ["python", "-m", "tripwire.notifier"]
       secrets = ["database_url", "secret_key"]
-      env     = {}
+      env = {
+        # People never use Laminar: alerts don't link to its pages (tripwire/laminar_links.py)
+        TRIPWIRE_LAMINAR_LINKS = "false"
+      }
       # Exactly one copy: two notifiers could send the same Slack alert twice
       maximum_percent         = 100
       minimum_healthy_percent = 0
@@ -66,9 +73,18 @@ locals {
         # Who is logged in: the load balancer's signed login header, checked against this load balancer
         TRIPWIRE_ALB_REGION = var.region
         TRIPWIRE_ALB_ARN    = aws_lb.main.arn
-        # Members page: Laminar's workspace routes, called as the user, and teammates' Cognito logins
-        LAMINAR_FRONTEND_URL          = "http://${local.laminar_frontend_host}:5667"
+        # Tripwire's Laminar account makes and deletes projects and keys (laminar_admin.py), and the
+        # Members page creates and deletes teammates' Cognito logins
+        LAMINAR_FRONTEND_URL = "http://${local.laminar_frontend_host}:5667"
+        # The account owner (projects.py): the login tripwire-cli init made, the first in laminar_users
+        TRIPWIRE_OWNER_EMAIL = lower(var.laminar_users[0])
+        # People never use Laminar: no links to its pages (tripwire/laminar_links.py)
+        TRIPWIRE_LAMINAR_LINKS        = "false"
         TRIPWIRE_COGNITO_USER_POOL_ID = aws_cognito_user_pool.main.id
+        # Stored on each project connected (api/setup.py): where the poller and judge reach Laminar
+        # (inside the VPC), and the base of "Open in Laminar" links.
+        LMNR_API_URL = "http://${local.app_server_host}:8000"
+        LMNR_UI_URL  = local.laminar_url
       }
       maximum_percent         = 200
       minimum_healthy_percent = 100
@@ -150,11 +166,6 @@ resource "aws_ecs_task_definition" "tripwire_migrate" {
       command   = ["python", "-m", "tripwire.migrate"]
       environment = [for name, value in merge(local.tripwire_common_env, {
         TRIPWIRE_DB_NAME = "tripwire"
-        # The seed stores these on the project row: where the poller and judge reach Laminar
-        # (inside the VPC), and the base of "Open in Laminar" links. The project ID comes from the
-        # Laminar key saved in Settings.
-        LMNR_API_URL = "http://${local.app_server_host}:8000"
-        LMNR_UI_URL  = local.laminar_url
       }) : { name = name, value = value }]
       secrets = [
         # The master user, only here: it creates the tripwire user and database

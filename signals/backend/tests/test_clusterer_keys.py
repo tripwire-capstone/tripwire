@@ -23,11 +23,16 @@ class Client:
 @pytest.fixture
 def keys_env(monkeypatch):
     monkeypatch.setenv("TRIPWIRE_SECRET_KEY", "ab" * 32)
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-env-openai-key-1111")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-env-openai-key-1111")   # never used: projects have their own
 
 
 def project(conn):
     return conn.execute("SELECT id FROM projects").fetchone()[0]
+
+
+@pytest.fixture
+def saved_key(conn, keys_env):
+    save_key(conn, project(conn), "openai", "sk-first-key-11111111")
 
 
 def steps(conn, **settings):
@@ -36,27 +41,25 @@ def steps(conn, **settings):
                         project(conn), "test", make_llm=Client, make_embedder=Client)
 
 
-def test_clusterer_without_a_key_skips_the_openai_steps(conn, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+def test_clusterer_without_a_key_skips_the_openai_steps(conn, keys_env):
     assert steps(conn).for_pass(conn) == (skip_prepare, skip_naming)
 
 
-def test_clusterer_without_a_key_still_runs_naming_when_it_needs_no_llm(conn, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+def test_clusterer_without_a_key_still_runs_naming_when_it_needs_no_llm(conn, keys_env):
     prepare, name = steps(conn, NAMING_MODEL="off").for_pass(conn)
     assert prepare is skip_prepare and name is not skip_naming
 
 
-def test_clusterer_builds_its_clients_with_the_environment_key(conn, keys_env):
+def test_clusterer_builds_its_clients_with_the_projects_key(conn, saved_key):
     openai = steps(conn)
     prepare, name = openai.for_pass(conn)
     assert prepare == openai.preparer.prepare_events and isinstance(name, Namer)
     assert (openai.preparer.llm.api_key, openai.preparer.embedder.api_key, name.llm.api_key) == \
-        ("sk-env-openai-key-1111",) * 3
+        ("sk-first-key-11111111",) * 3
     assert openai.preparer.project_id == project(conn) and name.project_id == project(conn)
 
 
-def test_clusterer_keeps_its_clients_while_the_key_is_unchanged(conn, keys_env):
+def test_clusterer_keeps_its_clients_while_the_key_is_unchanged(conn, saved_key):
     openai = steps(conn)
     openai.for_pass(conn)
     llm = openai.preparer.llm
@@ -64,7 +67,7 @@ def test_clusterer_keeps_its_clients_while_the_key_is_unchanged(conn, keys_env):
     assert openai.preparer.llm is llm
 
 
-def test_clusterer_swaps_in_a_key_saved_in_settings_and_keeps_its_preparer(conn, keys_env):
+def test_clusterer_swaps_in_a_key_saved_in_settings_and_keeps_its_preparer(conn, saved_key):
     openai = steps(conn)
     openai.for_pass(conn)
     preparer, namer = openai.preparer, openai.name
@@ -78,14 +81,13 @@ def test_clusterer_swaps_in_a_key_saved_in_settings_and_keeps_its_preparer(conn,
 
 
 def test_clusterer_starts_working_once_a_key_is_saved(conn, keys_env, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY")
     openai = steps(conn)
     assert openai.for_pass(conn)[0] is skip_prepare
     save_key(conn, project(conn), "openai", "sk-saved-key-2222222")
     assert openai.for_pass(conn)[0] == openai.preparer.prepare_events
 
 
-def test_clusterer_builds_its_preparer_with_the_summary_threads_setting(conn, keys_env):
+def test_clusterer_builds_its_preparer_with_the_summary_threads_setting(conn, saved_key):
     default = steps(conn)
     default.for_pass(conn)
     assert default.preparer.threads == 4
@@ -95,10 +97,9 @@ def test_clusterer_builds_its_preparer_with_the_summary_threads_setting(conn, ke
 
 
 def test_each_project_uses_its_own_key(conn, keys_env, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY")
     first = project(conn)
-    second = conn.execute("""INSERT INTO projects (name, laminar_api_url, laminar_ui_url)
-                             VALUES ('second', 'http://laminar.test:8000', 'http://laminar.test:5667')
+    second = conn.execute("""INSERT INTO projects (workspace_id, name, laminar_api_url, laminar_ui_url)
+                             VALUES ((SELECT id FROM workspaces LIMIT 1), 'second', 'http://laminar.test:8000', 'http://laminar.test:5667')
                              RETURNING id""").fetchone()[0]
     save_key(conn, first, "openai", "sk-first-key-11111111")
     save_key(conn, second, "openai", "sk-second-key-2222222")
@@ -110,9 +111,8 @@ def test_each_project_uses_its_own_key(conn, keys_env, monkeypatch):
 
 
 def test_a_project_without_a_key_waits_while_others_run(conn, keys_env, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY")
-    conn.execute("""INSERT INTO projects (name, laminar_api_url, laminar_ui_url)
-                    VALUES ('no-key', 'http://laminar.test:8000', 'http://laminar.test:5667')""")
+    conn.execute("""INSERT INTO projects (workspace_id, name, laminar_api_url, laminar_ui_url)
+                    VALUES ((SELECT id FROM workspaces LIMIT 1), 'no-key', 'http://laminar.test:8000', 'http://laminar.test:5667')""")
     save_key(conn, project(conn), "openai", "sk-first-key-11111111")
     all_steps = OpenAISteps(load_settings(BASE), KeyWatch(logging.getLogger("clusterer-test")),
                             make_llm=Client, make_embedder=Client)

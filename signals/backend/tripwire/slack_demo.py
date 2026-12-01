@@ -19,7 +19,8 @@ The cluster's events get placeholder embeddings and the cluster has no center, s
 never touches them. The critical event has no summary yet, so the clusterer summarizes and
 clusters it like any other (an OpenAI call in real mode).
 
---project picks the project by name (default: the seeded "default" project).
+--project picks the project by its Laminar project ID or its row name; leave it out when the
+database has only one project.
 Settings (env or .env): DATABASE_URL.
 """
 
@@ -37,7 +38,7 @@ from .clusterer.naming import unique_name
 from .judge.render import render_trace
 from .placeholder import vector_text
 from .poller.poll import ROOT_PARENT_ID
-from .slack_setup import DEFAULT_PROJECT, find_project
+from .slack_setup import PROJECT_HELP, find_project
 
 EMBEDDING_SIZE = 1536
 SUMMARY_PROMPT_VERSION = 1
@@ -201,7 +202,7 @@ def latest_version(conn, project_id: int) -> tuple[int, str, list[dict], str]:
         (project_id,),
     ).fetchone()
     if row is None:
-        raise SystemExit("The project has no signals. Run the seed first: python -m tripwire.seed")
+        raise SystemExit("The project has no signals. Create one in the UI first.")
     return row
 
 
@@ -306,7 +307,7 @@ def main(argv=None):
     load_dotenv()
     parser = argparse.ArgumentParser(prog="python -m tripwire.slack_demo",
                                      description="Add realistic fake findings that trigger a Slack alert.")
-    parser.add_argument("--project", default=DEFAULT_PROJECT, help="project name (default: %(default)s)")
+    parser.add_argument("--project", help=PROJECT_HELP)
     parser.add_argument("kind", choices=["critical", "cluster"],
                         help="critical: a turn with a critical finding; cluster: a new named cluster")
     args = parser.parse_args(argv)

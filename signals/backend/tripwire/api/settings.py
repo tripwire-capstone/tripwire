@@ -2,7 +2,7 @@
 
     GET    /api/settings          what each key looks like (hint and source, never the key)
     PUT    /api/settings/{kind}   check a key with its provider, then save it encrypted
-    DELETE /api/settings/{kind}   forget the saved key; the environment's key takes over
+    DELETE /api/settings/{kind}   forget the saved key (the project then has none)
 
 `kind` is "laminar" or "openai". Keys are stored by tripwire/project_keys.py, encrypted with
 TRIPWIRE_SECRET_KEY (tripwire/crypto.py).
@@ -18,7 +18,6 @@ Every Tripwire user can change these (they share Laminar's login; there are no r
 """
 
 import logging
-import os
 from typing import Literal
 
 import httpx
@@ -29,7 +28,7 @@ from pydantic import BaseModel, ConfigDict
 from .. import crypto
 from ..project_keys import ProjectKey, clear_key, project_key, save_key
 from .db import get_conn
-from .projects import Project, find_by_id, first_project_id, get_project
+from .projects import Project, find_by_id, get_project
 
 log = logging.getLogger("api.settings")
 router = APIRouter(prefix="/api/settings")
@@ -47,7 +46,7 @@ class KeyIn(BaseModel):
 
 
 class KeyOut(BaseModel):
-    source: Literal["saved", "environment", "missing"]
+    source: Literal["saved", "missing"]
     hint: str | None
     unreadable: bool       # a saved key can't be decrypted: the page asks to set it again
 
@@ -195,9 +194,5 @@ def remove_key(kind: Kind, conn=Depends(get_conn), project: Project = Depends(ge
     project_id = project.id
     with conn.transaction():
         clear_key(conn, project_id, kind)
-        if kind == "laminar" and project_id == first_project_id(conn):
-            # Back to the deploy's project, the one the environment's key belongs to.
-            conn.execute("UPDATE projects SET laminar_project_id = %s WHERE id = %s",
-                         (os.environ.get("LMNR_PROJECT_ID") or None, project_id))
     log.info("cleared the saved %s key", kind)
     return _settings(conn, project)

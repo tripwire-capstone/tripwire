@@ -29,9 +29,14 @@ SETTINGS = settings_for_tests()   # stall 15 min, failure run 10
 
 
 @pytest.fixture(autouse=True)
-def openai_key(monkeypatch):
-    """The rules only apply once the project has an OpenAI key (here, from the environment)."""
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-env-openai-key-1111")
+def openai_key(request, monkeypatch):
+    """The rules only apply once the project has an OpenAI key, saved for it (database tests only)."""
+    if "conn" not in request.fixturenames:
+        return
+    from tripwire.project_keys import save_key
+    conn = request.getfixturevalue("conn")
+    monkeypatch.setenv("TRIPWIRE_SECRET_KEY", "ab" * 32)
+    save_key(conn, conn.execute("SELECT id FROM projects").fetchone()[0], "openai", "sk-saved-key-2222222")
 
 
 # ------------------------------------------------------------------ rule 1: a live event stalled
@@ -229,8 +234,9 @@ def test_main_exits_1_on_invalid_settings(monkeypatch, capsys):
 
 # ------------------------------------------------------------------ no OpenAI key yet
 
-def test_check_clustering_without_an_openai_key_is_waiting_not_unhealthy(conn, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY")
+def test_check_clustering_without_an_openai_key_is_waiting_not_unhealthy(conn):
+    from tripwire.project_keys import clear_key
+    clear_key(conn, conn.execute("SELECT id FROM projects").fetchone()[0], "openai")
     version_id = add_signal(conn)[1]
     add_event(conn, version_id, None, created_minutes_ago=60)   # unprepared: "stalled" with a key
     report = check_clustering(conn, SETTINGS)

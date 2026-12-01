@@ -43,6 +43,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from . import crypto
+from .laminar_links import laminar_links
 from .slack import SlackResult, post_slack
 
 log = logging.getLogger(__name__)
@@ -243,7 +244,7 @@ def critical_message(row: dict, ui_url: str) -> str:
     links = [f"<{project_url(ui_url, row['laminar_project_id'])}/signals/{row['signal_id']}"
              f"?event={row['event_id']}&severity=critical"
              f"|Open in Tripwire>"]
-    if row["laminar_project_id"]:
+    if row["laminar_project_id"] and laminar_links():
         base = row["laminar_ui_url"].rstrip("/")
         links.append(f"<{base}/project/{row['laminar_project_id']}/traces/{row['laminar_trace_id']}"
                      f"|View trace in Laminar>")

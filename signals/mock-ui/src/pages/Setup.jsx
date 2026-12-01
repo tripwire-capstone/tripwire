@@ -1,32 +1,31 @@
 import { useState } from 'react';
-import { Anchor, Button, Center, Group, Paper, Stack, Text, TextInput, Title } from '@mantine/core';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { defaultProject, devLogout } from '../api';
+import { Alert, Anchor, Button, Center, Group, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { connectWithKeys, createWorkspace, defaultProject, devLogout } from '../api';
+import { WorkspaceFields } from '../components/CreateDialogs';
 import { SessionWait, useSession } from '../components/Session';
-import { SetupProgress, WORKSPACE_STEPS, useSetupRun } from '../components/SetupSteps';
+import { useSetupRun } from '../components/SetupSteps';
 import { projectSetupUrl, projectUrl } from '../components/links';
 
-// First-time setup: the page users land on after their first login, before anything is connected.
-//   not set up, logged in    the form: name a workspace and project; Tripwire creates both and its keys
-//   set up, no workspace     "ask whoever set it up to invite you"
-//   set up, in a workspace   straight to their project (more projects come from the project picker)
-//   not set up, locally      how to connect with .env keys
+// First-time setup: the page people land on when there's nothing for them to open yet.
+//   logged in, the account owner      the form: name a workspace and its first project; Tripwire makes
+//   (or nobody is owner yet)           both, and their Laminar side
+//   logged in, anyone else            "ask the account owner to invite you"
+//   something to open                 straight to their project (more come from the project picker)
+//   no login (locally)                paste two keys of a project made in Laminar
 // A project's own agent setup prompt is ProjectSetup.jsx.
 export default function Setup() {
   const session = useSession();
   if (session.status !== 'ready') return <SessionWait session={session} />;
   const data = session.data;
-  const { auth, setup, workspaces } = data;
 
-  if (setup.connected && (auth !== 'cognito' || workspaces.length)) {
-    const id = defaultProject(data);
-    if (id) return <Navigate to={projectUrl(id)} replace />;
-  }
+  const id = defaultProject(data);
+  if (id) return <Navigate to={projectUrl(id)} replace />;
 
   let content;
-  if (auth !== 'cognito') content = <LocalNotConnected />;
-  else if (setup.connected) content = <NotInvited setupBy={setup.setupBy} />;
-  else content = <SetupForm workspace={workspaces[0] ?? null} />;
+  if (data.auth !== 'cognito') content = <LocalNotConnected />;
+  else if (data.isOwner || !data.owner) content = <SetupForm />;
+  else content = <NotInvited owner={data.owner} />;
 
   return (
     <SetupFrame>
@@ -53,21 +52,13 @@ export function SetupFrame({ children }) {
   );
 }
 
-function SetupForm({ workspace }) {
+function SetupForm() {
   const session = useSession();
   const navigate = useNavigate();
   const setup = useSetupRun();
-  const [workspaceName, setWorkspaceName] = useState('');
-  const [projectName, setProjectName] = useState('');
-  const [projectEdited, setProjectEdited] = useState(false);
 
-  // The project name follows the workspace name until it's edited.
-  const project = projectEdited ? projectName : workspaceName;
-  const ready = project.trim() && (workspace || workspaceName.trim());
-
-  const submit = async (event) => {
-    event.preventDefault();
-    const made = await setup.run({ workspace, workspaceName: workspaceName.trim(), projectName: project.trim() });
+  const submit = async (name, projectName) => {
+    const made = await setup.run(() => createWorkspace(name, projectName));
     if (made) {
       await session.reload();
       navigate(projectSetupUrl(made.projectId));
@@ -75,56 +66,72 @@ function SetupForm({ workspace }) {
   };
 
   return (
-    <form onSubmit={submit}>
-      <Stack gap="lg">
-        <div>
-          <Title order={2}>Set up Tripwire</Title>
-          <Text c="dimmed" mt={4}>
-            {workspace
-              ? `Name the project your agent will send traces to. It's created in your workspace ${workspace.name}.`
-              : 'Name your workspace and the project your agent will send traces to. You become the workspace owner and can invite your team afterwards.'}
-          </Text>
-        </div>
-        {!workspace && (
-          <TextInput label="Workspace name" placeholder="Acme" value={workspaceName} data-autofocus
-            disabled={setup.running || setup.started} onChange={(e) => setWorkspaceName(e.currentTarget.value)} />
-        )}
-        <TextInput label="Project name" placeholder="support-agent" value={project}
-          disabled={setup.running || setup.started}
-          onChange={(e) => { setProjectEdited(true); setProjectName(e.currentTarget.value); }} />
-        <SetupProgress setup={setup} steps={workspace ? undefined : WORKSPACE_STEPS} />
-        <Group justify="flex-end">
-          <Button type="submit" loading={setup.running} disabled={!ready}>
-            {setup.error ? 'Try again' : 'Create'}
-          </Button>
-        </Group>
-      </Stack>
-    </form>
+    <Stack gap="lg">
+      <div>
+        <Title order={2}>Set up Tripwire</Title>
+        <Text c="dimmed" mt={4}>
+          Name your first workspace and the project your agent will send traces to. You can add more workspaces
+          and projects later, and invite your team from Members.
+        </Text>
+      </div>
+      <WorkspaceFields setup={setup} onSubmit={submit} />
+    </Stack>
   );
 }
 
-function NotInvited({ setupBy }) {
+function NotInvited({ owner }) {
   return (
     <Stack gap="sm">
-      <Title order={2}>Tripwire is already set up</Title>
+      <Title order={2}>You&apos;re not in a workspace yet</Title>
       <Text c="dimmed">
-        You aren&apos;t in any of its workspaces yet.{' '}
-        {setupBy ? <>Ask <Text span fw={600} c="bright">{setupBy}</Text> to invite you from the Members page.</>
-          : 'Ask whoever set it up to invite you from the Members page.'}
+        Ask <Text span fw={600} c="bright">{owner}</Text>, who runs this Tripwire, to invite you from the Members page.
       </Text>
     </Stack>
   );
 }
 
 function LocalNotConnected() {
+  const session = useSession();
+  const navigate = useNavigate();
+  const [laminarKey, setLaminarKey] = useState('');
+  const [ingestKey, setIngestKey] = useState('');
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState(null);
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setRunning(true);
+    setError(null);
+    try {
+      const projectId = await connectWithKeys(laminarKey.trim(), ingestKey.trim());
+      await session.reload();
+      navigate(projectSetupUrl(projectId));
+    } catch (failure) {
+      setError(failure.message);
+      setRunning(false);
+    }
+  };
+
   return (
-    <Stack gap="sm">
-      <Title order={2}>Not connected yet</Title>
-      <Text c="dimmed">
-        Running locally, Tripwire connects with the keys in the backend&apos;s .env: set LMNR_PROJECT_API_KEY and
-        LMNR_PROJECT_ID, then restart it. On AWS, this page creates the project and keys for you.
-      </Text>
-      <Group><Anchor component={Link} to="/" size="sm">Go to Tripwire</Anchor></Group>
-    </Stack>
+    <form onSubmit={submit}>
+      <Stack gap="lg">
+        <div>
+          <Title order={2}>Connect a Laminar project</Title>
+          <Text c="dimmed" mt={4}>
+            Running without a login, Tripwire can&apos;t create the project for you. In Laminar, open the project
+            (Settings → Project API keys) and create two keys: a full one for Tripwire, and an ingest-only one for
+            your agent. Tripwire checks the first with Laminar and saves both, encrypted.
+          </Text>
+        </div>
+        <PasswordInput label="Project API key" placeholder="Paste the full key" value={laminarKey} autoComplete="off"
+          data-autofocus disabled={running} onChange={(e) => setLaminarKey(e.currentTarget.value)} />
+        <PasswordInput label="Ingest-only key, for your agent" placeholder="Paste the ingest-only key" value={ingestKey}
+          autoComplete="off" disabled={running} onChange={(e) => setIngestKey(e.currentTarget.value)} />
+        {error && <Alert color="red" variant="light">{error}</Alert>}
+        <Group justify="flex-end">
+          <Button type="submit" loading={running} disabled={!laminarKey.trim() || !ingestKey.trim()}>Connect</Button>
+        </Group>
+      </Stack>
+    </form>
   );
 }

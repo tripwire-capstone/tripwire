@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
 import { useNavigate } from 'react-router-dom';
+import { createProject, createWorkspace } from '../api';
 import { useSession } from './Session';
-import { SetupProgress, WORKSPACE_STEPS, useSetupRun } from './SetupSteps';
+import { SetupProgress, useSetupRun } from './SetupSteps';
 import { projectSetupUrl } from './links';
 
-// "Create project" and "Create workspace" from the project picker. Both make the project and its two
-// keys in Laminar, connect it to Tripwire, then open its agent setup prompt. A dialog closed half
-// way keeps nothing: what Laminar already made stays there and shows in the picker as "Not connected".
+// "Create project" and "Create workspace" from the project picker. Tripwire makes the project (and
+// its Laminar side), then opens its agent setup prompt.
 
 function useCreate(onClose) {
   const session = useSession();
   const navigate = useNavigate();
   const setup = useSetupRun();
-  const create = async (what) => {
-    const made = await setup.run(what);
+  const create = async (call) => {
+    const made = await setup.run(call);
     if (made) {
       onClose();
       await session.reload();
@@ -38,20 +38,18 @@ function CreateProjectForm({ workspace, onClose }) {
   const { setup, create } = useCreate(onClose);
   const submit = (event) => {
     event.preventDefault();
-    create({ workspace, projectName: name.trim() });
+    create(() => createProject(workspace.id, name.trim()));
   };
   return (
     <form onSubmit={submit}>
       <Stack>
         <Text size="sm" c="dimmed">A new project in {workspace.name}, with its own signals and keys.</Text>
         <TextInput label="Project name" placeholder="support-agent" value={name} data-autofocus
-          disabled={setup.running || setup.started} onChange={(e) => setName(e.currentTarget.value)} />
+          disabled={setup.running} onChange={(e) => setName(e.currentTarget.value)} />
         <SetupProgress setup={setup} />
         <Group justify="flex-end">
           <Button variant="subtle" color="gray" onClick={onClose} disabled={setup.running}>Cancel</Button>
-          <Button type="submit" loading={setup.running} disabled={!name.trim()}>
-            {setup.error ? 'Try again' : 'Create'}
-          </Button>
+          <Button type="submit" loading={setup.running} disabled={!name.trim()}>Create</Button>
         </Group>
       </Stack>
     </form>
@@ -66,34 +64,45 @@ export function CreateWorkspaceDialog({ opened, onClose }) {
   );
 }
 
-function CreateWorkspaceForm({ onClose }) {
+// The workspace and its first project: a workspace always has at least one project.
+export function WorkspaceFields({ setup, onSubmit, submitLabel = 'Create', children }) {
   const [workspaceName, setWorkspaceName] = useState('');
   const [projectName, setProjectName] = useState('');
   const [projectEdited, setProjectEdited] = useState(false);
-  const { setup, create } = useCreate(onClose);
-  // The project name follows the workspace name until it's edited (Laminar makes both together).
+  // The project name follows the workspace name until it's edited.
   const project = projectEdited ? projectName : workspaceName;
   const submit = (event) => {
     event.preventDefault();
-    create({ workspaceName: workspaceName.trim(), projectName: project.trim() });
+    onSubmit(workspaceName.trim(), project.trim());
   };
   return (
     <form onSubmit={submit}>
       <Stack>
-        <Text size="sm" c="dimmed">You become its owner and can invite people to it from Members.</Text>
         <TextInput label="Workspace name" placeholder="Acme" value={workspaceName} data-autofocus
-          disabled={setup.running || setup.started} onChange={(e) => setWorkspaceName(e.currentTarget.value)} />
+          disabled={setup.running} onChange={(e) => setWorkspaceName(e.currentTarget.value)} />
         <TextInput label="First project name" placeholder="support-agent" value={project}
-          disabled={setup.running || setup.started}
+          disabled={setup.running}
           onChange={(e) => { setProjectEdited(true); setProjectName(e.currentTarget.value); }} />
-        <SetupProgress setup={setup} steps={WORKSPACE_STEPS} />
+        <SetupProgress setup={setup} />
         <Group justify="flex-end">
-          <Button variant="subtle" color="gray" onClick={onClose} disabled={setup.running}>Cancel</Button>
+          {children}
           <Button type="submit" loading={setup.running} disabled={!workspaceName.trim() || !project.trim()}>
-            {setup.error ? 'Try again' : 'Create'}
+            {submitLabel}
           </Button>
         </Group>
       </Stack>
     </form>
+  );
+}
+
+function CreateWorkspaceForm({ onClose }) {
+  const { setup, create } = useCreate(onClose);
+  return (
+    <Stack>
+      <Text size="sm" c="dimmed">A new workspace and its first project. You can invite people to it from Members.</Text>
+      <WorkspaceFields setup={setup} onSubmit={(name, project) => create(() => createWorkspace(name, project))}>
+        <Button variant="subtle" color="gray" onClick={onClose} disabled={setup.running}>Cancel</Button>
+      </WorkspaceFields>
+    </Stack>
   );
 }

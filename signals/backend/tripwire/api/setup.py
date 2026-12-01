@@ -1,26 +1,22 @@
-"""Connecting Laminar projects to Tripwire, and each project's agent setup prompt.
+"""Setting Tripwire up, and each project's agent setup prompt.
 
-    GET  /api/setup              is anything connected yet, who set the deploy up, which projects
-                                 are connected
+    GET  /api/setup              is anything set up yet, who the account owner is, the live projects
     GET  /api/setup/agent        the current project's agent setup prompt values (projects.py says
                                  how a request picks its project)
-    POST /api/setup              connect the Laminar project a key belongs to
-    PUT  /api/setup/agent-key    store a new ingest-only key for the current project's prompt
-                                 (projects connected before the setup page existed)
+    POST /api/setup/agent-key    a new ingest-only key for the current project's prompt, made through
+                                 Tripwire's Laminar account (owner or the workspace's admins)
+    POST /api/setup              without a login only (local development): connect the Laminar
+                                 project two pasted keys belong to, in a "Default" workspace
+    PUT  /api/setup/agent-key    without a login only: store a pasted ingest-only key
 
-The browser creates the workspace or project and its two keys with Laminar's own routes (it already
-has a Laminar session on the same address), then posts the keys here. First-time setup, "Create
-project", "Create workspace" and "Connect to Tripwire" all end with that same POST:
+With a login, workspaces and projects are made on the workspace routes (workspaces.py), which make
+the Laminar side through Tripwire's own Laminar account; nobody pastes keys. The ingest-only key is
+kept encrypted so the prompt can be shown again (Laminar shows a key's value only once); it can't
+read anything, so it's returned to anyone who can see the project.
 
-  * the full key, for the poller and judge. It's checked with Laminar like the Settings page does,
-    and Laminar's answer, not the browser, says which project it belongs to. Never returned.
-  * the ingest-only key, for the agent setup prompt. Laminar shows a key's value only once, so it's
-    kept encrypted to show the prompt again later. Ingest-only keys can't read anything, so it's
-    returned to anyone who can see the project.
-
-Only the project's workspace owners and admins may connect it (checked with Laminar as the user).
-Each Laminar project is connected once. The first one fills the seeded row; later ones get a row
-of their own. The project's name isn't kept here: Laminar has it (and it can be renamed there).
+Where Tripwire reaches Laminar, for every project it makes or connects (the deploy's settings):
+    LMNR_API_URL    the API the key check, poller and judge call (default Laminar Cloud)
+    LMNR_UI_URL     the base of "Open in Laminar" links (default Laminar Cloud)
 
 Where agents send traces (the prompt's values):
     LAMINAR_AGENT_BASE_URL    default: the project's Laminar address (projects.laminar_ui_url)
@@ -38,9 +34,10 @@ from .. import crypto
 from ..project_keys import project_key, save_key
 from .db import get_conn
 from .identity import Identity, get_identity
-from .members import get_laminar
-from .projects import Access, Project, get_access, get_project, manager_of, workspace_of
+from ..laminar_admin import LaminarAdminError
+from .projects import Project, account_owner, get_project, require_role
 from .settings import CheckUnavailable, KeyRejected, _clean, get_key_checks
+from .workspaces import get_laminar_admin
 
 log = logging.getLogger("api.setup")
 router = APIRouter(prefix="/api/setup")
@@ -58,9 +55,9 @@ class AgentKeyIn(BaseModel):
 
 
 class SetupOut(BaseModel):
-    connected: bool              # at least one project is connected: first-time setup is done
-    setup_by: str | None         # who set the deploy up; None for installs connected before the setup page
-    projects: list[str]          # the Laminar ids of every connected project
+    connected: bool              # at least one project is set up: first-time setup is done
+    owner: str | None            # the account owner: whom to ask for an invite
+    projects: list[str]          # the Laminar ids of every live project
 
 
 class AgentOut(BaseModel):
@@ -87,16 +84,15 @@ def _port(name, default):
 
 
 def _connected(conn):
-    """(row id, Laminar id, setup_by) of every connected project, oldest first."""
-    rows = conn.execute("""SELECT id, laminar_project_id::text, setup_by_email FROM projects
-                           WHERE laminar_project_id IS NOT NULL ORDER BY id""").fetchall()
-    return [row for row in rows if project_key(conn, row[0], "laminar").value is not None]
+    """Laminar ids of every live project with a usable Laminar key, oldest first."""
+    rows = conn.execute("""SELECT id, laminar_project_id::text FROM projects
+                           WHERE laminar_project_id IS NOT NULL AND deleting_since IS NULL ORDER BY id""").fetchall()
+    return [laminar_id for project_id, laminar_id in rows if project_key(conn, project_id, "laminar").value is not None]
 
 
 def _setup(conn):
     connected = _connected(conn)
-    return SetupOut(connected=bool(connected), setup_by=connected[0][2] if connected else None,
-                    projects=[laminar_id for _, laminar_id, _ in connected])
+    return SetupOut(connected=bool(connected), owner=account_owner(conn), projects=connected)
 
 
 def _agent(conn, project):
@@ -112,22 +108,33 @@ def _agent(conn, project):
     )
 
 
+def laminar_urls():
+    """(API URL, UI URL) of the Laminar this deploy connects projects from."""
+    return (os.environ.get("LMNR_API_URL", "").strip() or "https://api.lmnr.ai",
+            os.environ.get("LMNR_UI_URL", "").strip() or "https://laminar.sh")
+
+
 def _row_for(conn, laminar_project_id):
-    """The row to connect the project to: its own if it has one (409 when already connected), else
-    the seeded row while it's still blank, else a new row."""
+    """The row to connect the project to: its own if it has one (409 when already connected; a row
+    whose Laminar key was removed is connected again, keeping its signals), else a new row in the
+    "Default" workspace."""
     row = conn.execute("SELECT id FROM projects WHERE laminar_project_id = %s", (laminar_project_id,)).fetchone()
     if row:
         if project_key(conn, row[0], "laminar").value is not None:
             raise HTTPException(409, "This project is already connected to Tripwire.")
         return row[0]
-    blank = conn.execute("""SELECT id FROM projects WHERE laminar_project_id IS NULL
-                            AND laminar_api_key_encrypted IS NULL ORDER BY id LIMIT 1""").fetchone()
-    if blank and project_key(conn, blank[0], "laminar").value is None:
-        return blank[0]
-    # Same Laminar as the first project; the name only shows in logs (Laminar has the real one).
-    return conn.execute("""INSERT INTO projects (name, laminar_api_url, laminar_ui_url)
-                           SELECT %s, laminar_api_url, laminar_ui_url FROM projects ORDER BY id LIMIT 1
-                           RETURNING id""", (f"laminar-{laminar_project_id[:8]}",)).fetchone()[0]
+    workspace = conn.execute("SELECT id FROM workspaces WHERE name = 'Default'").fetchone()
+    workspace_id = workspace[0] if workspace else conn.execute(
+        "INSERT INTO workspaces (name, created_by) VALUES ('Default', 'local') RETURNING id").fetchone()[0]
+    api_url, ui_url = laminar_urls()
+    return conn.execute("""INSERT INTO projects (workspace_id, name, laminar_api_url, laminar_ui_url)
+                           VALUES (%s, %s, %s, %s) RETURNING id""",
+                        (workspace_id, f"laminar-{laminar_project_id[:8]}", api_url, ui_url)).fetchone()[0]
+
+
+def _no_login(identity):
+    if identity.auth == "cognito":
+        raise HTTPException(409, "With a login, projects are made from the project picker, not with pasted keys.")
 
 
 @router.get("", response_model=SetupOut)
@@ -144,25 +151,18 @@ def read_agent(conn=Depends(get_conn), project: Project = Depends(get_project)):
 
 @router.post("", response_model=ConnectedOut)
 def connect_project(body: SetupIn, conn=Depends(get_conn), checks=Depends(get_key_checks),
-                    identity: Identity = Depends(get_identity), laminar=Depends(get_laminar),
-                    access: Access = Depends(get_access)):
+                    identity: Identity = Depends(get_identity)):
+    _no_login(identity)
     full_key = _clean(body.laminar_api_key)
     ingest_key = _clean(body.ingest_api_key)
     if full_key == ingest_key:
         raise HTTPException(422, ["The agent key must be a separate, ingest-only key."])
-    api_url = conn.execute("SELECT laminar_api_url FROM projects ORDER BY id LIMIT 1").fetchone()
-    if api_url is None:
-        raise HTTPException(503, "no Laminar project yet: run the seed first")
     try:
-        laminar_project_id = checks.laminar(api_url[0], full_key)
+        laminar_project_id = checks.laminar(laminar_urls()[0], full_key)
     except KeyRejected as error:
         raise HTTPException(422, str(error))
     except CheckUnavailable as error:
         raise HTTPException(502, f"Couldn't check the key, so nothing was saved: {error}")
-    if identity.auth == "cognito":
-        # A project made a moment ago: ask Laminar again instead of trusting what was remembered.
-        access.forget(identity.email)
-        manager_of(identity, laminar, workspace_of(identity, laminar, access, laminar_project_id))
     try:
         with conn.transaction():
             # Two connects at once take turns, so a project can't be connected twice.
@@ -179,8 +179,31 @@ def connect_project(body: SetupIn, conn=Depends(get_conn), checks=Depends(get_ke
 
 
 @router.put("/agent-key", response_model=AgentOut)
-def set_agent_key(body: AgentKeyIn, conn=Depends(get_conn), project: Project = Depends(get_project)):
+def set_agent_key(body: AgentKeyIn, conn=Depends(get_conn), identity: Identity = Depends(get_identity),
+                  project: Project = Depends(get_project)):
+    _no_login(identity)
     ingest_key = _clean(body.ingest_api_key)
+    _store_agent_key(conn, project, ingest_key)
+    return _agent(conn, project)
+
+
+@router.post("/agent-key", response_model=AgentOut)
+def make_agent_key(conn=Depends(get_conn), identity: Identity = Depends(get_identity),
+                   project: Project = Depends(get_project), laminar=Depends(get_laminar_admin)):
+    require_role(conn, identity, project.workspace_id, doing="make agent keys")
+    if laminar is None:
+        raise HTTPException(503, "Tripwire can't make keys here: LAMINAR_FRONTEND_URL isn't set.")
+    if not project.laminar_project_id:
+        raise HTTPException(409, "Set up Tripwire first.")
+    try:
+        ingest_key = laminar.create_key(project.laminar_project_id, "agent-ingest", ingest_only=True)
+    except LaminarAdminError as error:
+        raise HTTPException(502, f"Laminar didn't make the key: {error}")
+    _store_agent_key(conn, project, ingest_key)
+    return _agent(conn, project)
+
+
+def _store_agent_key(conn, project, ingest_key):
     if not project.laminar_project_id or project_key(conn, project.id, "laminar").value is None:
         raise HTTPException(409, "Set up Tripwire first.")
     try:
@@ -188,4 +211,3 @@ def set_agent_key(body: AgentKeyIn, conn=Depends(get_conn), project: Project = D
     except crypto.SecretKeyError as error:
         raise HTTPException(503, str(error))
     log.info("stored a new agent key for project %s", project.laminar_project_id)
-    return _agent(conn, project)

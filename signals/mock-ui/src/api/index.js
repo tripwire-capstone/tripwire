@@ -19,13 +19,13 @@ export {
 } from "./actions";
 export { useMembers } from "./hooks";
 export {
-  loadSession, runSetup, loadAgent, createAgentKey, devLogin, devLogout, canManage, canCreateWorkspace, findProject,
-  defaultProject,
+  loadSession, connectWithKeys, loadAgent, createAgentKey, devLogin, devLogout, canManage, canCreateWorkspace,
+  findProject, defaultProject, createWorkspace, createProject, renameWorkspace, renameProject, deleteProject,
 } from "./session";
 export {
   LOCAL, setCurrentProject, currentProjectId, projectBase, rememberProject, lastProject,
 } from "./project";
 export {
-  inviteMember, revokeInvitation, setMemberRole, removeMember, saveOpenAIKey,
+  inviteMember, setMemberRole, removeMember, saveOpenAIKey,
 } from "./actions";
 export { useDevStatus } from "./dev"; // dev view

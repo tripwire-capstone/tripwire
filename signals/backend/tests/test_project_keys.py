@@ -1,4 +1,4 @@
-"""Tests for tripwire/project_keys.py: a saved key wins, the environment's is the fallback."""
+"""Tests for tripwire/project_keys.py: a project uses only its saved keys, never the environment's."""
 
 import pytest
 
@@ -26,29 +26,24 @@ def test_hint_for_a_short_key_shows_only_the_end():
 
 # ------------------------------------------------------------------ resolve (no database)
 
-def test_resolve_prefers_the_saved_key():
-    key = resolve("openai", stored("sk-saved-key-2222222"), "sk-s...2222", ENV)
+def test_resolve_uses_the_saved_key():
+    key = resolve(stored("sk-saved-key-2222222"), "sk-s...2222", ENV)
     assert (key.value, key.source, key.hint, key.unreadable) == \
         ("sk-saved-key-2222222", "saved", "sk-s...2222", False)
 
 
-def test_resolve_falls_back_to_the_environment():
-    key = resolve("laminar", None, None, ENV)
-    assert (key.value, key.source, key.hint) == ("env-laminar-key-0000", "environment", "env-...0000")
-
-
-def test_resolve_with_no_key_anywhere_is_missing():
-    key = resolve("openai", None, None, {"OPENAI_API_KEY": "  "})
+def test_resolve_never_falls_back_to_the_environment():
+    key = resolve(None, None, ENV)
     assert (key.value, key.source, key.hint, key.unreadable) == (None, "missing", None, False)
 
 
-def test_resolve_ignores_an_unreadable_saved_key_and_uses_the_environment():
-    key = resolve("openai", stored("sk-saved-key-2222222", secret="cd" * 32), "sk-s...2222", ENV)
-    assert (key.value, key.source, key.unreadable) == ("sk-env-openai-key-1111", "environment", True)
+def test_resolve_with_an_unreadable_saved_key_is_missing_not_the_environment():
+    key = resolve(stored("sk-saved-key-2222222", secret="cd" * 32), "sk-s...2222", ENV)
+    assert (key.value, key.source, key.unreadable) == (None, "missing", True)
 
 
 def test_resolve_without_a_secret_key_treats_the_saved_key_as_unreadable():
-    key = resolve("laminar", stored("lmnr-saved-key-3333"), "lmnr...3333", {})
+    key = resolve(stored("lmnr-saved-key-3333"), "lmnr...3333", {})
     assert (key.value, key.source, key.unreadable) == (None, "missing", True)
 
 
@@ -58,7 +53,7 @@ def project(conn):
     return conn.execute("SELECT id FROM projects").fetchone()[0]
 
 
-def test_project_key_saves_then_clears_back_to_the_environment(conn):
+def test_project_key_saves_then_clears_to_missing(conn):
     project_id = project(conn)
     save_key(conn, project_id, "laminar", "lmnr-saved-key-3333", ENV)
 
@@ -66,7 +61,7 @@ def test_project_key_saves_then_clears_back_to_the_environment(conn):
     assert (saved.value, saved.source, saved.hint) == ("lmnr-saved-key-3333", "saved", "lmnr...3333")
 
     clear_key(conn, project_id, "laminar")
-    assert project_key(conn, project_id, "laminar", ENV).source == "environment"
+    assert project_key(conn, project_id, "laminar", ENV).source == "missing"
 
 
 def test_project_key_stores_only_ciphertext_and_the_hint(conn):
@@ -79,7 +74,7 @@ def test_project_key_stores_only_ciphertext_and_the_hint(conn):
 def test_project_key_kinds_are_saved_separately(conn):
     project_id = project(conn)
     save_key(conn, project_id, "openai", "sk-saved-key-2222222", ENV)
-    assert project_key(conn, project_id, "laminar", ENV).source == "environment"
+    assert project_key(conn, project_id, "laminar", ENV).source == "missing"
 
 
 def test_save_key_without_a_secret_key_saves_nothing(conn):

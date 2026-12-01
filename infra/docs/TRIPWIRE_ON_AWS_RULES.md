@@ -30,7 +30,7 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 
 | Area | Files | What |
 |---|---|---|
-| Backend | `signals/backend/tripwire/migrate.py` | The migration task's script. It creates the `tripwire` user and database if missing, enables pgvector, applies new files in `migrations/` (recorded by filename in `schema_migrations`), seeds, and exits 0/1. Safe to rerun |
+| Backend | `signals/backend/tripwire/migrate.py` | The migration task's script. It creates the `tripwire` user and database if missing, enables pgvector, applies new files in `migrations/` (recorded by filename in `schema_migrations`), and exits 0/1. It makes no project: people create them after logging in. Safe to rerun |
 | | `signals/backend/tripwire/api/serve.py` | Runs the unchanged `app.py` under `TRIPWIRE_BASE_PATH` (`/tripwire` on AWS) and serves the built UI. Compose still runs `app.py` directly |
 | UI | `mock-ui/src/basePath.js`, `index.html`, `src/api/client.js`, `src/api/dev.js`, `src/main.jsx`, `vite.config.js` | The UI reads its prefix at runtime from `index.html`'s `<base href>` (`/` locally; `serve.py` writes `/tripwire/` on AWS), so one build works anywhere |
 | | `mock-ui/public/` | Tab icon (logo kit 90, the sneaker) and the "Tripwire" title |

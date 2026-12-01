@@ -4,13 +4,16 @@ import {
   ActionIcon, Alert, Anchor, Badge, Button, Group, List, Modal, PasswordInput, Stack, Table, Text, Title, Tooltip, UnstyledButton,
 } from '@mantine/core';
 import {
-  IconAlertTriangle, IconBrandOpenai, IconBrandSlack, IconExternalLink, IconPlugConnected, IconPlus, IconTrash,
+  IconAlertTriangle, IconBrandOpenai, IconBrandSlack, IconExternalLink, IconPlugConnected, IconPlus, IconSettings,
+  IconTrash,
 } from '@tabler/icons-react';
 import { clearKey, connectSlack, disconnectSlack, saveKey, useSlack } from '../api';
 import PageHeader from '../components/PageHeader';
+import ProjectSection from '../components/ProjectSection';
 import { formatTime } from '../components/format';
 
-// Settings, modeled on Laminar's: a section menu on the left ("Project settings"), and for each provider
+// Settings, modeled on Laminar's: a section menu on the left ("Project settings"): the project itself
+// (components/ProjectSection.jsx), then for each provider
 // a title, one sentence, an "API key" button and a one-row table (project, key hint, where the key comes
 // from, remove). The Laminar section is read-only: setup creates and saves that key. Keys are checked by the API with Laminar or OpenAI before they're saved, and only hints
 // ever come back. The layout (AppLayout) loads the settings and shares them here, so the "not connected
@@ -20,6 +23,11 @@ const ICON_SIZE = 18;
 const ICON_STROKE = 1.6;
 
 const SECTIONS = [
+  {
+    id: 'project', label: 'Project', icon: IconSettings, shown: true,
+    title: 'Project',
+    description: 'Its name, the workspace it\'s in, and deleting it.',
+  },
   {
     id: 'laminar', label: 'Laminar', icon: IconPlugConnected, shown: true,
     title: 'Laminar project',
@@ -41,11 +49,6 @@ const SECTIONS = [
 
 const SOURCE_BADGE = {
   saved: { label: 'Saved', color: 'teal', tip: 'Saved on this page.' },
-  // Only when running locally: on AWS there's no fallback key, so a key is saved here or not set.
-  environment: {
-    label: 'From .env', color: 'gray',
-    tip: 'Local fallback from .env. A key saved here takes its place.',
-  },
 };
 
 export default function Settings() {
@@ -77,7 +80,8 @@ export default function Settings() {
           </div>
           {settings.error && <Alert color="red" title="Couldn't load settings">{settings.error.message}</Alert>}
           {!settings.data && settings.loading && <Text c="dimmed">Loading…</Text>}
-          {settings.data && section.id !== 'slack' && (
+          {section.id === 'project' && <ProjectSection />}
+          {settings.data && section.id !== 'slack' && section.id !== 'project' && (
             <KeySection kind={section.id} title={section.title} info={settings.data[section.id]} onChanged={settings.reload} />
           )}
           {section.id === 'slack' && <SlackSection />}
@@ -100,7 +104,6 @@ function KeySection({ kind, title, info, onChanged }) {
       {info.unreadable && (
         <Alert color="yellow" variant="light" icon={<IconAlertTriangle size={ICON_SIZE} />} title="The saved key can't be read">
           The server&apos;s encryption key changed since it was saved. Set the key again.
-          {info.source === 'environment' && ' Until then, the key from .env is used.'}
         </Alert>
       )}
       {editable && (
@@ -239,7 +242,7 @@ function RemoveKeyModal({ kind, opened, onClose, onRemoved }) {
     <Modal opened={opened} onClose={onClose} title="Remove the saved key" centered>
       <Stack gap="md">
         <Text size="sm">
-          Running locally, the key from .env is used again, if there is one. Without a key, signals wait until a new one is saved.
+          Without a key, signals wait until a new one is saved.
         </Text>
         {error && <Alert color="red" variant="light">{error}</Alert>}
         <Group justify="flex-end">

@@ -215,7 +215,7 @@ export const overviewFromApi = (body) => ({
   runCounts: runCountsFromApi(body.run_counts),
 });
 
-// Settings: which key each provider uses. source is "saved", "environment" or "missing".
+// Settings: which key each provider uses. source is "saved" or "missing".
 const keyFromApi = (k) => ({ source: k.source, hint: k.hint, unreadable: k.unreadable });
 
 // Slack: connected or not, and how alerts since connecting went. Times are ISO strings.
@@ -241,11 +241,23 @@ export function settingsFromApi(s) {
   };
 }
 
-// GET /api/setup: is anything connected yet, and which projects.
+// GET /api/setup: is anything set up yet, the account owner, the live projects.
 export const setupFromApi = (s) => ({
   connected: s.connected, // first-time setup is done
-  setupBy: s.setup_by, // who set the deploy up: whom to ask for an invite
-  projects: s.projects, // Laminar ids of every connected project
+  owner: s.owner, // the account owner: whom to ask for an invite
+  projects: s.projects, // Laminar ids of every live project
+});
+
+// GET /api/workspaces: the caller's workspaces and their projects.
+export const workspacesFromApi = (w) => ({
+  owner: w.owner,
+  isOwner: w.is_owner,
+  workspaces: w.workspaces.map((x) => ({
+    id: x.id,
+    name: x.name,
+    role: x.role, // the caller's: owner | admin | member
+    projects: x.projects.map((p) => ({ id: p.id, name: p.name })),
+  })),
 });
 
 // GET /api/setup/agent: a project's agent setup prompt values.
@@ -264,6 +276,8 @@ export const membersFromApi = (m) => ({
   me: m.me,
   myRole: m.my_role,
   canManage: m.can_manage,
-  members: m.members.map((x) => ({ id: x.id, email: x.email, name: x.name, role: x.role, addedAt: x.added_at })),
-  pending: m.pending.map((x) => ({ email: x.email, invitedBy: x.invited_by, invitedAt: x.invited_at })),
+  // The account owner first. loggedIn false: invited, hasn't logged in yet.
+  members: m.members.map((x) => ({
+    email: x.email, role: x.role, invitedBy: x.invited_by, invitedAt: x.invited_at, loggedIn: x.logged_in,
+  })),
 });

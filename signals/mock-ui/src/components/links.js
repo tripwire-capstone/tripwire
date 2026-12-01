@@ -19,7 +19,7 @@ export const homeUrl = () => `${projectBase()}/`;
 export const tripwireListUrl = () => `${projectBase()}/signals`;
 export const newTripwireUrl = () => `${projectBase()}/signals/new`;
 export const settingsUrl = (section) =>
-  `${projectBase()}/settings${section && section !== 'laminar' ? `?section=${section}` : ''}`;
+  `${projectBase()}/settings${section && section !== 'project' ? `?section=${section}` : ''}`;
 export const membersUrl = () => `${projectBase()}/members`;
 export const devUrl = () => `${projectBase()}/dev`; // dev view
 // A project's agent setup prompt (the current one's, or `projectId`'s).

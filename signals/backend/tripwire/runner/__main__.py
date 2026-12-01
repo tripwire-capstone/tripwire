@@ -6,7 +6,7 @@ their current run, and any run they can't finish is picked up again when its lea
 
 Settings (env or .env): DATABASE_URL, TRIPWIRE_SECRET_KEY (for keys saved on the Settings page),
 and the RUNNER_* / JUDGE_* variables in settings.py. Each run uses its project's Laminar and OpenAI
-keys, looked up per run: saved on the Settings page, else LMNR_PROJECT_API_KEY / OPENAI_API_KEY.
+keys, looked up per run: the ones saved for it in Tripwire.
 A run with a key missing waits and retries without using an attempt.
 """
 

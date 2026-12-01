@@ -1,21 +1,22 @@
-"""Tests for connecting projects (tripwire/api/setup.py) and picking a request's project
-(tripwire/api/projects.py)."""
+"""Tests for setup (tripwire/api/setup.py) and picking a request's project (tripwire/api/projects.py).
+
+Connecting with two pasted keys is the no-login path (local development); with a login, projects
+are made on the workspace routes (test_workspaces_api.py)."""
 
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
+from tests.laminar_fakes import FakeLaminarAdmin
 from tripwire.api.app import app
 from tripwire.api.db import get_conn
 from tripwire.api.identity import Identity, get_identity
-from tripwire.api.members import get_laminar
-from tripwire.api.projects import Access, get_access
 from tripwire.api.settings import CheckUnavailable, KeyRejected, get_key_checks
+from tripwire.api.workspaces import get_laminar_admin
 
 SECRET = "ab" * 32
 FIRST = "42fc1e36-6c0e-4a69-9850-b0e849bb4656"
 SECOND = "9d0b3b1e-2b0a-4c43-8f3c-6f1d5c0e7a11"
-ELSEWHERE = "5c1f0a2e-7d44-4e8b-9a61-0e3b2d4c5f66"   # in a workspace the user isn't in
-WS = "11111111-1111-1111-1111-111111111111"
 FULL_KEY = "full-laminar-key-0000000000"
 INGEST_KEY = "ingest-laminar-key-111111111"
 
@@ -35,31 +36,21 @@ class FakeChecks:
         return self.project
 
 
-class FakeLaminar:
-    """Laminar as the user sees it: one workspace with two projects."""
-
-    def __init__(self, session_email):
-        self.roles = {"owner@example.com": "owner", "admin@example.com": "admin", "member@example.com": "member"}
-        self.email = session_email
-
-    def session_email(self):
-        return self.email
-
-    def workspaces(self):
-        return [{"id": WS, "name": "Acme"}]
-
-    def projects(self, workspace_id):
-        return [{"id": FIRST, "name": "support-agent"}, {"id": SECOND, "name": "billing-agent"}]
-
-    def members(self, workspace_id):
-        return [{"id": f"u-{role}", "email": email, "role": role} for email, role in self.roles.items()]
+def identity_from_header(request: Request):
+    """Each test client says who it is (overrides are global, so one client can't switch the others)."""
+    email = request.headers.get("x-test-user", "")
+    return Identity("cognito", email) if email else Identity("off", None)
 
 
 @pytest.fixture
-def env(monkeypatch):
+def env(conn, monkeypatch):
+    """A new install: no workspace or project, and the deploy's Laminar address in its settings."""
+    conn.execute("DELETE FROM workspaces")
+    monkeypatch.setenv("TRIPWIRE_OWNER_EMAIL", "owner@example.com")
     monkeypatch.setenv("TRIPWIRE_SECRET_KEY", SECRET)
-    for name in ("LMNR_PROJECT_API_KEY", "LMNR_INGEST_API_KEY", "LMNR_PROJECT_ID", "LAMINAR_AGENT_BASE_URL",
-                 "LAMINAR_AGENT_HTTP_PORT", "LAMINAR_AGENT_GRPC_PORT"):
+    monkeypatch.setenv("LMNR_API_URL", "http://laminar.test:8000")
+    monkeypatch.setenv("LMNR_UI_URL", "http://laminar.test:5667")
+    for name in ("LAMINAR_AGENT_BASE_URL", "LAMINAR_AGENT_HTTP_PORT", "LAMINAR_AGENT_GRPC_PORT"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -69,22 +60,27 @@ def checks():
 
 
 @pytest.fixture
-def as_user(conn, env, checks):
-    """A client for one logged-in user: as_user("admin@example.com")."""
-    def make(email="owner@example.com", laminar_session=None):
-        app.dependency_overrides[get_conn] = lambda: conn
-        app.dependency_overrides[get_key_checks] = lambda: checks
-        app.dependency_overrides[get_identity] = lambda: Identity("cognito", email)
-        app.dependency_overrides[get_laminar] = lambda: FakeLaminar(laminar_session or email)
-        access = Access()
-        app.dependency_overrides[get_access] = lambda: access
-        return TestClient(app)
+def laminar():
+    return FakeLaminarAdmin()
+
+
+@pytest.fixture
+def as_user(conn, env, checks, laminar):
+    """as_user(None): no login, local development; as_user(email): a logged-in person."""
+    app.dependency_overrides[get_conn] = lambda: conn
+    app.dependency_overrides[get_key_checks] = lambda: checks
+    app.dependency_overrides[get_identity] = identity_from_header
+    app.dependency_overrides[get_laminar_admin] = lambda: laminar
+
+    def make(email=None):
+        return TestClient(app, headers={"x-test-user": email or ""})
     yield make
     app.dependency_overrides.clear()
 
 
 @pytest.fixture
 def client(as_user):
+    """No login: the path that connects projects with pasted keys."""
     return as_user()
 
 
@@ -104,14 +100,16 @@ def connect(client, checks, project, key=FULL_KEY):
 # ------------------------------------------------------------------ first-time setup
 
 def test_a_new_install_is_not_connected(client):
-    assert client.get("/api/setup").json() == {"connected": False, "setup_by": None, "projects": []}
+    assert client.get("/api/setup").json() == {"connected": False, "owner": "owner@example.com", "projects": []}
 
 
 def test_setup_saves_the_project_and_both_keys(client, conn, checks):
     body = connect(client, checks, FIRST).json()
     assert checks.asked == [("http://laminar.test:8000", FULL_KEY)]  # the full key is checked, not the ingest one
-    assert body == {"connected": True, "setup_by": "owner@example.com", "projects": [FIRST],
+    assert body == {"connected": True, "owner": "owner@example.com", "projects": [FIRST],
                     "laminar_project_id": FIRST}
+    # In a "Default" workspace: without a login, nobody names one.
+    assert conn.execute("SELECT w.name FROM projects p JOIN workspaces w ON w.id = p.workspace_id").fetchone() == ("Default",)
     stored = conn.execute("SELECT laminar_api_key_encrypted, laminar_ingest_key_encrypted FROM projects").fetchone()
     assert all(value is not None and FULL_KEY.encode() not in bytes(value) for value in stored)
 
@@ -126,11 +124,29 @@ def test_the_agent_prompt_values_are_the_projects(client, checks):
     assert FULL_KEY not in str(agent)
 
 
-def test_an_install_connected_from_the_environment_counts_as_connected(client, conn, checks, monkeypatch):
+def test_keys_in_the_environment_never_connect_a_project(client, conn, monkeypatch):
     monkeypatch.setenv("LMNR_PROJECT_API_KEY", "env-key-0000000000")
-    conn.execute("UPDATE projects SET laminar_project_id = %s", (FIRST,))
-    assert client.get("/api/setup").json()["projects"] == [FIRST]
-    assert connect(client, checks, FIRST).status_code == 409
+    conn.execute("INSERT INTO workspaces (name, created_by) VALUES ('Old', 'o')")
+    conn.execute("""INSERT INTO projects (workspace_id, name, laminar_api_url, laminar_ui_url, laminar_project_id)
+                    SELECT id, 'old', 'http://laminar.test:8000', 'http://laminar.test:5667', %s FROM workspaces""",
+                 (FIRST,))
+    assert client.get("/api/setup").json()["projects"] == []
+
+
+def test_a_project_whose_key_was_removed_is_connected_again_in_its_own_row(client, conn, checks):
+    connect(client, checks, FIRST)
+    conn.execute("UPDATE projects SET laminar_api_key_encrypted = NULL, laminar_api_key_hint = NULL")
+    assert connect(client, checks, FIRST).status_code == 200
+    assert conn.execute("SELECT count(*) FROM projects").fetchone()[0] == 1
+
+
+def test_projects_use_laminar_cloud_without_an_address_in_the_settings(client, conn, checks, monkeypatch):
+    monkeypatch.delenv("LMNR_API_URL")
+    monkeypatch.delenv("LMNR_UI_URL")
+    connect(client, checks, FIRST)
+    assert checks.asked == [("https://api.lmnr.ai", FULL_KEY)]
+    assert conn.execute("SELECT laminar_api_url, laminar_ui_url FROM projects").fetchone() == \
+        ("https://api.lmnr.ai", "https://laminar.sh")
 
 
 # ------------------------------------------------------------------ more projects
@@ -149,26 +165,10 @@ def test_a_project_is_connected_only_once(client, checks):
     assert again.status_code == 409 and "already connected" in again.json()["detail"]
 
 
-def test_admins_can_connect_projects(as_user, checks):
-    assert connect(as_user("admin@example.com"), checks, FIRST).status_code == 200
-
-
-def test_members_cannot_connect_projects(as_user, checks):
-    response = connect(as_user("member@example.com"), checks, FIRST)
-    assert response.status_code == 403
-    assert as_user().get("/api/setup").json()["connected"] is False
-
-
-def test_a_project_outside_your_workspaces_cannot_be_connected(client, checks):
-    assert connect(client, checks, ELSEWHERE).status_code == 404
-
-
-def test_someone_elses_laminar_session_is_refused(as_user, checks):
-    owner = as_user()
-    connect(owner, checks, FIRST)
-    # Logged in to Tripwire as one person, but holding another person's Laminar session.
-    mixed = as_user("member@example.com", laminar_session="owner@example.com")
-    assert mixed.get("/api/signals", headers=on(FIRST)).status_code == 403
+def test_with_a_login_pasted_keys_connect_nothing(as_user, checks):
+    response = connect(as_user("owner@example.com"), checks, FIRST)
+    assert response.status_code == 409
+    assert checks.asked == []
 
 
 # ------------------------------------------------------------------ which project a request is about
@@ -210,12 +210,6 @@ def test_a_bad_project_header_is_refused(client):
     assert client.get("/api/signals", headers=on("not-a-uuid")).status_code == 422
 
 
-def test_a_connected_project_outside_your_workspaces_is_not_found(client, conn, checks, monkeypatch):
-    monkeypatch.setenv("LMNR_PROJECT_API_KEY", "env-key-0000000000")
-    conn.execute("UPDATE projects SET laminar_project_id = %s", (ELSEWHERE,))
-    assert client.get("/api/signals", headers=on(ELSEWHERE)).status_code == 404
-
-
 # ------------------------------------------------------------------ bad input, Laminar down
 
 @pytest.mark.parametrize("changes, problem", [
@@ -254,12 +248,12 @@ def test_agent_values_come_from_the_environment(client, checks, monkeypatch):
 
 
 def test_a_new_agent_key_needs_setup_first(as_user, conn, env):
-    # Locally with no login, the seeded project is used without a header.
+    # Locally with no login, the only project is used without a header; a new install has none.
     app.dependency_overrides[get_conn] = lambda: conn
     app.dependency_overrides[get_identity] = lambda: Identity("off", None)
     response = TestClient(app).put("/api/setup/agent-key", json={"ingest_api_key": INGEST_KEY})
     app.dependency_overrides.clear()
-    assert response.status_code == 409
+    assert response.status_code == 404 and "set one up first" in response.json()["detail"]
 
 
 def test_a_new_agent_key_replaces_the_old_one(client, checks):
@@ -268,3 +262,17 @@ def test_a_new_agent_key_replaces_the_old_one(client, checks):
                       json={"ingest_api_key": "new-ingest-key-22222222"}).json()
     assert body["ingest_key"] == "new-ingest-key-22222222"
     assert body["ingest_key_hint"] == "new-...2222"
+
+
+def test_the_owner_and_admins_make_a_new_agent_key_through_tripwires_laminar_account(as_user, conn, laminar):
+    owner = as_user("owner@example.com")
+    made = owner.post("/api/workspaces", json={"name": "Acme", "project_name": "support"}).json()
+    workspace, project = made["workspace_id"], made["project"]
+    conn.execute("""INSERT INTO workspace_members (workspace_id, email, role, invited_by)
+                    VALUES (%s, 'member@example.com', 'member', 'owner@example.com')""", (workspace,))
+    body = owner.post("/api/setup/agent-key", headers=on(project)).json()
+    assert body["ingest_key"] == laminar.projects[project][-1]       # the newest key Laminar made
+    assert as_user("member@example.com").post("/api/setup/agent-key", headers=on(project)).status_code == 403
+    assert owner.put("/api/setup/agent-key", headers=on(project),
+                     json={"ingest_api_key": "pasted-key-0000000000"}).status_code == 409   # no pasting with a login
+

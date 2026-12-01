@@ -87,21 +87,28 @@ export const getMe = () => request("GET", "/me");
 export const getDevLogin = () => request("GET", "/dev-login");
 export const devLogin = (email, password) => request("POST", "/dev-login", { email, password });
 export const devLogout = () => request("DELETE", "/dev-login");
-// Setup: which projects are connected, and connecting one (its keys, made in Laminar a moment ago).
+// Setup: is anything set up, who the account owner is, the live projects. Without a login, a
+// project made in Laminar is connected with two pasted keys.
 export const getSetup = () => request("GET", "/setup");
 export const connectProject = (laminarKey, ingestKey) =>
   request("POST", "/setup", { laminar_api_key: laminarKey, ingest_api_key: ingestKey });
-// A project's agent setup prompt values, and a new ingest key for it.
+// A project's agent setup prompt values, and a new agent key for it (made by Tripwire in Laminar).
 export const getAgent = (project) => request("GET", "/setup/agent", undefined, project);
-export const saveAgentKey = (project, ingestKey) =>
-  request("PUT", "/setup/agent-key", { ingest_api_key: ingestKey }, project);
-// Members (AWS only). Each returns the new list.
+export const makeAgentKey = (project) => request("POST", "/setup/agent-key", undefined, project);
+// Workspaces and projects (Tripwire's own). `project` is a project's Laminar id.
+export const getWorkspaces = () => request("GET", "/workspaces");
+export const createWorkspace = (name, projectName) =>
+  request("POST", "/workspaces", { name, project_name: projectName });
+export const renameWorkspace = (workspaceId, name) => request("PATCH", `/workspaces/${workspaceId}`, { name });
+export const createProject = (workspaceId, name) => request("POST", `/workspaces/${workspaceId}/projects`, { name });
+export const renameProject = (project, name) => request("PATCH", "/project", { name }, project);
+export const deleteProject = (project, confirmName) =>
+  request("DELETE", "/project", { confirm_name: confirmName }, project);
+// Members (AWS, or the pretend login). Each returns the workspace's new list.
 export const getMembers = (workspaceId) => request("GET", `/members?workspace_id=${encodeURIComponent(workspaceId)}`);
-export const inviteMember = (workspaceId, email) =>
-  request("POST", "/members/invitations", { workspace_id: workspaceId, email });
-export const revokeInvitation = (workspaceId, email) =>
-  request("DELETE", `/members/invitations/${encodeURIComponent(email)}?workspace_id=${encodeURIComponent(workspaceId)}`);
-export const setMemberRole = (workspaceId, userId, role) =>
-  request("PATCH", `/members/${encodeURIComponent(userId)}/role`, { workspace_id: workspaceId, role });
-export const removeMember = (workspaceId, userId) =>
-  request("DELETE", `/members/${encodeURIComponent(userId)}?workspace_id=${encodeURIComponent(workspaceId)}`);
+export const inviteMember = (workspaceId, email, role) =>
+  request("POST", "/members", { workspace_id: workspaceId, email, role });
+export const setMemberRole = (workspaceId, email, role) =>
+  request("PATCH", `/members/${encodeURIComponent(email)}/role`, { workspace_id: workspaceId, role });
+export const removeMember = (workspaceId, email) =>
+  request("DELETE", `/members/${encodeURIComponent(email)}?workspace_id=${encodeURIComponent(workspaceId)}`);

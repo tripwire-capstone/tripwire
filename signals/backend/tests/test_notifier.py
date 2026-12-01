@@ -72,6 +72,19 @@ def test_critical_alert_shows_the_finding_and_links_to_it(conn, project, slack_o
     assert "run #" not in text
 
 
+def test_the_deploy_turns_the_laminar_link_off(conn, project, slack_out, monkeypatch):
+    monkeypatch.setenv("TRIPWIRE_LAMINAR_LINKS", "false")
+    sent, _ = slack_out
+    conn.execute("UPDATE projects SET laminar_project_id = %s, laminar_ui_url = 'https://laminar.test/'",
+                 (uuid.uuid4(),))
+    save_slack_webhook(conn, project, WEBHOOK, ENV)
+    add_critical_run(conn, project)
+
+    poll(conn)
+
+    assert "Open in Tripwire" in sent[0] and "Laminar" not in sent[0]
+
+
 def test_critical_alert_has_no_laminar_link_without_a_laminar_project(conn, project, slack_out):
     sent, _ = slack_out
     save_slack_webhook(conn, project, WEBHOOK, ENV)

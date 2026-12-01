@@ -33,9 +33,8 @@ export const disconnectSlack = () => client.clearSlack().then(slackFromApi);
 export const saveOpenAIKey = (apiKey) => saveKey("openai", apiKey);
 
 // Members: each returns the workspace's new list.
-export const inviteMember = (workspaceId, email) => client.inviteMember(workspaceId, email).then(membersFromApi);
-export const revokeInvitation = (workspaceId, email) =>
-  client.revokeInvitation(workspaceId, email).then(membersFromApi);
-export const setMemberRole = (workspaceId, userId, role) =>
-  client.setMemberRole(workspaceId, userId, role).then(membersFromApi);
-export const removeMember = (workspaceId, userId) => client.removeMember(workspaceId, userId).then(membersFromApi);
+export const inviteMember = (workspaceId, email, role) =>
+  client.inviteMember(workspaceId, email, role).then(membersFromApi);
+export const setMemberRole = (workspaceId, email, role) =>
+  client.setMemberRole(workspaceId, email, role).then(membersFromApi);
+export const removeMember = (workspaceId, email) => client.removeMember(workspaceId, email).then(membersFromApi);

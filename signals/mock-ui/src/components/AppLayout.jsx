@@ -50,8 +50,7 @@ function NotConnectedBanner({ settings }) {
 }
 
 // The project picker in the header: a workspace's projects, and "All workspaces" to switch workspace.
-// Owners and admins can create projects; owners, workspaces. Projects made in Laminar itself show as
-// "Not connected" and open the Connect page.
+// The account owner creates workspaces; the owner and a workspace's admins create its projects.
 function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
   const session = useSession();
   const { workspace, project } = useCurrentProject();
@@ -102,8 +101,7 @@ function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
             <Menu.Label>{shown ? shown.name : 'Projects'}</Menu.Label>
             {shown ? shown.projects.map((p) => (
               <Menu.Item key={p.id} component={Link} to={projectUrl(p.id)}
-                leftSection={p.id === project.id ? menuIcon(IconCheck) : <span style={{ width: 14 }} />}
-                rightSection={p.connected ? null : <Text size="xs" c="dimmed">Not connected</Text>}>
+                leftSection={p.id === project.id ? menuIcon(IconCheck) : <span style={{ width: 14 }} />}>
                 {p.name}
               </Menu.Item>
             )) : (
@@ -140,9 +138,11 @@ function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
   );
 }
 
-// Laminar is a side door: its own trace views open in a new tab, so Tripwire stays open.
-function LaminarLink({ url }) {
-  if (!url) return null;
+// Development only: Laminar's own pages for the project, in a new tab. People never use Laminar, so
+// it's hidden behind the real login (the API also leaves the address out there).
+function LaminarLink({ url, session }) {
+  const realLogin = session.data?.auth === 'cognito' && !session.data?.dev;
+  if (!url || realLogin) return null;
   return (
     <MantineNavLink component="a" href={url} target="_blank" rel="noreferrer"
       label="Laminar's free tier features" leftSection={<IconExternalLink size={ICON_SIZE} stroke={ICON_STROKE} />} />
@@ -180,7 +180,7 @@ export default function AppLayout() {
         {/* Members needs logins, which exist only on AWS */}
         {loggedIn && <SidebarLink to={membersUrl()} label="Members" icon={IconUsers} onClick={close} />}
         {/* Settings sits at the bottom, as in Laminar's sidebar */}
-        <div style={{ marginTop: 'auto' }}><LaminarLink url={settings.data?.laminar.projectUrl} /></div>
+        <div style={{ marginTop: 'auto' }}><LaminarLink url={settings.data?.laminar.projectUrl} session={session} /></div>
         <SidebarLink to={settingsUrl()} label="Settings" icon={IconSettings} onClick={close} />
         {/* dev view: a dim link at the bottom of the sidebar, for the team. Remove with pages/Dev.jsx. */}
         <SidebarLink to={devUrl()} label="Developer" icon={IconTerminal2} dimmed onClick={close} />

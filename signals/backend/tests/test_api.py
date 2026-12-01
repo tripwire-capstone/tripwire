@@ -90,9 +90,10 @@ def test_duplicate_name_is_409(client):
     assert create(client).status_code == 409
 
 
-def test_no_project_is_503(client, conn):
+def test_no_project_is_404(client, conn):
     conn.execute("DELETE FROM projects")
-    assert create(client).status_code == 503
+    response = create(client)
+    assert response.status_code == 404 and "set one up first" in response.json()["detail"]
 
 
 def test_response_never_includes_project_secrets(client):
@@ -293,11 +294,13 @@ def test_events_and_runs_of_a_missing_signal_are_404(client):
 
 
 @pytest.fixture
-def test_keys(monkeypatch):
-    """Keys from the environment, as before anything is saved on the Settings page."""
+def test_keys(conn, monkeypatch):
+    """The project's Laminar and OpenAI keys, saved as connecting it and the Settings page do."""
+    from tripwire.project_keys import save_key
     monkeypatch.setenv("TRIPWIRE_SECRET_KEY", "ab" * 32)
-    monkeypatch.setenv("LMNR_PROJECT_API_KEY", "env-laminar-key-0000")
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-env-openai-key-1111")
+    project_id = conn.execute("SELECT id FROM projects").fetchone()[0]
+    save_key(conn, project_id, "laminar", "env-laminar-key-0000")
+    save_key(conn, project_id, "openai", "sk-env-openai-key-1111")
 
 
 def fake_judge(outcome):
@@ -360,7 +363,9 @@ def test_run_uses_the_projects_saved_openai_key(client, conn, test_keys):
 
 
 def test_run_without_an_openai_key_asks_for_one_in_settings(client, conn, test_keys, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY")
+    from tripwire.project_keys import clear_key
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-env-openai-key-1111")   # never used: it isn't the project's
+    clear_key(conn, conn.execute("SELECT id FROM projects").fetchone()[0], "openai")
     laminar_id, _ = add_turn(conn, create(client).json()["version_id"])
     app.dependency_overrides[get_judge] = fake_judge(AssertionError("the judge must not be called"))
     r = client.post("/api/test-run", json={"laminar_trace_id": laminar_id, "definition": VALID})

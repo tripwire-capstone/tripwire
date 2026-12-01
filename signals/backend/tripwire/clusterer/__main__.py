@@ -4,7 +4,7 @@ Two modes, chosen by CLUSTERER_MODE (decided Nov 11):
   * real (default since the prepare half landed): steps 1-5 (prepare, assign, group, name,
     centers) every CLUSTERER_INTERVAL_SECONDS. Each project's events use that project's OpenAI key
     (summarizer, embedder and, unless NAMING_MODEL=off, cluster naming), looked up every pass: saved
-    on the Settings page, else OPENAI_API_KEY. A project with no key still gets assign, group and
+    for it in Tripwire. A project with no key still gets assign, group and
     centers; its OpenAI steps wait until a key is saved, and health says so without counting it as
     unhealthy.
   * placeholder: the skeleton's stand-in, no OpenAI. Gives every new event a fixed embedding and
@@ -163,7 +163,8 @@ class OpenAISteps:
     def for_pass(self, conn):
         """(prepare, name) for this pass: each runs every project's own step in turn."""
         steps = [self.project(project_id, name).for_pass(conn)
-                 for project_id, name in conn.execute("SELECT id, name FROM projects ORDER BY id")]
+                 for project_id, name in conn.execute(
+                     "SELECT id, name FROM projects WHERE deleting_since IS NULL ORDER BY id")]
 
         def prepare(conn, limit):
             counts = {}
