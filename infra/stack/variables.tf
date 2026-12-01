@@ -50,7 +50,7 @@ variable "db_backup_retention_days" {
 }
 
 variable "data_instance_type" {
-  description = "EC2 type for the ClickHouse + Quickwit box; needs at least 4 GB of memory. Free-plan accounts: use c7i-flex.large."
+  description = "EC2 type for the ClickHouse + Quickwit + Valkey box; needs at least 4 GB of memory. Free-plan accounts: use c7i-flex.large."
   type        = string
   default     = "t4g.medium"
 }

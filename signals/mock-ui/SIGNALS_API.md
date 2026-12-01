@@ -32,8 +32,8 @@ Vite sends every `/api/...` request to `localhost:8080`, so there's no CORS or A
 If the backend isn't running, pages say they can't reach the API.
 
 To see events, the backend needs traces: point it at a Laminar project with traffic (see
-`signals/backend/.env.example`). The seed (runs once on `docker compose up`) creates the project but no signals: create them on the
-New signal form, blank or from a template.
+`signals/backend/.env.example`). There's no project until you connect one on the setup page, and
+no signals until you create them on the New signal form, blank or from a template.
 
 ## Counting happens in the database
 

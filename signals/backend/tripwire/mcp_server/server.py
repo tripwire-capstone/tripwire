@@ -31,6 +31,10 @@ the biggest problems, then get_cluster for what goes wrong in one cluster, its l
 example events with links to their traces in Laminar."""
 
 
+PROJECT_HELP = ("The Laminar project id, from the project's address in Tripwire or Laminar. "
+                "Only needed when this Tripwire watches more than one project.")
+
+
 def build(settings: Settings, api: TripwireAPI, verifier=None) -> MCPServer:
     auth = None
     if settings.cognito:
@@ -47,20 +51,22 @@ def build(settings: Settings, api: TripwireAPI, verifier=None) -> MCPServer:
     async def list_problem_clusters(
             days: Annotated[int, Field(ge=1, le=90, description="How many days back to look")] = 7,
             limit: Annotated[int, Field(ge=1, le=50, description="How many clusters to return")] = 10,
+            project: Annotated[str | None, Field(description=PROJECT_HELP)] = None,
     ) -> str:
         """The clusters with the most warning or critical events in a recent time range, across every
         signal, biggest first. Each line has the cluster's ID for get_cluster."""
-        return format.problem_clusters(await api.problem_clusters(days), days, limit)
+        return format.problem_clusters(await api.problem_clusters(days, project), days, limit)
 
     @server.tool()
     async def get_cluster(
             cluster_id: Annotated[int, Field(description="The cluster's ID, from list_problem_clusters")],
             examples: Annotated[int, Field(ge=1, le=10, description="How many example events")] = 3,
+            project: Annotated[str | None, Field(description=PROJECT_HELP)] = None,
     ) -> str:
         """One cluster of similar problems: how often and since when it happens, a one-line summary and
         likely cause per event, and example events (fields, the judge's analysis, Laminar link),
         picked from different conversations where possible."""
-        return format.cluster(await api.cluster(cluster_id, examples))
+        return format.cluster(await api.cluster(cluster_id, examples, project))
 
     return server
 

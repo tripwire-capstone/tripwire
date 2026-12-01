@@ -43,6 +43,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from . import crypto
+from .laminar_links import laminar_links
 from .slack import SlackResult, post_slack
 
 log = logging.getLogger(__name__)
@@ -107,7 +108,7 @@ SELECT c.id AS cluster_id, s.id AS signal_id, s.name AS signal_name,
        NULLIF(btrim(c.name), '') AS cluster_name,
        count(m.event_id) AS event_count,
        count(DISTINCT coalesce(t.session_id, t.id::text)) AS conversation_count,
-       p.id AS project_id, p.slack_webhook_url_encrypted
+       p.id AS project_id, p.laminar_project_id, p.slack_webhook_url_encrypted
 FROM clusters AS c
 JOIN signals AS s ON s.id = c.signal_id
 JOIN projects AS p ON p.id = s.project_id
@@ -121,7 +122,7 @@ WHERE p.slack_webhook_url_encrypted IS NOT NULL
       OR c.created_at <= now() - interval '30 seconds'
   )
   AND {_not_handled('new_cluster', 'c.id')}
-GROUP BY c.id, c.created_at, c.name, s.id, s.name, p.id, p.slack_webhook_url_encrypted
+GROUP BY c.id, c.created_at, c.name, s.id, s.name, p.id, p.laminar_project_id, p.slack_webhook_url_encrypted
 ORDER BY c.created_at, c.id
 LIMIT %(batch_size)s
 """
@@ -226,6 +227,11 @@ def _plural(count: int, word: str) -> str:
     return f"{count} {word}" + ("" if count == 1 else "s")
 
 
+def project_url(ui_url: str, laminar_project_id) -> str:
+    """Where the project's pages are in Tripwire's UI: /p/<Laminar project id>/... ."""
+    return f"{ui_url}/p/{laminar_project_id}" if laminar_project_id else ui_url
+
+
 def critical_message(row: dict, ui_url: str) -> str:
     count = row["critical_count"]
     head = f":rotating_light: *Critical* in *{_escape(row['signal_name'])}*"
@@ -235,9 +241,10 @@ def critical_message(row: dict, ui_url: str) -> str:
     text = shorten(finding_text(row["payload"], row["output_schema"], row["description"]))
     if text:
         lines.append(f"> {_escape(text)}")
-    links = [f"<{ui_url}/signals/{row['signal_id']}?event={row['event_id']}&severity=critical"
+    links = [f"<{project_url(ui_url, row['laminar_project_id'])}/signals/{row['signal_id']}"
+             f"?event={row['event_id']}&severity=critical"
              f"|Open in Tripwire>"]
-    if row["laminar_project_id"]:
+    if row["laminar_project_id"] and laminar_links():
         base = row["laminar_ui_url"].rstrip("/")
         links.append(f"<{base}/project/{row['laminar_project_id']}/traces/{row['laminar_trace_id']}"
                      f"|View trace in Laminar>")
@@ -251,7 +258,8 @@ def cluster_message(row: dict, ui_url: str) -> str:
         f":jigsaw: *New cluster* in *{_escape(row['signal_name'])}* · "
         f"{_plural(row['event_count'], 'finding')} in {_plural(row['conversation_count'], 'conversation')}",
         f"> {_escape(shorten(name))}",
-        f"<{ui_url}/signals/{row['signal_id']}?cluster={row['cluster_id']}|Open cluster in Tripwire>",
+        f"<{project_url(ui_url, row['laminar_project_id'])}/signals/{row['signal_id']}"
+        f"?cluster={row['cluster_id']}|Open cluster in Tripwire>",
     ])
 
 

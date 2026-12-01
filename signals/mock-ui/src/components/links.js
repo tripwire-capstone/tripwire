@@ -8,11 +8,25 @@
 //   ?pastHours=168 or ?startDate=&endDate=   the time range (see timeRange.js)
 // Read them on the detail page with: const [params] = useSearchParams(); params.get('cluster')
 
-export const homeUrl = () => '/';
-export const tripwireListUrl = () => '/signals';
-export const newTripwireUrl = () => '/signals/new';
-export const settingsUrl = (section) => (section && section !== 'laminar' ? `/settings?section=${section}` : '/settings');
-export const devUrl = () => '/dev'; // dev view
+//
+// A project's pages live under /p/<Laminar project id>/ (projectBase in src/api/project.js). These
+// links stay in the project the page is on; projectUrl(id) goes to another one.
+
+import { projectBase } from '../api/project';
+
+export const projectUrl = (projectId) => `${projectBase(projectId)}/`;
+export const homeUrl = () => `${projectBase()}/`;
+export const tripwireListUrl = () => `${projectBase()}/signals`;
+export const newTripwireUrl = () => `${projectBase()}/signals/new`;
+export const settingsUrl = (section) =>
+  `${projectBase()}/settings${section && section !== 'project' ? `?section=${section}` : ''}`;
+export const membersUrl = () => `${projectBase()}/members`;
+export const devUrl = () => `${projectBase()}/dev`; // dev view
+// A project's agent setup prompt (the current one's, or `projectId`'s).
+export const projectSetupUrl = (projectId) => `${projectBase(projectId)}/setup`;
+// Outside any project: first-time setup, and the page Laminar's sign-in sends people to.
+export const setupUrl = () => '/setup';
+export const signInUrl = () => '/signin';
 
 // `range` (optional): a range from rangeFromParams(), so the signal page opens on the same time range.
 export function tripwireUrl(tripwireId, { tab, clusterId, eventId, range } = {}) {
@@ -23,7 +37,7 @@ export function tripwireUrl(tripwireId, { tab, clusterId, eventId, range } = {})
   if (range?.absolute) { params.set('startDate', range.start); params.set('endDate', range.end); }
   else if (range) params.set('pastHours', String(range.hours));
   const query = params.toString();
-  return `/signals/${tripwireId}${query ? `?${query}` : ''}`;
+  return `${projectBase()}/signals/${tripwireId}${query ? `?${query}` : ''}`;
 }
 
 

@@ -9,6 +9,8 @@ locals {
     # 26.10.3.7 has the fix for CVE-2026-116366 (unauthenticated RCE); Laminar's own 26.5 does not
     clickhouse = "clickhouse/clickhouse-server:26.10.3.7@sha256:739e099abd1157390960a59e4532d21781d8fde57e6e4151cb920ea02c30b1ce"
     quickwit   = "quickwit/quickwit:v0.9.1@sha256:3e0f079eb57dd5563f36a457e9a7a2963ff882316d6c77e3180ac3c59767a68f"
+    # The version Laminar's own docker-compose-full.yml runs
+    valkey = "valkey/valkey:9.1@sha256:3ab0eca823ebbf0fe352476ebac330ac9e5f14b592b9a954eab296d341e81b0e"
   }
 
   # From checksums.txt of the Docker Compose v2.29.7 release
@@ -127,6 +129,7 @@ resource "aws_instance" "data" {
       clickhouse_image = local.data_box_images.clickhouse
       clickhouse_user  = "ch_user"
       quickwit_image   = local.data_box_images.quickwit
+      valkey_image     = local.data_box_images.valkey
     })
   })
 

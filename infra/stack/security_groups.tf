@@ -10,6 +10,7 @@ locals {
     clickhouse      = 8123
     quickwit_search = 7280
     quickwit_ingest = 7281
+    valkey          = 6379
   }
 
   # The frontend calls the app-server directly; both services share the app group

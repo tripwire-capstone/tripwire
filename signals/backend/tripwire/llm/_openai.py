@@ -34,7 +34,7 @@ def _complete_openai(
     max_output_tokens: int,
     api_key: str,
 ) -> _OpenAIResult:
-    """`api_key`: the project's OpenAI key (saved on the Settings page, else OPENAI_API_KEY),
+    """`api_key`: the project's OpenAI key (saved on the Settings page),
     looked up by the caller for each run so a new key is used without a restart."""
     response = asyncio.run(
         _request_openai(

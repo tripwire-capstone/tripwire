@@ -9,7 +9,7 @@ from tripwire.runner import jobs
 from tripwire.runner.settings import Settings
 import logging
 
-from tripwire.project_keys import KeyWatch, save_key
+from tripwire.project_keys import KeyWatch, clear_key, save_key
 from tripwire.runner.worker import MISSING_KEY_RETRY_SECONDS, ProjectClients, backoff_seconds, work_once
 
 SETTINGS = Settings()
@@ -227,10 +227,12 @@ SECRET = "ab" * 32
 
 
 @pytest.fixture
-def keys_env(monkeypatch):
+def keys_env(conn, monkeypatch):
+    """The project's two keys, saved as connecting it and the Settings page do."""
     monkeypatch.setenv("TRIPWIRE_SECRET_KEY", SECRET)
-    monkeypatch.setenv("LMNR_PROJECT_API_KEY", "env-laminar-key-0000")
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-env-openai-key-1111")
+    project = conn.execute("SELECT id FROM projects").fetchone()[0]
+    save_key(conn, project, "laminar", "lmnr-first-key-0000")
+    save_key(conn, project, "openai", "sk-first-openai-key-1111")
 
 
 def project_clients():
@@ -244,11 +246,20 @@ def judge_recording(seen):
     return fake
 
 
-def test_runner_judges_with_the_environment_keys_when_none_are_saved(conn, keys_env):
+def test_runner_judges_with_the_projects_saved_keys(conn, keys_env):
     add_run(conn)
     seen = []
     work_once(conn, SETTINGS, project_clients(), judge_recording(seen))
-    assert seen == [("Bearer env-laminar-key-0000", "sk-env-openai-key-1111")]
+    assert seen == [("Bearer lmnr-first-key-0000", "sk-first-openai-key-1111")]
+
+
+def test_runner_never_judges_with_the_environments_keys(conn, monkeypatch):
+    monkeypatch.setenv("LMNR_PROJECT_API_KEY", "env-laminar-key-0000")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-env-openai-key-1111")
+    run_id, _, _ = add_run(conn)
+    judged = []
+    work_once(conn, SETTINGS, project_clients(), judge_recording(judged))
+    assert judged == [] and run_row(conn, run_id)[3] == "no Laminar or OpenAI key: add it in Settings"
 
 
 def test_runner_uses_a_key_saved_in_settings_on_the_next_run(conn, keys_env):
@@ -260,17 +271,17 @@ def test_runner_uses_a_key_saved_in_settings_on_the_next_run(conn, keys_env):
     save_key(conn, project, "openai", "sk-saved-key-2222222")
     add_run(conn)
     work_once(conn, SETTINGS, clients, judge_recording(seen))
-    assert [openai for _, openai in seen] == ["sk-env-openai-key-1111", "sk-saved-key-2222222"]
+    assert [openai for _, openai in seen] == ["sk-first-openai-key-1111", "sk-saved-key-2222222"]
 
 
 @pytest.mark.parametrize("unset, message", [
-    (["OPENAI_API_KEY"], "no OpenAI key: add it in Settings"),
-    (["LMNR_PROJECT_API_KEY"], "no Laminar key: add it in Settings"),
-    (["LMNR_PROJECT_API_KEY", "OPENAI_API_KEY"], "no Laminar or OpenAI key: add it in Settings"),
+    (["openai"], "no OpenAI key: add it in Settings"),
+    (["laminar"], "no Laminar key: add it in Settings"),
+    (["laminar", "openai"], "no Laminar or OpenAI key: add it in Settings"),
 ])
-def test_runner_with_a_key_missing_waits_without_using_an_attempt(conn, keys_env, monkeypatch, unset, message):
-    for name in unset:
-        monkeypatch.delenv(name)
+def test_runner_with_a_key_missing_waits_without_using_an_attempt(conn, keys_env, unset, message):
+    for kind in unset:
+        clear_key(conn, conn.execute("SELECT id FROM projects").fetchone()[0], kind)
     run_id, _, _ = add_run(conn)
     judged = []
     work_once(conn, SETTINGS, project_clients(), judge_recording(judged))
@@ -282,8 +293,8 @@ def test_runner_with_a_key_missing_waits_without_using_an_attempt(conn, keys_env
     assert MISSING_KEY_RETRY_SECONDS - 5 < wait <= MISSING_KEY_RETRY_SECONDS
 
 
-def test_runner_runs_a_waiting_run_once_the_key_is_saved(conn, keys_env, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY")
+def test_runner_runs_a_waiting_run_once_the_key_is_saved(conn, keys_env):
+    clear_key(conn, conn.execute("SELECT id FROM projects").fetchone()[0], "openai")
     run_id, _, _ = add_run(conn)
     clients = project_clients()
     work_once(conn, SETTINGS, clients, judge_recording([]))

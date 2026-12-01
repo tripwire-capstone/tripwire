@@ -16,6 +16,9 @@ Before touching a signals page or `src/api/`, also read `SIGNALS_API.md` (how th
   file in the same PR.
 - **Running.** Start the backend (`docker compose up --build` in `signals/backend`); `npm run dev` proxies
   `/api` to `localhost:8080`. Without the backend, pages show a "can't reach the API" message.
+- **Projects.** A project's pages live under `/p/<Laminar project id>/`. The route sets the current project
+  before pages render: the API client sends it on every call and `links.js` keeps links inside it, so pages
+  never pass it around. Read it with `useCurrentProject()` (`components/Project.jsx`) for its name or workspace.
 - **Links between screens come from `src/components/links.js`** (`tripwireUrl(id, { tab, clusterId, eventId, range })`; pass `range` so the signal page opens on the same time range,
   `tripwireListUrl()`, ...). Never write a route by hand. Links to Laminar come from the API (`laminar_url`).
   Signal detail reads `?tab=`, `?cluster=`, `?event=` and the time range (`?pastHours=` or `?startDate=&endDate=`).

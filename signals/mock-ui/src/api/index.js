@@ -18,4 +18,15 @@ export {
 export {
   createSignal, editSignal, setActive, testRun, saveKey, clearKey, connectSlack, disconnectSlack,
 } from "./actions";
+export { useMembers } from "./hooks";
+export {
+  loadSession, connectWithKeys, loadAgent, createAgentKey, devLogin, devLogout, canManage, canCreateWorkspace,
+  findProject, defaultProject, createWorkspace, createProject, renameWorkspace, renameProject, deleteProject,
+} from "./session";
+export {
+  LOCAL, setCurrentProject, currentProjectId, projectBase, rememberProject, lastProject,
+} from "./project";
+export {
+  inviteMember, setMemberRole, removeMember, saveOpenAIKey,
+} from "./actions";
 export { useDevStatus } from "./dev"; // dev view

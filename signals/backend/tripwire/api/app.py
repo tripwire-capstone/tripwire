@@ -29,6 +29,7 @@ from ..poller.poll import ROOT_PARENT_ID, parse_laminar_time
 from ..project_keys import LABELS, project_key
 from ..signal_templates import TEMPLATES
 from .db import get_conn
+from .projects import Project, get_project
 from .validate import normalize_fields, problems
 
 log = logging.getLogger("api")
@@ -139,14 +140,20 @@ def stored(params):
     return {**params, "output_schema": Jsonb(params["output_schema"]), "filters": Jsonb(params["filters"])}
 
 
-def the_project(conn):
-    rows = conn.execute("SELECT id FROM projects ORDER BY id LIMIT 2").fetchall()
-    if not rows:
-        raise HTTPException(503, "no Laminar project yet: run the seed first")
-    if len(rows) > 1:
-        log.error("more than one row in projects; the API supports one project")
-        raise HTTPException(500, "server misconfigured")
-    return rows[0][0]
+def own_signal(signal_id: int, conn=Depends(get_conn), project: Project = Depends(get_project)) -> int:
+    """The signal in the path, if it's the current project's; else 404."""
+    if conn.execute("SELECT 1 FROM signals WHERE id = %s AND project_id = %s",
+                    (signal_id, project.id)).fetchone() is None:
+        raise HTTPException(404, "signal not found")
+    return signal_id
+
+
+def own_cluster(cluster_id: int, conn=Depends(get_conn), project: Project = Depends(get_project)) -> int:
+    """The cluster in the path, if its signal is the current project's; else 404."""
+    if conn.execute("""SELECT 1 FROM clusters c JOIN signals s ON s.id = c.signal_id
+                       WHERE c.id = %s AND s.project_id = %s""", (cluster_id, project.id)).fetchone() is None:
+        raise HTTPException(404, "cluster not found")
+    return cluster_id
 
 
 def current_row(conn, signal_id):
@@ -189,11 +196,11 @@ def list_templates():
 
 
 @app.post("/api/signals", status_code=201, response_model=SignalOut)
-def create_signal(body: SignalCreate, conn=Depends(get_conn)):
+def create_signal(body: SignalCreate, conn=Depends(get_conn), project: Project = Depends(get_project)):
     if body.template is not None and body.template not in TEMPLATES:
         raise HTTPException(422, [f"unknown template: {body.template!r}"])
     check(body)
-    project_id = the_project(conn)
+    project_id = project.id
     name = body.name.strip()
     new = definition(body)
     try:
@@ -208,12 +215,12 @@ def create_signal(body: SignalCreate, conn=Depends(get_conn)):
 
 
 @app.get("/api/signals/{signal_id}", response_model=SignalOut)
-def get_signal(signal_id: int, conn=Depends(get_conn)):
+def get_signal(signal_id: int = Depends(own_signal), conn=Depends(get_conn)):
     return current(conn, signal_id)
 
 
 @app.put("/api/signals/{signal_id}", response_model=SignalOut)
-def edit_signal(signal_id: int, body: SignalEdit, conn=Depends(get_conn)):
+def edit_signal(body: SignalEdit, signal_id: int = Depends(own_signal), conn=Depends(get_conn)):
     check(body)
     name = body.name.strip()
     try:
@@ -236,7 +243,7 @@ def edit_signal(signal_id: int, body: SignalEdit, conn=Depends(get_conn)):
 
 
 @app.patch("/api/signals/{signal_id}", response_model=SignalOut)
-def set_active(signal_id: int, body: ActiveChange, conn=Depends(get_conn)):
+def set_active(body: ActiveChange, signal_id: int = Depends(own_signal), conn=Depends(get_conn)):
     if conn.execute("UPDATE signals SET active = %s WHERE id = %s",
                     (body.active, signal_id)).rowcount == 0:
         raise HTTPException(404, "signal not found")
@@ -508,19 +515,12 @@ def bucket_seconds(bucket_minutes, since, until):
 MAX_BUCKETS = 2000
 
 
-def laminar_links(conn):
+def laminar_links(project: Project):
     """A function from a Laminar trace ID to its page in Laminar (None when the project ID isn't set)."""
-    ui_url, project_id = conn.execute(
-        "SELECT laminar_ui_url, laminar_project_id FROM projects ORDER BY id LIMIT 1").fetchone()
-    if project_id is None:
+    if project.traces_url is None:
         return lambda trace_id: None
-    base = f"{ui_url.rstrip('/')}/project/{project_id}/traces/"
+    base = project.traces_url + "/"
     return lambda trace_id: base + trace_id
-
-
-def require_signal(conn, signal_id):
-    if conn.execute("SELECT 1 FROM signals WHERE id = %s", (signal_id,)).fetchone() is None:
-        raise HTTPException(404, "signal not found")
 
 
 def rows(conn, sql, params):
@@ -528,8 +528,9 @@ def rows(conn, sql, params):
 
 
 @app.get("/api/signals", response_model=list[SignalListItem])
-def list_signals(since: datetime | None = None, until: datetime | None = None, conn=Depends(get_conn)):
-    params = {"project": the_project(conn), **time_range(since, until)}
+def list_signals(since: datetime | None = None, until: datetime | None = None, conn=Depends(get_conn),
+                 project: Project = Depends(get_project)):
+    params = {"project": project.id, **time_range(since, until)}
     end = params["until"] or datetime.now(timezone.utc)
     activity = {}
     for r in rows(conn, ACTIVITY_SQL, {**params, "end": end, "slices": ACTIVITY_SLICES}):
@@ -539,13 +540,12 @@ def list_signals(since: datetime | None = None, until: datetime | None = None, c
 
 
 @app.get("/api/signals/{signal_id}/events", response_model=EventPage)
-def list_events(signal_id: int, since: datetime | None = None, until: datetime | None = None,
+def list_events(signal_id: int = Depends(own_signal), since: datetime | None = None, until: datetime | None = None,
                 severity: Literal["info", "warning", "critical"] | None = None,
                 cluster: int | None = None, q: str | None = None,
                 offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=MAX_LIMIT),
-                conn=Depends(get_conn)):
-    require_signal(conn, signal_id)
-    link = laminar_links(conn)
+                conn=Depends(get_conn), project: Project = Depends(get_project)):
+    link = laminar_links(project)
     params = {"signal": signal_id, "severity": severity, "cluster": cluster, **search(q),
               **time_range(since, until)}
     total = conn.execute("SELECT count(*) " + EVENTS_FROM, params).fetchone()[0]
@@ -557,12 +557,11 @@ def list_events(signal_id: int, since: datetime | None = None, until: datetime |
 
 
 @app.get("/api/signals/{signal_id}/event-counts", response_model=list[EventCount])
-def count_events(signal_id: int, bucket_minutes: int = Query(ge=1), tz: str = "UTC",
+def count_events(signal_id: int = Depends(own_signal), bucket_minutes: int = Query(ge=1), tz: str = "UTC",
                  since: datetime | None = None, until: datetime | None = None,
                  severity: Literal["info", "warning", "critical"] | None = None,
                  cluster: int | None = None, q: str | None = None, conn=Depends(get_conn)):
     """Events per time bucket and cluster, with the same filters as the events list."""
-    require_signal(conn, signal_id)
     params = {"signal": signal_id, "severity": severity, "cluster": cluster, **search(q),
               **time_range(since, until)}
     params["bucket_seconds"] = bucket_seconds(bucket_minutes, params["since"], params["until"])
@@ -573,14 +572,13 @@ def count_events(signal_id: int, bucket_minutes: int = Query(ge=1), tz: str = "U
 
 
 @app.get("/api/signals/{signal_id}/runs", response_model=RunPage)
-def list_runs(signal_id: int, since: datetime | None = None, until: datetime | None = None,
+def list_runs(signal_id: int = Depends(own_signal), since: datetime | None = None, until: datetime | None = None,
               status: Literal["pending", "running", "done", "failed"] | None = None,
               source: Literal["live", "backfill"] | None = None,
               outcome: Literal["event", "none"] | None = None, q: str | None = None,
               offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=MAX_LIMIT),
-              conn=Depends(get_conn)):
-    require_signal(conn, signal_id)
-    link = laminar_links(conn)
+              conn=Depends(get_conn), project: Project = Depends(get_project)):
+    link = laminar_links(project)
     params = {"signal": signal_id, "status": status, "source": source, "outcome": outcome, **search(q),
               **time_range(since, until)}
     total = conn.execute("SELECT count(*) " + RUNS_FROM, params).fetchone()[0]
@@ -591,14 +589,13 @@ def list_runs(signal_id: int, since: datetime | None = None, until: datetime | N
 
 
 @app.get("/api/signals/{signal_id}/run-counts", response_model=list[RunCount])
-def count_runs(signal_id: int, bucket_minutes: int = Query(ge=1), tz: str = "UTC",
+def count_runs(signal_id: int = Depends(own_signal), bucket_minutes: int = Query(ge=1), tz: str = "UTC",
                since: datetime | None = None, until: datetime | None = None,
                status: Literal["pending", "running", "done", "failed"] | None = None,
                source: Literal["live", "backfill"] | None = None,
                outcome: Literal["event", "none"] | None = None, q: str | None = None,
                conn=Depends(get_conn)):
     """Finished runs per time bucket by outcome, with the same filters as the runs list."""
-    require_signal(conn, signal_id)
     params = {"signal": signal_id, "status": status, "source": source, "outcome": outcome, **search(q),
               **time_range(since, until)}
     params["bucket_seconds"] = bucket_seconds(bucket_minutes, params["since"], params["until"])
@@ -614,10 +611,9 @@ def count_runs(signal_id: int, bucket_minutes: int = Query(ge=1), tz: str = "UTC
 
 
 @app.get("/api/signals/{signal_id}/clusters", response_model=ClusterList)
-def list_clusters(signal_id: int, since: datetime | None = None, until: datetime | None = None,
+def list_clusters(signal_id: int = Depends(own_signal), since: datetime | None = None, until: datetime | None = None,
                   conn=Depends(get_conn)):
     """The signal's clusters that have events in the range, counted within the range."""
-    require_signal(conn, signal_id)
     params = {"signal": signal_id, **time_range(since, until)}
     totals = rows(conn, CLUSTER_TOTALS_SQL, params)[0]
     return ClusterList(**totals, clusters=[ClusterOut(**r) for r in rows(conn, CLUSTERS_SQL, params)])
@@ -719,12 +715,13 @@ def pick_examples(members, count):
 
 
 @app.get("/api/clusters/{cluster_id}", response_model=ClusterDetail)
-def get_cluster(cluster_id: int, examples: int = Query(3, ge=1, le=MAX_EXAMPLES), conn=Depends(get_conn)):
+def get_cluster(cluster_id: int = Depends(own_cluster), examples: int = Query(3, ge=1, le=MAX_EXAMPLES),
+                conn=Depends(get_conn), project: Project = Depends(get_project)):
     """One cluster: its counts over all time, its events' summaries and a few example events."""
     found = rows(conn, CLUSTER_SQL, {"cluster": cluster_id})
     if not found:
         raise HTTPException(404, "cluster not found")
-    link = laminar_links(conn)
+    link = laminar_links(project)
     members = rows(conn, CLUSTER_MEMBERS_SQL, {"cluster": cluster_id})
     summaries = [ClusterSummaryOut(event_id=m["id"], summary=m["summary"], cause=m["cause"])
                  for m in members if m["summary"]][:MAX_SUMMARIES]
@@ -825,9 +822,9 @@ GROUP BY bucket ORDER BY bucket
 
 @app.get("/api/overview", response_model=Overview)
 def overview(bucket_minutes: int = Query(ge=1), tz: str = "UTC", since: datetime | None = None,
-             until: datetime | None = None, conn=Depends(get_conn)):
+             until: datetime | None = None, conn=Depends(get_conn), project: Project = Depends(get_project)):
     """Everything Home shows, counted in SQL."""
-    params = {"project": the_project(conn), **time_range(since, until)}
+    params = {"project": project.id, **time_range(since, until)}
     params["bucket_seconds"] = bucket_seconds(bucket_minutes, params["since"], params["until"])
     params["tz"] = known_zone(conn, tz)
     return Overview(
@@ -878,7 +875,8 @@ def get_judge():
 
 
 @app.post("/api/test-run", response_model=TestRunOut)
-def test_run(body: TestRunIn, conn=Depends(get_conn), judge_fn=Depends(get_judge)):
+def test_run(body: TestRunIn, conn=Depends(get_conn), judge_fn=Depends(get_judge),
+             project: Project = Depends(get_project)):
     """Judge one stored trace with an unsaved definition. Writes nothing."""
     check(body.definition)
     try:
@@ -886,7 +884,7 @@ def test_run(body: TestRunIn, conn=Depends(get_conn), judge_fn=Depends(get_judge
     except ValueError:
         raise HTTPException(422, ["laminar_trace_id must be a trace ID (a UUID)"])
     row = conn.execute(TRACE_SQL, (trace_uuid,)).fetchone()
-    if row is None:
+    if row is None or row[7] != project.id:
         raise HTTPException(404, "trace not found: only traces Tripwire has already stored can be tested")
     trace = TraceRow(id=row[0], laminar_trace_id=row[1], session_id=row[2], started_at=row[3],
                      ended_at=row[4], status=row[5])
@@ -946,11 +944,10 @@ class TraceOut(BaseModel):
 
 
 EVENT_TRACE_SQL = """
-SELECT t.laminar_trace_id::text, t.started_at, t.session_id, e.span_ids, p.laminar_api_url, p.id
+SELECT t.laminar_trace_id::text, t.started_at, t.session_id, e.span_ids
 FROM signal_events e
 JOIN traces t ON t.id = e.trace_id
-JOIN projects p ON p.id = t.project_id
-WHERE e.id = %s
+WHERE e.id = %s AND t.project_id = %s
 """
 
 # Token and cost columns, kept out of the judge's SPANS_SQL so an older Laminar without them
@@ -1009,23 +1006,24 @@ def _span_out(span, usage, evidence):
 
 
 @app.get("/api/events/{event_id}/trace", response_model=TraceOut)
-def event_trace(event_id: int, conn=Depends(get_conn), fetch=Depends(get_trace_fetcher)):
+def event_trace(event_id: int, conn=Depends(get_conn), project: Project = Depends(get_project),
+                fetch=Depends(get_trace_fetcher)):
     """The event's trace for the event panel: its spans (cited ones marked) and earlier turns."""
-    row = conn.execute(EVENT_TRACE_SQL, (event_id,)).fetchone()
+    row = conn.execute(EVENT_TRACE_SQL, (event_id, project.id)).fetchone()
     if row is None:
         raise HTTPException(404, "event not found")
-    laminar_id, started_at, session_id, span_ids, api_url, project_id = row
-    key = project_key(conn, project_id, "laminar")
+    laminar_id, started_at, session_id, span_ids = row
+    key = project_key(conn, project.id, "laminar")
     if key.value is None:
-        raise HTTPException(503, f"No {LABELS['laminar']} key yet: add it in Settings, then try again.")
+        raise HTTPException(503, f"This project has no {LABELS['laminar']} key yet.")
     try:
-        spans, earlier, usage = fetch(key.value, api_url, laminar_id, started_at, session_id)
+        spans, earlier, usage = fetch(key.value, project.api_url, laminar_id, started_at, session_id)
     except (LaminarUnavailable, TimeoutError):
         raise HTTPException(502, "Laminar didn't respond. Try again in a moment.")
     except LookupError:
         raise HTTPException(404, "Laminar has no spans for this trace. It may have been deleted.")
     except LaminarError as e:
-        raise HTTPException(502, f"Laminar refused the request ({e}). Check the Laminar key in Settings.")
+        raise HTTPException(502, f"Laminar refused the request ({e}). Check the project's Laminar key.")
     evidence = set(span_ids or [])
     return TraceOut(
         laminar_trace_id=laminar_id,
@@ -1039,6 +1037,14 @@ from .slack_settings import router as slack_settings_router  # noqa: E402
 app.include_router(slack_settings_router)
 from .settings import router as settings_router  # noqa: E402
 app.include_router(settings_router)
+from .identity import router as identity_router  # noqa: E402
+app.include_router(identity_router)
+from .setup import router as setup_router  # noqa: E402
+app.include_router(setup_router)
+from .members import router as members_router  # noqa: E402
+app.include_router(members_router)
+from .workspaces import router as workspaces_router  # noqa: E402
+app.include_router(workspaces_router)
 
 # dev view: the developer page's endpoint (dev.py). To remove it, delete this block and dev.py.
 from .dev import router as dev_router  # noqa: E402

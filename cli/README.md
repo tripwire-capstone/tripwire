@@ -31,15 +31,15 @@ every change in `cli/src`, or `tripwire` runs old code.
 npm --prefix cli run dev -- init               # region, domain, emails
 npm --prefix cli run dev -- deploy --lite      # build, update or restore
 npm --prefix cli run dev -- destroy            # tear down, keep snapshots
-npm --prefix cli run dev -- users list         # also: add <email>, remove <email>
 ```
 
 Options: `deploy --fresh` (start empty instead of restoring),
-`deploy -y`, `destroy -y`, `users remove -y` (skip the confirmation).
+`deploy -y`, `destroy -y` (skip the confirmation).
 
 - **init:** checks Terraform and the AWS login, shows the account, then
   asks the region, where your DNS is hosted (Route 53, Cloudflare or
-  other), the Laminar address, an alert email, the first login email and
+  other), the Laminar address, an alert email, your email (the account
+  owner's login) and
   whether it's a free-plan account. Region and domain are fixed after the
   first deploy. Settings are saved in `~/.tripwire/tripwire/tripwire.json`.
 - **deploy --lite:** shows a summary (account, domain, price, what data
@@ -55,12 +55,12 @@ Options: `deploy --fresh` (start empty instead of restoring),
   4. **Starting Tripwire:** the database migration runs once and must
      succeed, then Tripwire's services move to the new image, then it
      waits for the dashboard and the backend workers.
-  5. **Deployed:** the Tripwire and Laminar URLs, then **Connect
-     Tripwire**: sign in to Laminar, create a project API key, add it and
-     an OpenAI key in Tripwire → Settings, and (on a new install) create a
-     signal from a template. Tripwire uses the same login as Laminar.
+  5. **Deployed:** Tripwire's URL, then **Set up Tripwire**: log in as
+     the owner and name the first workspace and project (Tripwire makes
+     the Laminar project and its keys), then invite teammates from
+     Members. Nobody uses Laminar directly.
 
-  A first deploy takes about 16 minutes; AWS emails each login a temporary
+  A first deploy takes about 16 minutes; AWS emails the owner a temporary
   password. Re-running is safe: unchanged parts are skipped and the
   migration only applies new files. If a plan would replace the database
   or data volume, it asks first (and stops under `-y`).
@@ -69,17 +69,16 @@ Options: `deploy --fresh` (start empty instead of restoring),
   final and scheduled snapshots. Kept: the newest snapshots, the DNS zone,
   the certificate, the secrets and the state bucket (about $1/month).
 - **deploy after destroy:** restores from the newest final snapshots,
-  including Laminar's traces, Tripwire's signals and clusters, and the
-  keys saved in Settings. Add `--fresh` to start empty (keys are then
-  added in Settings again).
-- **users:** list, add or remove who can sign in (Cognito, in front of
-  both Laminar and Tripwire). `add` makes AWS email a temporary password.
+  including Laminar's traces, Tripwire's workspaces, signals and clusters,
+  and the keys Tripwire saved. Teammates' logins aren't restored: invite
+  them again from Members. Add `--fresh` to start empty.
 
 ## Test checklist
 
-- [ ] init, then deploy: both URLs load and you can sign in
-- [ ] Connect Tripwire: keys saved in Settings, a signal from a template,
-      events appear after traces arrive
+- [ ] init, then deploy: you can log in, and setup creates the first
+      workspace and project
+- [ ] a signal from a template; events appear after traces arrive
+- [ ] a teammate invited from Members can log in and sees the workspace
 - [ ] deploy again: no changes
 - [ ] destroy, then deploy: data and saved keys restored, you can sign in
 - [ ] destroy again to stop the costs

@@ -216,19 +216,17 @@ async function startTripwire(
   }
 }
 
-// Keys live in Tripwire → Settings, not in the deploy. A restored database brings back keys saved
-// there, so the steps only matter while Tripwire shows "Not connected yet"; the CLI can't tell from
-// here (the page is behind the login), so it always shows them.
-export const connectSteps = (config: TripwireConfig, laminarUrl: string): string =>
+// Setup happens in Tripwire's own setup page, which creates the Laminar workspace, project and keys.
+// A restored database is already set up, and the page then shows the agent setup prompt instead, so
+// the steps are always shown (the CLI can't see the page: it's behind the login).
+export const setupSteps = (config: TripwireConfig, tripwireUrl: string): string =>
   [
-    "If Tripwire says \"Not connected yet\":",
-    `1. Open ${laminarUrl} and sign in. First time: use the temporary password AWS`,
+    `1. Open ${tripwireUrl} and log in. First time: use the temporary password AWS`,
     `   emailed to ${config.laminarUsers[0] ?? "the address you gave tripwire init"}.`,
-    "2. Create a project (or open the one your app sends traces to), and create a",
-    "   project API key in its settings.",
-    "3. Open Tripwire → Settings and add that key and your OpenAI API key.",
-    "4. A new install has no signals yet: click New signal and pick a template",
-    "   (Issues, Friction or Intent), or start blank. It reads traces within a minute.",
+    "2. Name your workspace and project. Tripwire creates them in Laminar, with their keys.",
+    "3. Copy the setup prompt into your coding agent so it sends traces.",
+    "4. Create your first signal from a template. Turning it on asks for your OpenAI key.",
+    "Invite teammates from Tripwire's Members page.",
   ].join("\n");
 
 // Waits until public DNS sends the domain to the zone, showing how to add the NS records
@@ -407,12 +405,6 @@ export async function deploy(options: DeployOptions): Promise<void> {
     ].join("\n"),
     "Deployed",
   );
-  p.note(connectSteps(config, String(outputs.laminar_url)), "Connect Tripwire");
-
-  const others = config.laminarUsers.slice(1);
-  p.outro(
-    data.stackEmpty && others.length > 0
-      ? `Done. Tripwire uses the same login as Laminar. ${others.join(", ")} also got AWS's email with a temporary password.`
-      : "Done. Tripwire uses the same login as Laminar.",
-  );
+  p.note(setupSteps(config, String(outputs.tripwire_url)), "Set up Tripwire");
+  p.outro("Done.");
 }
