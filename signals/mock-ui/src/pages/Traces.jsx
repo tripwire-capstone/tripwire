@@ -24,6 +24,7 @@ const PAGE_SIZE = 25;
 const DEFAULT_HOURS = 168; // the past 7 days, like the API's default
 const SEARCH_PAUSE_MS = 300; // search runs after a short pause in typing, not on every keystroke
 const SIGNAL_BADGES = 2; // badges shown in a row before "+N more"
+const CONVO_ID_CHARS = 13; // "convo-0af29b3…", as Raindrop abbreviates it
 const ICON = { size: 18, stroke: 1.6 };
 
 // An error shows as a red mark next to the time (no Status column).
@@ -34,7 +35,7 @@ const COLUMNS = [
   { key: 'signals', label: 'Signals', w: 220 },
   { key: 'name', label: 'Name' },
   { key: 'user', label: 'User' },
-  { key: 'session', label: 'Convo ID' },
+  { key: 'session', label: 'Convo ID', w: 160 },
 ];
 const HIDDEN_AT_FIRST = ['name', 'user', 'session'];
 
@@ -145,9 +146,14 @@ function Clipped({ text, lines = 2, mono = false }) {
 }
 
 function Cell({ column, trace, now, onConversation, onUser }) {
-  // A click on a user or conversation filters to it instead of opening the row.
-  const filterLink = (value, onClick) => (value ? (
-    <Anchor size="sm" ff="monospace" lineClamp={1} onClick={(e) => { e.stopPropagation(); onClick(value); }}>{value}</Anchor>
+  // A click on a user or conversation filters to it instead of opening the row. `short` abbreviates a
+  // long ID like Raindrop does ("convo-0af29b3…"); the full ID is in the tooltip.
+  const filterLink = (value, onClick, short) => (value ? (
+    <Tooltip label={value} withArrow disabled={!short || value.length <= short}>
+      <Anchor size="sm" ff="monospace" lineClamp={1} onClick={(e) => { e.stopPropagation(); onClick(value); }}>
+        {short ? shortId(value, short) : value}
+      </Anchor>
+    </Tooltip>
   ) : <Text size="sm" c="dimmed">—</Text>);
   switch (column) {
     case 'time':
@@ -164,7 +170,7 @@ function Cell({ column, trace, now, onConversation, onUser }) {
     case 'signals': return <SignalBadges signals={trace.signals} limit={SIGNAL_BADGES} />;
     case 'name': return <Clipped text={trace.name} lines={1} mono />;
     case 'user': return filterLink(trace.userId, onUser);
-    case 'session': return filterLink(trace.sessionId, onConversation);
+    case 'session': return filterLink(trace.sessionId, onConversation, CONVO_ID_CHARS);
     default: return null;
   }
 }
