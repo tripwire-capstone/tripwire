@@ -67,6 +67,9 @@ export const listTraces = (range, filters) => request("GET", `/traces?${query(ra
 export const getTrace = (id) => request("GET", `/traces/${id}`);
 // The Traces page by conversation. filters: { signals, user_id, q, offset, limit }. Returns { total, conversations }.
 export const listConversations = (range, filters) => request("GET", `/conversations?${query(range, filters)}`);
+// One whole conversation read live from Laminar: { session_id, turns: [{ trace_id, spans, ... }], earlier_turns_left_out }.
+export const getConversationSpans = (sessionId) =>
+  request("GET", `/conversations/spans?${query(null, { session_id: sessionId })}`);
 // One trace read live from Laminar, every span its events cited marked: same shape as getEventTrace.
 export const getTraceSpans = (id) => request("GET", `/traces/${id}/spans`);
 export const listClusters = (id, range) => request("GET", `/signals/${id}/clusters?${query(range)}`);

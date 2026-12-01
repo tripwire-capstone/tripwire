@@ -417,6 +417,23 @@ export const conversationPageFromApi = (page) => ({
   })),
 });
 
+// A whole conversation (GET /api/conversations/spans): each turn as traceFromApi's chat (null when
+// Laminar no longer has it), plus the conversation's cost and models.
+export function conversationSpansFromApi(c) {
+  const turns = c.turns.map((t) => {
+    const trace = t.spans.length ? traceFromApi({ laminar_trace_id: t.laminar_trace_id, spans: t.spans, earlier_turns: [] }) : null;
+    return { traceId: t.trace_id, laminarTraceId: t.laminar_trace_id, time: pageTime(t.started_at), chat: trace?.chat ?? null, totals: trace?.totals ?? null };
+  });
+  const spans = c.turns.flatMap((t) => t.spans);
+  return {
+    sessionId: c.session_id,
+    turns,
+    earlierLeftOut: c.earlier_turns_left_out,
+    cost: spans.some((s) => s.cost_usd != null) ? spans.reduce((n, s) => n + (s.cost_usd ?? 0), 0) : null,
+    models: [...new Set(spans.map((s) => s.model).filter(Boolean))],
+  };
+}
+
 export function traceFromApi(t) {
   const startOf = (s) => Date.parse(s.started_at);
   const t0 = Math.min(...t.spans.map(startOf));

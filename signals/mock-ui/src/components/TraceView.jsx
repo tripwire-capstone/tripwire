@@ -13,6 +13,7 @@ import { cssColor } from '../theme';
 // One trace, read live from Laminar: Transcript shows the turn as a chat; Steps shows every span with
 // timing. Spans a signal cited carry a red flag. Used by a signal's event panel (that event's evidence)
 // and the Traces page (every event's evidence on the trace). Moved from pages/TripwireDetail.jsx.
+// ConversationView draws a whole conversation the same way, one turn after another.
 
 function Label({ children }) {
   return <Text size="xs" c="dimmed" tt="uppercase" fw={600} mb={2} style={{ letterSpacing: '0.04em' }}>{children}</Text>;
@@ -115,6 +116,54 @@ function TranscriptView({ chat }) {
         {chat.items.map((item) => (item.kind === 'tool'
           ? <ToolCard key={item.id} tool={item} />
           : <Bubble key={item.id} flagged={item.flagged}>{item.text}</Bubble>))}
+      </Stack>
+    </Paper>
+  );
+}
+
+// ---- a whole conversation: every turn's chat in order (useConversationSpans), for the Traces page's
+// conversation panel. The system prompt shows once; each turn's cited messages and tools are flagged.
+
+export function ConversationView({ conversation: query }) {
+  const { data: conversation, error, loading, reload } = query;
+  if (loading) {
+    return (
+      <Stack gap={6}>
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} h={26} />)}
+        <Text size="xs" c="dimmed">Loading the conversation from Laminar…</Text>
+      </Stack>
+    );
+  }
+  if (error) {
+    return (
+      <Alert color="yellow" variant="light" icon={<IconAlertTriangle {...ICON} />} title="Couldn't load this conversation">
+        <Text size="sm" mb="sm">{error.message} The details above are still correct.</Text>
+        <Button size="xs" variant="light" leftSection={<IconRefresh {...ICON} />} onClick={reload}>Try again</Button>
+      </Alert>
+    );
+  }
+  if (!conversation) return null;
+  const system = conversation.turns.find((t) => t.chat?.system)?.chat.system;
+  return (
+    <Paper withBorder p="sm">
+      <Stack gap="sm">
+        {system && <Folder label="System prompt"><Code block style={{ whiteSpace: 'pre-wrap' }}>{system}</Code></Folder>}
+        {conversation.earlierLeftOut > 0 && (
+          <Text size="xs" c="dimmed">{plural(conversation.earlierLeftOut, 'earlier turn')} not shown (only the newest are loaded).</Text>
+        )}
+        {conversation.turns.map((turn, i) => (
+          <Stack key={turn.traceId} gap="sm">
+            {i > 0 && <Divider />}
+            {turn.chat ? (
+              <>
+                <Bubble user flagged={turn.chat.userFlagged}>{turn.chat.user}</Bubble>
+                {turn.chat.items.map((item) => (item.kind === 'tool'
+                  ? <ToolCard key={item.id} tool={item} />
+                  : <Bubble key={item.id} flagged={item.flagged}>{item.text}</Bubble>))}
+              </>
+            ) : <Text size="sm" c="dimmed">This turn is no longer in Laminar.</Text>}
+          </Stack>
+        ))}
       </Stack>
     </Paper>
   );

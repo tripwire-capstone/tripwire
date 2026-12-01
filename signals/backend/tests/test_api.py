@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from tripwire.api.app import app, get_judge, get_trace_fetcher
+from tripwire.api.app import app, get_conversation_fetcher, get_judge, get_trace_fetcher
 from tripwire.api.db import get_conn
 from tripwire.judge.laminar import LaminarUnavailable
 from tripwire.llm.prices import as_of as prices_as_of
@@ -1037,3 +1037,89 @@ def test_conversations_filter_search_range_and_paging(client, conn):
 def test_conversations_of_another_project_are_hidden(client, conn):
     add_trace(conn, session_id="convo-a")
     assert client.get("/api/conversations", headers=other_project(conn)).json()["total"] == 0
+
+
+# ------------------------------------------------------------------ one whole conversation
+
+def fake_conversation_fetch(outcome):
+    calls = []
+    def fetch(api_key, api_url, trace_ids, since):
+        calls.append((api_key, list(trace_ids)))
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome(trace_ids) if callable(outcome) else outcome
+    app.dependency_overrides[get_conversation_fetcher] = lambda: fetch
+    return calls
+
+
+def laminar_id_of(conn, trace_id):
+    return conn.execute("SELECT laminar_trace_id::text FROM traces WHERE id = %s", (trace_id,)).fetchone()[0]
+
+
+def spans_of(trace_ids):
+    """Each trace gets a root and an LLM span, named after its trace."""
+    out = []
+    for laminar_id in trace_ids:
+        for s in (span(f"root-{laminar_id}", ROOT, "DEFAULT"), span(f"llm-{laminar_id}", f"root-{laminar_id}", "LLM")):
+            out.append({**s, "trace_id": laminar_id})
+    return out, {}
+
+
+def test_conversation_spans_are_every_turn_oldest_first(client, conn, test_keys):
+    older = add_trace(conn, hours_ago=3, session_id="convo-a")
+    newer = add_trace(conn, hours_ago=2, session_id="convo-a")
+    add_trace(conn, hours_ago=1, session_id="convo-b")
+    calls = fake_conversation_fetch(spans_of)
+    r = client.get("/api/conversations/spans", params={"session_id": "convo-a"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert calls == [("env-laminar-key-0000", [laminar_id_of(conn, older), laminar_id_of(conn, newer)])]
+    assert [t["trace_id"] for t in body["turns"]] == [older, newer]
+    assert [s["name"] for s in body["turns"][0]["spans"]] == [f"root-{laminar_id_of(conn, older)}",
+                                                              f"llm-{laminar_id_of(conn, older)}"]
+    assert body["turns"][0]["spans"][0]["parent_span_id"] is None
+    assert body["earlier_turns_left_out"] == 0
+
+
+def test_conversation_spans_mark_each_turns_evidence(client, conn, test_keys):
+    signal = create(client).json()
+    flagged, _ = add_turn(conn, signal["version_id"], events=1)
+    conn.execute("UPDATE traces SET session_id = 'convo-a' WHERE laminar_trace_id = %s", (flagged,))
+    conn.execute("UPDATE signal_events SET span_ids = %s", ([f"llm-{flagged}"],))
+    quiet = add_trace(conn, session_id="convo-a")
+    fake_conversation_fetch(spans_of)
+    turns = client.get("/api/conversations/spans", params={"session_id": "convo-a"}).json()["turns"]
+    flags = {t["laminar_trace_id"]: [s["evidence"] for s in t["spans"]] for t in turns}
+    assert flags == {flagged: [False, True], laminar_id_of(conn, quiet): [False, False]}
+
+
+def test_conversation_spans_keep_the_newest_turns(client, conn, test_keys, monkeypatch):
+    monkeypatch.setattr("tripwire.api.app.MAX_CONVERSATION_TURNS", 2)
+    add_trace(conn, hours_ago=4, session_id="convo-a")
+    middle = add_trace(conn, hours_ago=3, session_id="convo-a")
+    newest = add_trace(conn, hours_ago=2, session_id="convo-a")
+    fake_conversation_fetch(spans_of)
+    body = client.get("/api/conversations/spans", params={"session_id": "convo-a"}).json()
+    assert [t["trace_id"] for t in body["turns"]] == [middle, newest]
+    assert body["earlier_turns_left_out"] == 1
+
+
+def test_conversation_spans_show_a_turn_laminar_no_longer_has_as_empty(client, conn, test_keys):
+    trace = add_trace(conn, session_id="convo-a")
+    fake_conversation_fetch(([], {}))
+    turns = client.get("/api/conversations/spans", params={"session_id": "convo-a"}).json()["turns"]
+    assert [(t["trace_id"], t["spans"]) for t in turns] == [(trace, [])]
+
+
+def test_conversation_spans_of_an_unknown_or_other_projects_conversation_are_404(client, conn, test_keys):
+    add_trace(conn, session_id="convo-a")
+    calls = fake_conversation_fetch(spans_of)
+    assert client.get("/api/conversations/spans", params={"session_id": "nope"}).status_code == 404
+    r = client.get("/api/conversations/spans", params={"session_id": "convo-a"}, headers=other_project(conn))
+    assert r.status_code == 404 and calls == []
+
+
+def test_conversation_spans_when_laminar_fails_is_502(client, conn, test_keys):
+    add_trace(conn, session_id="convo-a")
+    fake_conversation_fetch(LaminarUnavailable("Laminar returned HTTP 503"))
+    assert client.get("/api/conversations/spans", params={"session_id": "convo-a"}).status_code == 502

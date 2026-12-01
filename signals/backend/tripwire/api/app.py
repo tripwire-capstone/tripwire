@@ -1264,6 +1264,116 @@ def list_conversations(since: datetime | None = None, until: datetime | None = N
     return ConversationPage(total=total, conversations=[ConversationOut(**r) for r in page])
 
 
+# ---- one whole conversation, read live from Laminar in one query: every turn's spans, oldest turn first.
+
+MAX_CONVERSATION_TURNS = 50   # the newest turns of a longer conversation; the response says it was cut
+
+
+class ConversationTurnOut(BaseModel):
+    trace_id: int                 # Tripwire's, for links to the trace
+    laminar_trace_id: str
+    started_at: datetime
+    spans: list[TraceSpanOut]     # start-time order; empty if Laminar no longer has the trace
+
+
+class ConversationSpansOut(BaseModel):
+    session_id: str
+    turns: list[ConversationTurnOut]
+    earlier_turns_left_out: int   # turns older than the newest MAX_CONVERSATION_TURNS, not shown
+
+
+CONVERSATION_TRACES_SQL = """
+SELECT t.id, t.laminar_trace_id::text AS laminar_trace_id, t.started_at,
+       (SELECT coalesce(array_agg(DISTINCT span), '{}')
+        FROM signal_events e, unnest(e.span_ids) span WHERE e.trace_id = t.id) AS evidence_span_ids,
+       count(*) OVER () AS turns
+FROM traces t
+WHERE t.project_id = %s AND t.session_id = %s
+ORDER BY t.started_at DESC, t.id DESC
+LIMIT %s
+"""
+
+# The judge's span columns (judge/fetch.py SPANS_SQL), for several traces at once.
+CONVERSATION_SPANS_SQL = """
+SELECT trace_id, span_id, parent_span_id, name, span_type,
+       toString(start_time, 'UTC') AS started_utc,
+       toString(end_time, 'UTC') AS ended_utc,
+       input, output, status, events, model
+FROM spans
+WHERE trace_id IN {trace_ids:Array(UUID)}
+  AND start_time >= toDateTime64({since:String}, 6, 'UTC')
+ORDER BY start_time, span_id
+"""
+
+CONVERSATION_USAGE_SQL = """
+SELECT span_id, input_tokens, output_tokens, total_cost
+FROM spans
+WHERE trace_id IN {trace_ids:Array(UUID)}
+  AND start_time >= toDateTime64({since:String}, 6, 'UTC')
+"""
+
+
+async def _fetch_conversation(laminar, trace_ids, since):
+    deadline = asyncio.get_running_loop().time() + TRACE_FETCH_SECONDS
+    params = {"trace_ids": trace_ids,
+              "since": (since.astimezone(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S.%f")}
+    try:
+        spans = await laminar.query(CONVERSATION_SPANS_SQL, params, deadline=deadline)
+        try:
+            usage = await laminar.query(CONVERSATION_USAGE_SQL, params, deadline=deadline)
+        except LaminarUnavailable:
+            raise
+        except LaminarError as e:
+            log.warning("conversation: no token/cost columns (%s); showing it without them", e)
+            usage = []
+    finally:
+        await laminar.aclose()
+    return spans, {row["span_id"]: row for row in usage}
+
+
+def fetch_conversation(api_key, api_url, trace_ids, since):
+    """Every span of the given traces, and per-span usage, from Laminar in one go."""
+    return asyncio.run(_fetch_conversation(JudgeLaminarSQL(api_key, api_url), trace_ids, since))
+
+
+def get_conversation_fetcher():
+    """The Laminar fetch to call. Tests replace this with a fake."""
+    return fetch_conversation
+
+
+@app.get("/api/conversations/spans", response_model=ConversationSpansOut)
+def conversation_spans(session_id: str, conn=Depends(get_conn), project: Project = Depends(get_project),
+                       fetch=Depends(get_conversation_fetcher)):
+    """A whole conversation for the conversation panel: its newest MAX_CONVERSATION_TURNS turns, oldest
+    first, each with its spans and every span its events cited marked."""
+    traces = rows(conn, CONVERSATION_TRACES_SQL, (project.id, session_id, MAX_CONVERSATION_TURNS))
+    if not traces:
+        raise HTTPException(404, "conversation not found")
+    traces.reverse()
+    key = project_key(conn, project.id, "laminar")
+    if key.value is None:
+        raise HTTPException(503, f"This project has no {LABELS['laminar']} key yet.")
+    try:
+        spans, usage = fetch(key.value, project.api_url, [t["laminar_trace_id"] for t in traces],
+                             traces[0]["started_at"])
+    except (LaminarUnavailable, TimeoutError):
+        raise HTTPException(502, "Laminar didn't respond. Try again in a moment.")
+    except LaminarError as e:
+        raise HTTPException(502, f"Laminar refused the request ({e}). Check the project's Laminar key.")
+    by_trace = {}
+    for span in spans:
+        by_trace.setdefault(str(span["trace_id"]), []).append(span)
+    turns = []
+    for t in traces:
+        evidence = set(t["evidence_span_ids"])
+        turns.append(ConversationTurnOut(
+            trace_id=t["id"], laminar_trace_id=t["laminar_trace_id"], started_at=t["started_at"],
+            spans=[_span_out(s, usage.get(s["span_id"], {}), evidence)
+                   for s in by_trace.get(t["laminar_trace_id"], [])]))
+    return ConversationSpansOut(session_id=session_id, turns=turns,
+                                earlier_turns_left_out=max(0, traces[0]["turns"] - len(traces)))
+
+
 def own_trace(conn, project, trace_id):
     row = rows(conn, TRACE_COLUMNS + "FROM traces t WHERE t.id = %(id)s AND t.project_id = %(project)s",
                {"id": trace_id, "project": project.id})

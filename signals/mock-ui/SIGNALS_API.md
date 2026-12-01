@@ -5,7 +5,7 @@ Every page reads and writes real data from the Tripwire API. There is no fake da
 | Page | Real data | Still hidden |
 |---|---|---|
 | Home | Problem events by signal, top problem clusters, run cost, problem events over time, finished runs by outcome | "What visitors asked for" (not built yet: it reads a signal made from the Intent template) |
-| Traces | Placeholder for now (sidebar link and route exist). The API is ready: `useTraces` (`GET /api/traces`: previews, signals that fired, filters `signals` fired/none, `status`, `user_id`, `session_id`, `q`, paging), `useTrace` (`GET /api/traces/{id}`), `useTraceSpans` (`GET /api/traces/{id}/spans`, live from Laminar), `useConversations` (`GET /api/conversations`: the same traces grouped by session ID, with turns, first message and signals; traces with no session ID aren't grouped) | |
+| Traces | Placeholder for now (sidebar link and route exist). The API is ready: `useTraces` (`GET /api/traces`: previews, signals that fired, filters `signals` fired/none, `status`, `user_id`, `session_id`, `q`, paging), `useTrace` (`GET /api/traces/{id}`), `useTraceSpans` (`GET /api/traces/{id}/spans`, live from Laminar), `useConversations` (`GET /api/conversations`: the same traces grouped by session ID, with turns, first message and signals; traces with no session ID aren't grouped), `useConversationSpans` (`GET /api/conversations/spans?session_id=`: a whole conversation live from Laminar in one query, newest 50 turns, drawn by `ConversationView` in `components/TraceView.jsx`; remembered until reload) | |
 | Signals list | Signals, event, cluster and run counts, Activity sparkline, last event, on/off | Delete |
 | Signal page → Events | Cluster strip, chart by cluster, events with severity, fields and Laminar link; severity / cluster / search filters; paging | App versions |
 | Signal page → Runs | Runs with status, attempts, model, cost, error; status / source / outcome / search filters; chart of finished runs; paging | |
@@ -106,7 +106,7 @@ src/api/
   adapt.js      API responses -> the shapes the pages use, and form values / filters -> API parameters
   hooks.js      useSignals, useSignal, useEvents, useEventCounts, useRuns, useRunCounts, useClusters,
                 useOverview, useSettings, useTemplates, useEventTrace, useTraces, useTrace, useTraceSpans,
-                useConversations:
+                useConversations, useConversationSpans:
                 { data, error, loading, reload }
   actions.js    createSignal, editSignal, setActive, testRun: return the saved signal in page shape
   features.js   FEATURES flags for controls with no API yet

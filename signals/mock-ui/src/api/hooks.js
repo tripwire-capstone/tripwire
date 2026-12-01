@@ -18,6 +18,7 @@ import {
   tracePageFromApi,
   traceRowFromApi,
   conversationPageFromApi,
+  conversationSpansFromApi,
 } from "./adapt";
 
 // Loads data when the page opens or a dependency changes. Returns { data, error, loading, reload }.
@@ -161,6 +162,25 @@ function useLiveTrace(laminarTraceId, load, evidenceSpanIds) {
     return traceFromApi(withEvidence(trace, evidenceSpanIds));
   }, [laminarTraceId, (evidenceSpanIds ?? []).join(",")]);
 }
+
+// A whole conversation for the Traces page's conversation panel, or null when none is open. Remembered
+// like traces (until the page reloads); a conversation's evidence doesn't depend on where it's opened.
+const MAX_REMEMBERED_CONVERSATIONS = 20;
+const rememberedConversations = new Map();
+
+export const useConversationSpans = (sessionId) =>
+  useApi(async () => {
+    if (sessionId == null) return null;
+    let conversation = rememberedConversations.get(sessionId);
+    if (!conversation) {
+      conversation = await client.getConversationSpans(sessionId);
+      rememberedConversations.set(sessionId, conversation);
+      if (rememberedConversations.size > MAX_REMEMBERED_CONVERSATIONS) {
+        rememberedConversations.delete(rememberedConversations.keys().next().value);
+      }
+    }
+    return conversationSpansFromApi(conversation);
+  }, [sessionId]);
 
 // An event's trace for the event panel (`event` from useEvents), or null when no event is open.
 // reload() is "Try again".
