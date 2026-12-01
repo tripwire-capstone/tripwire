@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Anchor, Badge, Button, CloseButton, Drawer, Group, Menu, Pagination, Stack, Table, Text, TextInput,
-  Tooltip,
+  Alert, Anchor, Badge, Button, CloseButton, Drawer, Group, Menu, Pagination, SegmentedControl, Stack, Table, Text,
+  TextInput, Tooltip,
 } from '@mantine/core';
 import { IconAlertCircle, IconSearch } from '@tabler/icons-react';
-import { useTrace, useTraceSpans, useTraces } from '../api';
+import { useConversations, useTrace, useTraceSpans, useTraces } from '../api';
 import PageHeader from '../components/PageHeader';
 import TimeRangePicker from '../components/TimeRangePicker';
 import TraceView from '../components/TraceView';
@@ -18,7 +18,7 @@ import { SEVERITY_COLOR, cssColor } from '../theme';
 // Every trace the poller stored, so people rarely need Laminar's trace pages (SPEC.md, Traces).
 // Kept simple on purpose: one Filter button; the ID columns are narrow so the text keeps the room.
 // The list and its previews come from Tripwire's database; opening a trace reads it live from Laminar.
-// Address: /traces?trace=&session=&user=&signals=&pastHours=&pageNumber=
+// Address: /traces?view=conversations&trace=&session=&user=&signals=&pastHours=&pageNumber=
 
 const PAGE_SIZE = 25;
 const DEFAULT_HOURS = 168; // the past 7 days, like the API's default
@@ -50,6 +50,8 @@ const CHIPS = [
   { key: 'user', label: 'User' },
   { key: 'session', label: 'Conversation' },
 ];
+const CONVERSATION_CHIPS = CHIPS.filter((c) => c.key !== 'session');
+const VIEWS = [{ value: 'traces', label: 'All traces' }, { value: 'conversations', label: 'By conversation' }];
 
 // "Now" in the pages' time format (UTC, no zone). Read once, and again when Refresh is clicked.
 const currentTime = () => new Date().toISOString().slice(0, 19);
@@ -70,6 +72,34 @@ export default function Traces() {
     setParams(next);
   };
 
+  // All traces, or grouped by conversation (?view=conversations). Each list loads only its own data.
+  const view = params.get('view') === 'conversations' ? 'conversations' : 'traces';
+  const listProps = { params, update, range, now, q, page };
+
+  return (
+    <Stack gap="md">
+      <PageHeader title="Traces" description="Every message your agent answered. Open one to read the whole turn." />
+
+      <Group gap="sm">
+        <SegmentedControl value={view} data={VIEWS}
+          onChange={(v) => update({ view: v === 'traces' ? null : v, trace: null, session: null })} />
+        <TimeRangePicker defaultHours={DEFAULT_HOURS} now={now} />
+        <TextInput flex={1} miw={240} value={search}
+          placeholder={view === 'traces' ? 'Search messages, replies, users, IDs…' : 'Search conversations…'}
+          leftSection={<IconSearch size={14} stroke={ICON.stroke} />}
+          onChange={(e) => { setSearch(e.currentTarget.value); if (page) update({ pageNumber: null }); }} />
+        <Button variant="default" size="sm" onClick={() => setNow(currentTime())}>↻ Refresh</Button>
+      </Group>
+
+      <Toolbar params={params} update={update} chips={view === 'traces' ? CHIPS : CONVERSATION_CHIPS} />
+      {view === 'traces' ? <TraceList {...listProps} /> : <ConversationList {...listProps} />}
+    </Stack>
+  );
+}
+
+// ---------------------------------------------------------------- all traces
+
+function TraceList({ params, update, range, now, q, page }) {
   const filters = {
     signals: params.get('signals'), user_id: params.get('user'),
     session_id: params.get('session'), q, offset: page * PAGE_SIZE, limit: PAGE_SIZE,
@@ -77,7 +107,6 @@ export default function Traces() {
   const { data, error, loading } = useTraces(range, filters);
   const rows = data?.traces ?? [];
   const filtered = Boolean(filters.signals || filters.user_id || filters.session_id || q);
-  const columns = COLUMNS;
 
   // The open trace: its row from this page when it's here, else loaded on its own (e.g. from a link).
   const openId = params.get('trace');
@@ -88,39 +117,21 @@ export default function Traces() {
   const showConversation = (sessionId) => update({ session: sessionId, trace: null });
 
   return (
-    <Stack gap="md">
-      <PageHeader title="Traces" description="Every message your agent answered. Open one to read the whole turn." />
-
-      <Group gap="sm">
-        <TimeRangePicker defaultHours={DEFAULT_HOURS} now={now} />
-        <TextInput flex={1} miw={240} value={search} placeholder="Search messages, replies, users, IDs…"
-          leftSection={<IconSearch size={14} stroke={ICON.stroke} />}
-          onChange={(e) => { setSearch(e.currentTarget.value); if (page) update({ pageNumber: null }); }} />
-        <Button variant="default" size="sm" onClick={() => setNow(currentTime())}>↻ Refresh</Button>
-      </Group>
-
-      <Toolbar params={params} update={update} />
+    <>
       {error && <Alert color="red" title="Couldn't load traces">{error.message}</Alert>}
-
       <Table.ScrollContainer minWidth={760}>
         <Table highlightOnHover verticalSpacing="sm" layout="fixed">
           <Table.Thead>
-            <Table.Tr>{columns.map((c) => <Table.Th key={c.key} w={c.w}>{c.label}</Table.Th>)}</Table.Tr>
+            <Table.Tr>{COLUMNS.map((c) => <Table.Th key={c.key} w={c.w}>{c.label}</Table.Th>)}</Table.Tr>
           </Table.Thead>
           <Table.Tbody>
             {rows.length === 0 && (
-              <Table.Tr><Table.Td colSpan={columns.length}>
-                <Text ta="center" c="dimmed" py="md">
-                  {loading && !data ? 'Loading…'
-                    : !filtered ? `No traces in the last ${range.absolute ? 'selected range' : shortLabel(range.hours)}`
-                      : 'No traces match these filters'}
-                </Text>
-              </Table.Td></Table.Tr>
+              <EmptyRow columns={COLUMNS.length} loading={loading && !data} filtered={filtered} range={range} what="traces" />
             )}
             {rows.map((t) => (
               <Table.Tr key={t.id} onClick={() => update({ trace: String(t.id) })} style={{ cursor: 'pointer' }}
                 bg={String(t.id) === openId ? 'var(--mantine-color-dark-5)' : undefined}>
-                {columns.map((c) => (
+                {COLUMNS.map((c) => (
                   <Table.Td key={c.key}>
                     <Cell column={c.key} trace={t} now={now} onConversation={showConversation}
                       onUser={(userId) => update({ user: userId, trace: null })} />
@@ -135,7 +146,86 @@ export default function Traces() {
 
       <TraceDrawer opened={Boolean(openId)} trace={open} error={loaded.error} range={range} now={now}
         onClose={() => update({ trace: null })} onConversation={showConversation} />
-    </Stack>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- grouped by conversation
+// One row per conversation (session ID) with traces in the range. Clicking one shows its traces.
+
+const CONVERSATION_COLUMNS = [
+  { key: 'last', label: 'Last activity', w: 150 },
+  { key: 'session', label: 'Conversation', w: 170 },
+  { key: 'user', label: 'User', w: 160 },
+  { key: 'turns', label: 'Turns', w: 80 },
+  { key: 'first', label: 'First message' },
+  { key: 'signals', label: 'Signals', w: 220 },
+];
+
+function ConversationList({ params, update, range, now, q, page }) {
+  const filters = { signals: params.get('signals'), user_id: params.get('user'), q, offset: page * PAGE_SIZE, limit: PAGE_SIZE };
+  const { data, error, loading } = useConversations(range, filters);
+  const rows = data?.conversations ?? [];
+  const filtered = Boolean(filters.signals || filters.user_id || q);
+  const showConversation = (sessionId) => update({ view: null, session: sessionId });
+
+  return (
+    <>
+      {error && <Alert color="red" title="Couldn't load conversations">{error.message}</Alert>}
+      <Table.ScrollContainer minWidth={760}>
+        <Table highlightOnHover verticalSpacing="sm" layout="fixed">
+          <Table.Thead>
+            <Table.Tr>{CONVERSATION_COLUMNS.map((c) => <Table.Th key={c.key} w={c.w}>{c.label}</Table.Th>)}</Table.Tr>
+          </Table.Thead>
+          <Table.Tbody>
+            {rows.length === 0 && (
+              <EmptyRow columns={CONVERSATION_COLUMNS.length} loading={loading && !data} filtered={filtered} range={range}
+                what="conversations" />
+            )}
+            {rows.map((c) => (
+              <Table.Tr key={c.sessionId} onClick={() => showConversation(c.sessionId)} style={{ cursor: 'pointer' }}>
+                <Table.Td>
+                  <Tooltip label={formatTime(c.lastActivity)} withArrow>
+                    <Text size="sm" style={{ whiteSpace: 'nowrap' }}>{formatRelative(c.lastActivity, now)}</Text>
+                  </Tooltip>
+                </Table.Td>
+                <Table.Td>
+                  <Tooltip label={c.sessionId} withArrow disabled={c.sessionId.length <= CONVO_ID_CHARS}>
+                    <Text size="sm" ff="monospace" lineClamp={1}>{shortId(c.sessionId, CONVO_ID_CHARS)}</Text>
+                  </Tooltip>
+                </Table.Td>
+                <Table.Td>
+                  {c.userId ? (
+                    <Anchor size="sm" ff="monospace" lineClamp={1} title={c.userId}
+                      onClick={(e) => { e.stopPropagation(); update({ user: c.userId }); }}>
+                      {shortId(c.userId, USER_ID_CHARS)}
+                    </Anchor>
+                  ) : <Text size="sm" c="dimmed">—</Text>}
+                </Table.Td>
+                <Table.Td><Text size="sm">{c.traces}</Text></Table.Td>
+                <Table.Td><Clipped text={c.firstInput} /></Table.Td>
+                <Table.Td>
+                  <SignalBadges signals={c.signals} limit={SIGNAL_BADGES} />
+                </Table.Td>
+              </Table.Tr>
+            ))}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      <Paging total={data?.total ?? 0} page={page} update={update} />
+    </>
+  );
+}
+
+function EmptyRow({ columns, loading, filtered, range, what }) {
+  return (
+    <Table.Tr><Table.Td colSpan={columns}>
+      <Text ta="center" c="dimmed" py="md">
+        {loading ? 'Loading…'
+          : !filtered ? `No ${what} in the last ${range.absolute ? 'selected range' : shortLabel(range.hours)}`
+            : `No ${what} match these filters`}
+      </Text>
+    </Table.Td></Table.Tr>
   );
 }
 
@@ -192,9 +282,10 @@ function SignalBadges({ signals, limit, links }) {
   return (
     <Group gap={4}>
       {shown.map((s) => {
+        const events = s.eventIds?.length ?? s.events; // a trace's event IDs, or a conversation's count
         const badge = (
           <Badge key={s.signalId} color={SEVERITY_COLOR[s.severity]} variant="light" tt="none" maw={200}>
-            {s.name}{s.eventIds.length > 1 ? ` · ${s.eventIds.length}` : ''}
+            {s.name}{events > 1 ? ` · ${events}` : ''}
           </Badge>
         );
         return links ? (
@@ -212,8 +303,8 @@ function SignalBadges({ signals, limit, links }) {
 }
 
 // Filter (signals fired or not), plus the active filters as removable chips.
-function Toolbar({ params, update }) {
-  const active = CHIPS.filter((c) => params.get(c.key));
+function Toolbar({ params, update, chips }) {
+  const active = chips.filter((c) => params.get(c.key));
   return (
     <Group gap="xs">
       <Menu position="bottom-start" withinPortal>
