@@ -6,6 +6,7 @@ import Home from './pages/Home';
 import TripwireList from './pages/TripwireList';
 import NewTripwire from './pages/NewTripwire';
 import TripwireDetail from './pages/TripwireDetail';
+import Traces from './pages/Traces';
 import NotFound from './pages/NotFound';
 import Settings from './pages/Settings';
 import Members from './pages/Members';
@@ -31,6 +32,7 @@ export default function App() {
             <Route path="signals" element={<TripwireList />} />
             <Route path="signals/new" element={<NewTripwire />} />
             <Route path="signals/:id" element={<TripwireDetail />} />
+            <Route path="traces" element={<Traces />} />
             <Route path="members" element={<Members />} />
             <Route path="settings" element={<Settings />} />
             {/* dev view: developer-only page, no sidebar link */}
