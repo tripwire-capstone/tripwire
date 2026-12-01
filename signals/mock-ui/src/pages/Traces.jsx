@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Anchor, Badge, Button, Checkbox, CloseButton, Drawer, Group, Menu, Pagination, Stack, Table, Text, TextInput,
+  Alert, Anchor, Badge, Button, CloseButton, Drawer, Group, Menu, Pagination, Stack, Table, Text, TextInput,
   Tooltip,
 } from '@mantine/core';
 import { IconAlertCircle, IconSearch } from '@tabler/icons-react';
@@ -16,7 +16,7 @@ import { rangeFromParams, shortLabel } from '../components/timeRange';
 import { SEVERITY_COLOR, cssColor } from '../theme';
 
 // Every trace the poller stored, so people rarely need Laminar's trace pages (SPEC.md, Traces).
-// Kept simple on purpose: four columns, filters behind one button, the rest under Columns.
+// Kept simple on purpose: one Filter button; the ID columns are narrow so the text keeps the room.
 // The list and its previews come from Tripwire's database; opening a trace reads it live from Laminar.
 // Address: /traces?trace=&session=&user=&signals=&status=&pastHours=&pageNumber=
 
@@ -39,7 +39,6 @@ const COLUMNS = [
   { key: 'user', label: 'User', w: 160 },
   { key: 'session', label: 'Convo ID', w: 170 },
 ];
-const HIDDEN_AT_FIRST = ['name', 'user', 'session'];
 
 // The Filter button's choices. User and conversation are set by clicking one in a row or the panel.
 const FILTERS = [
@@ -60,7 +59,6 @@ export default function Traces() {
   const [now, setNow] = useState(currentTime);
   const [search, setSearch] = useState('');
   const [q] = useDebouncedValue(search.trim(), SEARCH_PAUSE_MS);
-  const [hidden, setHidden] = useState(HIDDEN_AT_FIRST);
   const range = rangeFromParams(params, now, DEFAULT_HOURS);
   const page = Math.max(0, Number(params.get('pageNumber')) || 0);
 
@@ -79,7 +77,7 @@ export default function Traces() {
   const { data, error, loading } = useTraces(range, filters);
   const rows = data?.traces ?? [];
   const filtered = Boolean(filters.signals || filters.status || filters.user_id || filters.session_id || q);
-  const columns = COLUMNS.filter((c) => !hidden.includes(c.key));
+  const columns = COLUMNS;
 
   // The open trace: its row from this page when it's here, else loaded on its own (e.g. from a link).
   const openId = params.get('trace');
@@ -101,7 +99,7 @@ export default function Traces() {
         <Button variant="default" size="sm" onClick={() => setNow(currentTime())}>↻ Refresh</Button>
       </Group>
 
-      <Toolbar params={params} update={update} hidden={hidden} setHidden={setHidden} />
+      <Toolbar params={params} update={update} />
       {error && <Alert color="red" title="Couldn't load traces">{error.message}</Alert>}
 
       <Table.ScrollContainer minWidth={760}>
@@ -213,8 +211,8 @@ function SignalBadges({ signals, limit, links }) {
   );
 }
 
-// Filter (signals fired or not, status) · Columns, plus the active filters as removable chips.
-function Toolbar({ params, update, hidden, setHidden }) {
+// Filter (signals fired or not, status), plus the active filters as removable chips.
+function Toolbar({ params, update }) {
   const active = CHIPS.filter((c) => params.get(c.key));
   return (
     <Group gap="xs">
@@ -226,17 +224,6 @@ function Toolbar({ params, update, hidden, setHidden }) {
               <Menu.Label>{f.label}</Menu.Label>
               {f.options.map((o) => <Menu.Item key={o.value} onClick={() => update({ [f.key]: o.value })}>{o.label}</Menu.Item>)}
             </div>
-          ))}
-        </Menu.Dropdown>
-      </Menu>
-      <Menu position="bottom-start" closeOnItemClick={false} withinPortal>
-        <Menu.Target><Button variant="default" size="xs">Columns</Button></Menu.Target>
-        <Menu.Dropdown>
-          {COLUMNS.map((c) => (
-            <Menu.Item key={c.key}>
-              <Checkbox size="xs" label={c.label} checked={!hidden.includes(c.key)}
-                onChange={() => setHidden(hidden.includes(c.key) ? hidden.filter((k) => k !== c.key) : [...hidden, c.key])} />
-            </Menu.Item>
           ))}
         </Menu.Dropdown>
       </Menu>
