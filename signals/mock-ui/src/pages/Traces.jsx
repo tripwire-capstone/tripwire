@@ -25,6 +25,7 @@ const DEFAULT_HOURS = 168; // the past 7 days, like the API's default
 const SEARCH_PAUSE_MS = 300; // search runs after a short pause in typing, not on every keystroke
 const SIGNAL_BADGES = 2; // badges shown in a row before "+N more"
 const CONVO_ID_CHARS = 13; // "convo-0af29b3…", as Raindrop abbreviates it
+const USER_ID_CHARS = 14; // fits the narrow User column ("visitor-s0001" whole)
 const ICON = { size: 18, stroke: 1.6 };
 
 // An error shows as a red mark next to the time (no Status column).
@@ -33,9 +34,10 @@ const COLUMNS = [
   { key: 'input', label: 'Input' },
   { key: 'output', label: 'Output' },
   { key: 'signals', label: 'Signals', w: 220 },
-  { key: 'name', label: 'Name' },
-  { key: 'user', label: 'User' },
-  { key: 'session', label: 'Convo ID', w: 160 },
+  // Narrow, so Input and Output keep the room: long values are clipped (full value on hover).
+  { key: 'name', label: 'Name', w: 120 },
+  { key: 'user', label: 'User', w: 130 },
+  { key: 'session', label: 'Convo ID', w: 140 },
 ];
 const HIDDEN_AT_FIRST = ['name', 'user', 'session'];
 
@@ -142,7 +144,7 @@ export default function Traces() {
 // A preview or an ID, or "—" when there's none (traces from before previews, or the app sent nothing).
 function Clipped({ text, lines = 2, mono = false }) {
   if (!text) return <Text size="sm" c="dimmed">—</Text>;
-  return <Text size="sm" lineClamp={lines} ff={mono ? 'monospace' : undefined} style={{ wordBreak: 'break-word' }}>{text}</Text>;
+  return <Text size="sm" lineClamp={lines} ff={mono ? 'monospace' : undefined} title={text} style={{ wordBreak: 'break-word' }}>{text}</Text>;
 }
 
 function Cell({ column, trace, now, onConversation, onUser }) {
@@ -169,7 +171,7 @@ function Cell({ column, trace, now, onConversation, onUser }) {
     case 'output': return <Clipped text={trace.outputPreview} />;
     case 'signals': return <SignalBadges signals={trace.signals} limit={SIGNAL_BADGES} />;
     case 'name': return <Clipped text={trace.name} lines={1} mono />;
-    case 'user': return filterLink(trace.userId, onUser);
+    case 'user': return filterLink(trace.userId, onUser, USER_ID_CHARS);
     case 'session': return filterLink(trace.sessionId, onConversation, CONVO_ID_CHARS);
     default: return null;
   }
