@@ -13,7 +13,7 @@
   - **By conversation:** one row per conversation. Clicking one opens a panel with the whole chat, its facts and its signals.
 
 ## Big changes
-- **Database:** `traces` gets four new columns: `name`, `user_id`, `input_preview`, `output_preview` (migration `20261201130000_trace_previews.sql`). That's about 340 bytes per trace, roughly 1% of what Laminar stores.
+- **Database:** `traces` gets four new columns: `name`, `user_id`, `input_preview`, `output_preview` (migration `20261201140000_trace_previews.sql`). That's about 340 bytes per trace, roughly 1% of what Laminar stores.
 - **Workers:** only the poller changed (`poller/poll.py` and the new `poller/preview.py`). Runner, clusterer and notifier are untouched.
 - **New API routes** (`api/app.py`):
   - `GET /api/traces`, `/api/traces/{id}` and `/api/traces/{id}/spans`
@@ -46,7 +46,7 @@
 ## Trying it locally
 1. `git fetch origin && git switch traces-tab-page`
 2. Apply the new migration to your local database, e.g.
-   `docker exec -i backend-db-1 psql -U tripwire -d tripwire < signals/backend/migrations/20261201130000_trace_previews.sql`
+   `docker exec -i backend-db-1 psql -U tripwire -d tripwire < signals/backend/migrations/20261201140000_trace_previews.sql`
    (also `20261201120000_llm_usage.sql` from #59 if you don't have it), or reset it with `docker compose down -v`.
 3. `docker compose up -d --build` in `signals/backend`, then `npm run dev` in `signals/mock-ui`.
 4. Send traffic from park-traffic or tau-bench, then open **Traces** in the sidebar. Traces from before the migration show "—" for their previews.
