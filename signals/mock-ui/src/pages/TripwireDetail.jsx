@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { useDebouncedValue } from '@mantine/hooks';
-import { Link, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Anchor, Badge, Box, Breadcrumbs, Button, Checkbox, CloseButton, Drawer, Group, Kbd, Menu, Pagination, Paper,
+  Alert, Anchor, Badge, Breadcrumbs, Button, Checkbox, CloseButton, Group, Kbd, Menu, Pagination, Paper,
   SegmentedControl, Stack, Table, Text, TextInput, Title, Tooltip, UnstyledButton,
 } from '@mantine/core';
 import {
-  FEATURES, editSignal, setActive, testRun, useClusters, useEventCounts, useEventTrace, useEvents, useRunCounts, useRuns,
+  FEATURES, editSignal, setActive, testRun, useClusters, useEvent, useEventCounts, useEvents, useRunCounts, useRuns,
   useSignal, useVersions,
 } from '../api';
 import { SeverityBadge, KindBadge, StatusBadge } from '../components/Badges';
@@ -15,7 +15,7 @@ import { TimeBarChart } from '../components/Charts';
 import TimeRangePicker from '../components/TimeRangePicker';
 import PageHeader from '../components/PageHeader';
 import TripwireForm from '../components/TripwireForm';
-import TraceView from '../components/TraceView';
+import EventPanel from '../components/EventPanel';
 import SignalVersions from '../components/SignalVersions';
 import { useOpenAIKeyGate } from '../components/OpenAIKeyGate';
 import { formatTime, formatRelative, formatCost, shortId, plural } from '../components/format';
@@ -47,6 +47,12 @@ export default function TripwireDetail() {
   // Turning a signal on needs the OpenAI key first.
   const { settings } = useOutletContext();
   const { requireOpenAI, modal } = useOpenAIKeyGate(settings);
+  // Opened from a panel on the Traces page: a link back to it. Read once, since changing a tab or the
+  // time range here drops the router state. Kept with its signal's ID: moving to another signal reuses
+  // this page, and the link mustn't follow.
+  const location = useLocation();
+  const [back] = useState(() => ({ id, to: location.state?.backTo ?? null }));
+  const backTo = back.id === id ? back.to : null;
 
   if (!tripwire && loading) return <Text c="dimmed">Loading…</Text>;
   if (!tripwire && (error?.status === 404 || error?.status === 422)) {
@@ -103,6 +109,7 @@ export default function TripwireDetail() {
 
   return (
     <Stack gap="md">
+      {backTo && <Anchor component={Link} to={backTo} size="sm">← Back to Traces</Anchor>}
       <Stack gap={4}>
         <Group justify="space-between">
           <Group gap="xs" align="baseline">
@@ -213,7 +220,10 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
   const [hidden, setHidden] = useState(['model']); // Model starts hidden: usually the same on every row
   const columns = allColumns.filter((c) => !hidden.includes(c.key));
   const openEventId = params.get('event');
-  const openEvent = pageRows.find((e) => String(e.id) === openEventId) ?? null;
+  // The open event: its row from this page when it's here, else loaded on its own (e.g. from a link).
+  const openRow = pageRows.find((e) => String(e.id) === openEventId) ?? null;
+  const loadedEvent = useEvent(openEventId && !openRow ? openEventId : null);
+  const openEvent = openRow ?? loadedEvent.data;
 
   const filterGroups = [
     { key: 'severity', label: 'Severity', options: SEVERITIES },
@@ -273,7 +283,8 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
       </Table.ScrollContainer>
       <Paging total={total} page={page} update={update} />
 
-      <EventDrawer tripwire={tripwire} event={openEvent} now={now} update={update} />
+      <EventPanel opened={Boolean(openEventId)} event={openEvent} error={loadedEvent.error} now={now}
+        fields={openEvent?.fields ?? tripwire.payloadFields.map((f) => f.name)} onClose={() => update({ event: null, pageNumber: undefined })} />
     </Stack>
   );
 }
@@ -532,49 +543,4 @@ function Paging({ total, page, update }) {
       <Pagination size="sm" total={pages} value={page + 1} onChange={(p) => update({ pageNumber: String(p - 1) })} />
     </Group>
   );
-}
-
-// Side panel for one event: its fields, its trace with evidence, and ids.
-function EventDrawer({ tripwire, event, now, update }) {
-  return (
-    <Drawer opened={Boolean(event)} onClose={() => update({ event: null, pageNumber: undefined })} position="right" size="lg"
-      title={<Group gap="xs"><Text fw={600}>Event</Text>{event && <SeverityBadge severity={event.severity} />}</Group>}>
-      {event && (
-        <Stack gap="md">
-          <Text size="sm" c="dimmed">{formatTime(event.time)} · {formatRelative(event.time, now)}</Text>
-
-          {tripwire.payloadFields.map((f) => (
-            <Box key={f.name}>
-              <Label>{f.name}</Label>
-              <Text size="sm">{String(event.payload[f.name] ?? '—')}</Text>
-            </Box>
-          ))}
-
-          <Box>
-            <Label>Trace</Label>
-            <EventTrace event={event} />
-          </Box>
-
-          <Table verticalSpacing={4}>
-            <Table.Tbody>
-              {[['Event ID', event.id], ['Run ID', event.runId], ['Trace ID', event.traceId],
-                ['Session', event.conversationId ?? '—'], ['Evidence', event.evidenceLabels.join(', ') || '—'],
-                ['Signal version', event.versionNumber]].map(([k, v]) => (
-                <Table.Tr key={k}><Table.Td><Text size="xs" c="dimmed">{k}</Text></Table.Td><Table.Td><Text size="xs" ff="monospace">{v}</Text></Table.Td></Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-        </Stack>
-      )}
-    </Drawer>
-  );
-}
-
-// The event's trace, read live from Laminar when the panel opens, with this event's evidence flagged.
-function EventTrace({ event }) {
-  return <TraceView trace={useEventTrace(event)} laminarUrl={event.laminarUrl} />;
-}
-
-function Label({ children }) {
-  return <Text size="xs" c="dimmed" tt="uppercase" fw={600} mb={2} style={{ letterSpacing: '0.04em' }}>{children}</Text>;
 }

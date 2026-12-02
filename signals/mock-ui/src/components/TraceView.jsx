@@ -32,7 +32,7 @@ const Failed = () => <IconAlertCircle {...ICON} color={cssColor('red.5')} style=
 // `trace` is what useEventTrace or useTraceSpans returns ({ data, error, loading, reload }). Each place
 // picks how much to show: `views` (which of Transcript and Steps, the first one opens) and `summary`
 // (the steps · seconds · tokens · cost line). The defaults show everything.
-export default function TraceView({ trace: query, laminarUrl, views = ['transcript', 'steps'], summary = true }) {
+export default function TraceView({ trace: query, views = ['transcript', 'steps'], summary = true }) {
   const { data: trace, error, loading, reload } = query;
   const [view, setView] = useState(views[0]);
 
@@ -50,7 +50,6 @@ export default function TraceView({ trace: query, laminarUrl, views = ['transcri
         <Text size="sm" mb="sm">{error.message} The details above are still correct.</Text>
         <Group gap="sm">
           <Button size="xs" variant="light" leftSection={<IconRefresh {...ICON} />} onClick={reload}>Try again</Button>
-          {laminarUrl && <Anchor size="xs" href={laminarUrl} target="_blank" rel="noreferrer">Open in Laminar ↗</Anchor>}
         </Group>
       </Alert>
     );

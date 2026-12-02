@@ -892,6 +892,31 @@ def test_event_trace_marks_evidence_errors_and_usage(client, conn, test_keys):
     assert body["earlier_turns"] == [{"input": "hi", "output": "hello"}]
 
 
+def test_one_event_has_its_signal_and_its_versions_fields(client, conn):
+    signal = create(client).json()
+    laminar_id, run_id = add_turn(conn, signal["version_id"], events=1, severity="critical",
+                                  payload={"claim": "Half Dome is 9,000 m", "kind": "number"})
+    event_id = conn.execute("SELECT id FROM signal_events WHERE run_id = %s", (run_id,)).fetchone()[0]
+    r = client.get(f"/api/events/{event_id}")
+    assert r.status_code == 200, r.text
+    e = r.json()
+    assert (e["id"], e["signal_id"], e["signal_name"], e["severity"]) == (
+        event_id, signal["id"], "Made-up facts", "critical")
+    assert e["fields"] == ["claim", "kind"] and e["payload"]["claim"] == "Half Dome is 9,000 m"
+    assert (e["laminar_trace_id"], e["run_id"], e["version_number"]) == (laminar_id, run_id, 1)
+    # the same event as in its signal's events list
+    listed_event = client.get(f"/api/signals/{signal['id']}/events").json()["events"][0]
+    assert {k: v for k, v in e.items() if k not in ("signal_id", "signal_name", "fields")} == listed_event
+
+
+def test_one_event_unknown_or_in_another_project_is_404(client, conn):
+    signal = create(client).json()
+    _, run_id = add_turn(conn, signal["version_id"], events=1)
+    event_id = conn.execute("SELECT id FROM signal_events WHERE run_id = %s", (run_id,)).fetchone()[0]
+    assert client.get("/api/events/999999").status_code == 404
+    assert client.get(f"/api/events/{event_id}", headers=other_project(conn)).status_code == 404
+
+
 def test_event_trace_for_an_unknown_event_is_404(client):
     fake_fetch((SPANS, [], {}))
     assert client.get("/api/events/999999/trace").status_code == 404

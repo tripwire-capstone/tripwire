@@ -19,6 +19,7 @@ export {
   useTraces,
   useTraceCounts,
   useTrace,
+  useEvent,
   useTraceSpans,
   useConversations,
   useConversationSpans,

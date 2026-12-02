@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { useDebouncedValue } from '@mantine/hooks';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Alert, Anchor, Badge, Box, Button, CloseButton, Drawer, Group, Menu, Pagination, SegmentedControl, Stack, Table, Text,
   TextInput, Tooltip,
 } from '@mantine/core';
 import { IconAlertCircle, IconSearch } from '@tabler/icons-react';
-import { useConversationSpans, useConversations, useTrace, useTraceCounts, useTraceSpans, useTraces } from '../api';
+import { useConversationSpans, useConversations, useEvent, useTrace, useTraceCounts, useTraceSpans, useTraces } from '../api';
 import PageHeader from '../components/PageHeader';
 import TimeRangePicker from '../components/TimeRangePicker';
+import EventPanel from '../components/EventPanel';
 import { TraceCountChart } from '../components/Charts';
 import TraceView, { ConversationView } from '../components/TraceView';
 import { formatCost, formatTime, formatRelative, plural, shortId } from '../components/format';
@@ -20,7 +21,8 @@ import { SEVERITY_COLOR, cssColor } from '../theme';
 // Kept simple on purpose: one Filter button; the ID columns are narrow so the text keeps the room.
 // The list and its previews come from Tripwire's database; opening a trace reads it live from Laminar.
 // Code says "conversation" where the UI says "session" (the glossary's word for one whole chat).
-// Address: /traces?view=sessions&conversation=&trace=&session=&user=&signals=&pastHours=&pageNumber=
+// Address: /traces?view=sessions&conversation=&trace=&event=&session=&user=&signals=&pastHours=&pageNumber=
+// With `trace` open, `event` or `conversation` opens a second panel on top of the trace panel.
 
 const PAGE_SIZE = 25;
 const DEFAULT_HOURS = 168; // the past 7 days, like the API's default
@@ -116,9 +118,19 @@ function TraceList({ params, update, range, now, q, page }) {
   const loaded = useTrace(openId && !openRow ? openId : null);
   const open = openRow ?? loaded.data;
 
+  // The trace panel opens one more panel on top of itself: one of its events ("Events on this trace")
+  // or its whole session ("whole session"). Escape and clicks outside close the top panel first.
+  const eventId = openId ? params.get('event') : null;
+  const event = useEvent(eventId);
+  const sessionOnTop = openId ? params.get('conversation') : null;
+  const onTop = { zIndex: 300 };
+  // While a panel is on top, the trace panel leaves scroll locking to it: only the newest lock lets its
+  // panel scroll, and when both open at once (e.g. browser Back) the trace panel's could win.
+  const backHere = useBackHere();
+  const traceSizing = eventId || sessionOnTop ? { closeOnEscape: false, trapFocus: false, lockScroll: false } : {};
+
   const showConversation = (sessionId) => update({ session: sessionId, trace: null });
-  // "whole session" in a trace's panel opens the session panel (By session).
-  const openConversation = (sessionId) => update({ view: 'sessions', conversation: sessionId, trace: null, session: null });
+  const closeTrace = () => update({ trace: null, event: null, conversation: null });
 
   return (
     <>
@@ -135,7 +147,7 @@ function TraceList({ params, update, range, now, q, page }) {
               <EmptyRow columns={COLUMNS.length} loading={loading && !data} filtered={filtered} range={range} what="traces" />
             )}
             {rows.map((t) => (
-              <Table.Tr key={t.id} onClick={() => update({ trace: String(t.id) })} style={{ cursor: 'pointer' }}
+              <Table.Tr key={t.id} onClick={() => update({ trace: String(t.id), event: null, conversation: null })} style={{ cursor: 'pointer' }}
                 bg={String(t.id) === openId ? 'var(--mantine-color-dark-5)' : undefined}>
                 {COLUMNS.map((c) => (
                   <Table.Td key={c.key}>
@@ -150,8 +162,20 @@ function TraceList({ params, update, range, now, q, page }) {
       </Table.ScrollContainer>
       <Paging total={data?.total ?? 0} page={page} update={update} />
 
-      <TraceDrawer opened={Boolean(openId)} trace={open} error={loaded.error} range={range} now={now}
-        onClose={() => update({ trace: null })} onConversation={openConversation} />
+      <TraceDrawer opened={Boolean(openId)} trace={open} error={loaded.error} now={now}
+        onClose={closeTrace} onConversation={(sessionId) => update({ conversation: sessionId, event: null })}
+        onEvent={(id) => update({ event: String(id), conversation: null })} {...traceSizing} />
+      {openId && (
+        <EventPanel opened={Boolean(eventId)} event={event.data} error={event.error} fields={event.data?.fields ?? []}
+          now={now} signalName={event.data?.signalName}
+          signalUrl={event.data && tripwireUrl(event.data.tripwireId, { eventId: event.data.id, range })}
+          linkState={backHere} onClose={() => update({ event: null })} {...onTop} />
+      )}
+      {sessionOnTop && (
+        <LookedUpConversation sessionId={sessionOnTop} range={range} now={now} {...onTop}
+          onClose={() => update({ conversation: null })}
+          onShowTraces={(sessionId) => update({ trace: null, event: null, conversation: null, session: sessionId })} />
+      )}
     </>
   );
 }
@@ -304,9 +328,9 @@ function EventDots({ events }) {
   );
 }
 
-// "Events on this trace" in the trace panel: each event's severity, signal, and a link to it on the
-// signal's page (same tab).
-function TraceEvents({ events, range }) {
+// "Events on this trace" in the trace panel: each event's severity, signal, and a link that opens it in
+// a second panel.
+function TraceEvents({ events, onOpen }) {
   return (
     <Stack gap={4}>
       <Text size="xs" c="dimmed" tt="uppercase" fw={600}>Events on this trace</Text>
@@ -314,8 +338,7 @@ function TraceEvents({ events, range }) {
         <Group key={e.id} gap="xs" wrap="nowrap">
           <Badge size="sm" variant="light" color={SEVERITY_COLOR[e.severity]}>{e.severity}</Badge>
           <Text size="sm" lineClamp={1}>{e.signal}</Text>
-          <Anchor component={Link} size="xs" ml="auto" style={{ whiteSpace: 'nowrap' }}
-            to={tripwireUrl(e.signalId, { eventId: e.id, range })}>Open event {e.id}</Anchor>
+          <Anchor size="xs" ml="auto" style={{ whiteSpace: 'nowrap' }} onClick={() => onOpen(e.id)}>Open event {e.id}</Anchor>
         </Group>
       ))}
     </Stack>
@@ -354,13 +377,14 @@ function SignalBadges({ signals, limit, links }) {
       {shown.map((s) => {
         const events = s.eventIds?.length ?? s.events; // a trace's event IDs, or a conversation's count
         const badge = (
-          <Badge key={s.signalId} color={SEVERITY_COLOR[s.severity]} variant="light" tt="none" maw={200}>
+          <Badge key={s.signalId} color={SEVERITY_COLOR[s.severity]} variant="light" tt="none" maw={200}
+            style={links ? { cursor: 'pointer' } : undefined}>
             {s.name}{events > 1 ? ` · ${events}` : ''}
           </Badge>
         );
         return links ? (
           <Anchor key={s.signalId} component={Link} underline="never" onClick={(e) => e.stopPropagation()}
-            to={tripwireUrl(s.signalId, { eventId: s.eventIds?.[0], range: links.range })}>{badge}</Anchor>
+            to={tripwireUrl(s.signalId, { eventId: s.eventIds?.[0], range: links.range })} state={links.state}>{badge}</Anchor>
         ) : badge;
       })}
       {rest > 0 && (
@@ -415,9 +439,9 @@ function Paging({ total, page, update }) {
 
 // The open trace: one line of time · user · conversation, the signals that fired (each opens its event),
 // then the trace itself, read live from Laminar (Transcript first; Steps one click away).
-function TraceDrawer({ opened, trace, error, range, now, onClose, onConversation }) {
+function TraceDrawer({ opened, trace, error, now, onClose, onConversation, onEvent, ...drawer }) {
   return (
-    <Drawer opened={opened} onClose={onClose} position="right" size="lg"
+    <Drawer opened={opened} onClose={onClose} position="right" size="lg" {...drawer}
       title={<Group gap="xs"><Text fw={600}>Trace</Text>{trace?.status === 'error' && <ErrorMark />}</Group>}>
       {!trace && error && <Alert color="red" title="Couldn't open this trace">{error.message}</Alert>}
       {!trace && !error && <Text size="sm" c="dimmed">Loading…</Text>}
@@ -432,7 +456,7 @@ function TraceDrawer({ opened, trace, error, range, now, onClose, onConversation
               </Text>
             )}
           </Group>
-          {trace.events.length > 0 && <TraceEvents events={trace.events} range={range} />}
+          {trace.events.length > 0 && <TraceEvents events={trace.events} onOpen={onEvent} />}
           <OpenTrace trace={trace} />
         </Stack>
       )}
@@ -441,7 +465,7 @@ function TraceDrawer({ opened, trace, error, range, now, onClose, onConversation
 }
 
 function OpenTrace({ trace }) {
-  return <TraceView trace={useTraceSpans(trace)} laminarUrl={trace.laminarUrl} />;
+  return <TraceView trace={useTraceSpans(trace)} />;
 }
 
 function LookedUpConversation({ sessionId, range, ...drawer }) {
@@ -452,7 +476,8 @@ function LookedUpConversation({ sessionId, range, ...drawer }) {
 
 // A whole conversation: its facts, the signals that fired in it, then every turn read live from Laminar.
 // `conversation` is its list row (just { sessionId } until a looked-up row arrives).
-function ConversationDrawer({ conversation, range, now, onClose, onShowTraces }) {
+function ConversationDrawer({ conversation, range, now, onClose, onShowTraces, ...drawer }) {
+  const backHere = useBackHere();
   const spans = useConversationSpans(conversation?.sessionId ?? null);
   const loaded = spans.data;
   const c = conversation;
@@ -468,7 +493,7 @@ function ConversationDrawer({ conversation, range, now, onClose, onShowTraces })
     ['Session', c.sessionId],
   ] : [];
   return (
-    <Drawer opened={Boolean(c)} onClose={onClose} position="right" size="xl" title={<Text fw={600}>Session</Text>}>
+    <Drawer opened={Boolean(c)} onClose={onClose} position="right" size="xl" {...drawer} title={<Text fw={600}>Session</Text>}>
       {c && (
         <Stack gap="md">
           <Table verticalSpacing={4} withRowBorders={false}>
@@ -485,7 +510,7 @@ function ConversationDrawer({ conversation, range, now, onClose, onShowTraces })
           {c.signals?.length > 0 && (
             <Stack gap={4}>
               <Text size="xs" c="dimmed">{plural(c.signals.length, 'signal')} fired · click one to open the signal</Text>
-              <SignalBadges signals={c.signals} links={{ range }} />
+              <SignalBadges signals={c.signals} links={{ range, state: backHere }} />
             </Stack>
           )}
           <Anchor size="sm" onClick={() => onShowTraces(c.sessionId)}>Show its traces one by one</Anchor>
@@ -494,6 +519,13 @@ function ConversationDrawer({ conversation, range, now, onClose, onShowTraces })
       )}
     </Drawer>
   );
+}
+
+// Router state for links that leave this page: the signal page shows "← Back to Traces" to this exact
+// address, so the same trace, panels and filters reopen.
+function useBackHere() {
+  const { pathname, search } = useLocation();
+  return { backTo: pathname + search };
 }
 
 const toTime = (pageIso) => Date.parse(`${pageIso}Z`);

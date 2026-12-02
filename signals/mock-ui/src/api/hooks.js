@@ -3,6 +3,7 @@ import * as client from "./client";
 import {
   clustersFromApi,
   eventCountsFromApi,
+  eventDetailFromApi,
   eventPageFromApi,
   overviewFromApi,
   runCountsFromApi,
@@ -198,6 +199,10 @@ export const useConversationSpans = (sessionId) =>
     }
     return conversationSpansFromApi(conversation);
   }, [sessionId]);
+
+// One event by ID with its signal and field names, or null when id is null.
+export const useEvent = (id) =>
+  useApi(() => (id == null ? Promise.resolve(null) : client.getEvent(id).then(eventDetailFromApi)), [id]);
 
 // An event's trace for the event panel (`event` from useEvents), or null when no event is open.
 // reload() is "Try again".
