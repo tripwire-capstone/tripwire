@@ -11,7 +11,8 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from fastapi.testclient import TestClient
 
 from tripwire.api.app import app
-from tripwire.api.identity import AlbVerifier, get_verifier
+from tripwire.api.identity import (INTERNAL_HEADER, INTERNAL_TOKEN, INTERNAL_USER_HEADER, AlbVerifier,
+                                   get_verifier)
 
 ARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/tripwire/abc"
 KEY = ec.generate_private_key(ec.SECP256R1())
@@ -103,6 +104,20 @@ def test_me_with_a_good_header(client, verifier):
 def test_me_without_the_header_is_401(client, verifier):
     app.dependency_overrides[get_verifier] = lambda: verifier
     assert client.get("/api/me").status_code == 401
+
+
+def test_the_mcp_servers_calls_act_as_the_person_it_logged_in(client, verifier):
+    app.dependency_overrides[get_verifier] = lambda: verifier
+    response = client.get("/api/me", headers={INTERNAL_HEADER: INTERNAL_TOKEN,
+                                              INTERNAL_USER_HEADER: " Ana@Example.com "})
+    assert response.json() == {"auth": "cognito", "email": "ana@example.com", "dev": False}
+
+
+def test_the_user_header_counts_only_with_the_internal_token(client, verifier):
+    app.dependency_overrides[get_verifier] = lambda: verifier
+    forged = {INTERNAL_USER_HEADER: "owner@example.com"}
+    assert client.get("/api/me", headers=forged).status_code == 401
+    assert client.get("/api/me", headers={**forged, INTERNAL_HEADER: "guess"}).status_code == 401
 
 
 def test_me_with_a_bad_header_is_401(client, verifier):

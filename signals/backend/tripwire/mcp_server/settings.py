@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 
 COGNITO_SETTINGS = ("MCP_COGNITO_REGION", "MCP_COGNITO_USER_POOL_ID", "MCP_COGNITO_CLIENT_ID")
 READ_SCOPE = "tripwire-mcp/read"
+# Let the server look up who the user is (auth.py): workspaces are shared by email.
+USER_SCOPES = ("openid", "email")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 

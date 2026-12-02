@@ -7,6 +7,15 @@ def name_of(cluster: dict) -> str:
     return cluster.get("name") or "(not named yet)"
 
 
+def projects(found: list[dict]) -> str:
+    if not found:
+        return "No projects found."
+    lines = [f"Tripwire projects you can see ({len(found)}):", ""]
+    lines += [f"- **{p['name']}** (workspace: {p['workspace']}): `{p['id']}`" for p in found]
+    lines += ["", "Pass a project's id as `project` to list_problem_clusters and get_cluster."]
+    return "\n".join(lines)
+
+
 def problem_clusters(clusters: list[dict], days: int, limit: int) -> str:
     if not clusters:
         return f"No clusters with warning or critical events in the last {days} days."

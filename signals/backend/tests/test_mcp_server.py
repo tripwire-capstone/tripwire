@@ -1,4 +1,4 @@
-"""The MCP server: settings, the two tools (against a fake API), and the Cognito token checks (with
+"""The MCP server: settings, the three tools (against a fake API), and the Cognito token checks (with
 our own signing keys in place of Cognito's). No database or network needed."""
 
 import asyncio
@@ -9,6 +9,8 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from mcp import Client
+from mcp.server.auth.middleware.auth_context import auth_context_var
+from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp.server.auth.provider import AccessToken
 from starlette.testclient import TestClient
 
@@ -67,17 +69,27 @@ def test_only_its_own_host_names_are_served():
 
 # ------------------------------------------------------------------ tools
 
-def call(handler, tool, arguments):
-    """Calls one tool on a server whose API is `handler`; returns (is_error, text, requests made)."""
+PROJECT = "6f1c2d3e-0000-4000-8000-000000000001"
+WORKSPACES = {"owner": None, "is_owner": False, "workspaces": [
+    {"id": 1, "name": "Acme", "role": "member", "projects": [{"id": PROJECT, "name": "support"}]},
+    {"id": 2, "name": "Labs", "role": "admin", "projects": [{"id": "p-2", "name": "billing"}]}]}
+
+
+def call(handler, tool, arguments, email=None, settings=None):
+    """Calls one tool on a server whose API is `handler`, logged in as `email` (None: login off);
+    returns (is_error, text, requests made)."""
     requests = []
 
     def recording(request):
         requests.append(request)
         return handler(request)
 
-    server = build(load({}), api=TripwireAPI("http://api.test", httpx.MockTransport(recording)))
+    server = build(settings or load({}), api=TripwireAPI("http://api.test", httpx.MockTransport(recording)))
 
     async def run():
+        if email is not None:
+            auth_context_var.set(AuthenticatedUser(AccessToken(
+                token="t", client_id="mcp-client", scopes=[], claims={"email": email} if email else {})))
         async with Client(server) as client:
             return await client.call_tool(tool, arguments)
 
@@ -90,25 +102,86 @@ def overview(clusters):
                                                      "problem_counts": [], "run_counts": []})
 
 
+def with_workspaces(workspaces, other):
+    """An API answering /api/workspaces with `workspaces`, and everything else with `other`."""
+    return lambda r: httpx.Response(200, json=workspaces) if r.url.path == "/api/workspaces" else other(r)
+
+
+def test_list_projects_shows_name_workspace_and_id_as_the_person():
+    is_error, text, [request] = call(lambda r: httpx.Response(200, json=WORKSPACES), "list_projects", {},
+                                     email="ana@example.com")
+    assert not is_error and request.url.path == "/api/workspaces"
+    assert request.headers["x-tripwire-internal-user"] == "ana@example.com"
+    assert f"- **support** (workspace: Acme): `{PROJECT}`" in text
+    assert "- **billing** (workspace: Labs): `p-2`" in text and "(2)" in text
+
+
+def test_list_projects_with_none_says_so():
+    empty = {**WORKSPACES, "workspaces": []}
+    _, text, _ = call(lambda r: httpx.Response(200, json=empty), "list_projects", {})
+    assert text == "No projects found."
+
+
+def test_with_login_off_calls_carry_no_user():
+    _, _, [request] = call(lambda r: httpx.Response(200, json=WORKSPACES), "list_projects", {})
+    assert "x-tripwire-internal-user" not in request.headers
+
+
+def test_with_login_on_a_token_without_email_never_reaches_the_api():
+    is_error, text, requests = call(lambda r: httpx.Response(200, json=WORKSPACES), "list_projects", {},
+                                    email="", settings=load(COGNITO_ENV))
+    assert is_error and "no email" in text and requests == []
+
+
 def test_problem_clusters_reads_the_overview_for_the_range():
     clusters = [{"id": i, "name": f"Problem {i}", "signal_id": 1, "signal_name": "Policy",
                  "problem_events": 10 - i} for i in range(1, 4)]
-    is_error, text, [request] = call(overview(clusters), "list_problem_clusters", {"days": 3, "limit": 2})
+    is_error, text, [request] = call(overview(clusters), "list_problem_clusters",
+                                     {"days": 3, "limit": 2, "project": PROJECT}, email="ana@example.com")
     assert not is_error
     assert request.url.path == "/api/overview"
+    assert request.headers["x-tripwire-project"] == PROJECT
+    assert request.headers["x-tripwire-internal-user"] == "ana@example.com"
     assert "since" in request.url.params and request.url.params["bucket_minutes"] == "1440"
     assert "**Cluster 1: Problem 1** (signal: Policy): 9 problem events" in text
     assert "Problem 3" not in text and "(2 of 3)" in text
 
 
+def test_without_a_project_the_persons_only_one_is_used():
+    one = {**WORKSPACES, "workspaces": WORKSPACES["workspaces"][:1]}
+    is_error, _, requests = call(with_workspaces(one, overview([])), "list_problem_clusters", {})
+    assert not is_error
+    assert [r.url.path for r in requests] == ["/api/workspaces", "/api/overview"]
+    assert requests[1].headers["x-tripwire-project"] == PROJECT
+
+
+def test_without_a_project_and_several_the_tool_asks_which():
+    is_error, text, requests = call(with_workspaces(WORKSPACES, overview([])), "list_problem_clusters", {})
+    assert is_error and "several projects" in text and "list_projects" in text
+    assert [r.url.path for r in requests] == ["/api/workspaces"]
+
+
+def test_a_project_the_person_cant_see_is_a_readable_error():
+    is_error, text, _ = call(lambda r: httpx.Response(404, json={"detail": "No such project."}),
+                             "get_cluster", {"cluster_id": 12, "project": "p-9"})
+    assert is_error and text.endswith("No project found.")
+
+
+def test_a_project_that_isnt_an_id_is_a_readable_error():
+    answer = {"detail": "x-tripwire-project must be a Laminar project id."}
+    is_error, text, _ = call(lambda r: httpx.Response(422, json=answer), "list_problem_clusters",
+                            {"project": "support bot"})
+    assert is_error and "'support bot' isn't a project id" in text
+
+
 def test_no_problem_clusters_says_so():
-    _, text, _ = call(overview([]), "list_problem_clusters", {})
+    _, text, _ = call(overview([]), "list_problem_clusters", {"project": PROJECT})
     assert text == "No clusters with warning or critical events in the last 7 days."
 
 
 def test_get_cluster_shows_summaries_and_examples():
     is_error, text, [request] = call(lambda r: httpx.Response(200, json=CLUSTER), "get_cluster",
-                                     {"cluster_id": 12, "examples": 2})
+                                     {"cluster_id": 12, "examples": 2, "project": PROJECT})
     assert not is_error
     assert (request.url.path, request.url.params["examples"]) == ("/api/clusters/12", "2")
     assert text.startswith("# Cluster 12: Agent cancels orders without confirmation")
@@ -121,20 +194,20 @@ def test_get_cluster_shows_summaries_and_examples():
 
 def test_unknown_cluster_is_a_readable_error():
     is_error, text, _ = call(lambda r: httpx.Response(404, json={"detail": "cluster not found"}),
-                             "get_cluster", {"cluster_id": 12})
+                             "get_cluster", {"cluster_id": 12, "project": PROJECT})
     assert is_error and text.endswith("No cluster 12.")
 
 
 def test_api_down_is_a_readable_error():
     def down(request):
         raise httpx.ConnectError("refused")
-    is_error, text, _ = call(down, "list_problem_clusters", {})
+    is_error, text, _ = call(down, "list_problem_clusters", {"project": PROJECT})
     assert is_error and "Can't reach the Tripwire API at http://api.test. Is it running?" in text
 
 
 def test_other_api_errors_give_the_status_and_reason():
     is_error, text, _ = call(lambda r: httpx.Response(503, json={"detail": "no Laminar project yet"}),
-                             "list_problem_clusters", {})
+                             "list_problem_clusters", {"project": PROJECT})
     assert is_error and "answered 503: no Laminar project yet" in text
 
 
@@ -168,20 +241,58 @@ def token(key, **changes):
     return jwt.encode({k: v for k, v in claims.items() if v is not None}, key, algorithm="RS256")
 
 
-def verify(key, raw, signing_key=None):
-    return asyncio.run(CognitoVerifier(COGNITO, Keys(signing_key or key)).verify_token(raw))
+class UserInfo:
+    """Stands in for Cognito's user info endpoint; counts lookups."""
+
+    def __init__(self, answer=None):
+        self.answer = {"sub": "user-1", "email": "Ana@Example.com"} if answer is None else answer
+        self.lookups = 0
+
+    def __call__(self, token):
+        self.lookups += 1
+        return self.answer
 
 
-def test_a_valid_access_token_is_accepted(key):
+def verify(key, raw, signing_key=None, user_info=None):
+    verifier = CognitoVerifier(COGNITO, Keys(signing_key or key), user_info or UserInfo())
+    return asyncio.run(verifier.verify_token(raw))
+
+
+def test_a_valid_access_token_is_accepted_with_the_users_email(key):
     access = verify(key, token(key))
     assert (access.client_id, access.subject) == ("mcp-client", "user-1")
     assert "tripwire-mcp/read" in access.scopes
+    assert access.claims["email"] == "ana@example.com"
+
+
+def test_the_email_is_looked_up_once_per_user(key):
+    info = UserInfo()
+    verifier = CognitoVerifier(COGNITO, Keys(key), info)
+    for _ in range(3):
+        assert asyncio.run(verifier.verify_token(token(key))).claims["email"] == "ana@example.com"
+    assert info.lookups == 1
+
+
+@pytest.mark.parametrize("answer", [
+    {"sub": "user-1"},                                     # Cognito has no email for them
+    {"sub": "user-2", "email": "someone@example.com"},     # another user's answer
+])
+def test_a_token_whose_email_cant_be_found_is_refused(key, answer):
+    assert verify(key, token(key), user_info=UserInfo(answer)) is None
+
+
+def test_a_failed_email_lookup_is_refused(key):
+    def down(token):
+        raise httpx.ConnectError("refused")
+    assert verify(key, token(key), user_info=down) is None
 
 
 @pytest.mark.parametrize("changes", [
     {"token_use": "id"},                                   # an ID token, not an access token
     {"client_id": "alb-client"},                           # the Laminar UI's login
     {"scope": "openid email"},                             # no MCP scope
+    {"scope": "tripwire-mcp/read"},                        # can't look up who the user is
+    {"sub": None},                                         # no user
     {"exp": int(time.time()) - 10},                        # expired
     {"iss": "https://cognito-idp.us-east-1.amazonaws.com/other_pool"},
     {"client_id": None},                                   # missing claim
@@ -204,8 +315,8 @@ class AcceptOne:
     async def verify_token(self, raw):
         if raw != "good":
             return None
-        return AccessToken(token=raw, client_id="mcp-client", scopes=["tripwire-mcp/read"],
-                           expires_at=int(time.time()) + 600)
+        return AccessToken(token=raw, client_id="mcp-client", scopes=["openid", "email", "tripwire-mcp/read"],
+                           expires_at=int(time.time()) + 600, claims={"email": "ana@example.com"})
 
 
 async def fake_api(scope, receive, send):
