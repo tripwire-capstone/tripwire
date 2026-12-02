@@ -493,7 +493,7 @@ function Paging({ total, page, update }) {
   );
 }
 
-// Side panel for one event: its fields, evidence, ids, and a link to the trace in Laminar.
+// Side panel for one event: its fields, its trace with evidence, and ids.
 function EventDrawer({ tripwire, event, now, update }) {
   return (
     <Drawer opened={Boolean(event)} onClose={() => update({ event: null, pageNumber: undefined })} position="right" size="lg"
@@ -523,12 +523,6 @@ function EventDrawer({ tripwire, event, now, update }) {
               ))}
             </Table.Tbody>
           </Table>
-
-          {event.laminarUrl && (
-            <Group>
-              <Anchor size="xs" c="dimmed" href={event.laminarUrl} target="_blank" rel="noreferrer">Open trace in Laminar ↗</Anchor>
-            </Group>
-          )}
         </Stack>
       )}
     </Drawer>
