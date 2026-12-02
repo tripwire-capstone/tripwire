@@ -1,6 +1,8 @@
-"""The MCP server: two read-only tools over the Tripwire API, served inside the API at /api/mcp.
+"""The MCP server: three read-only tools over the Tripwire API, served inside the API at /api/mcp.
 
-The tools call the API in-process (no network hop), through the same routes the UI uses.
+The tools call the API in-process (no network hop), through the same routes the UI uses, as the
+logged-in person: they see only their own workspaces' projects. With login off (local only), they
+see everything.
 """
 
 import logging
@@ -8,7 +10,9 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 import httpx
+from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.settings import AuthSettings
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import Field
@@ -16,7 +20,7 @@ from pydantic import Field
 from . import format
 from .api import TripwireAPI
 from .auth import CognitoVerifier
-from .settings import READ_SCOPE, Settings, load
+from .settings import READ_SCOPE, USER_SCOPES, Settings, load
 
 log = logging.getLogger("mcp_server")
 
@@ -26,13 +30,25 @@ MCP_PATH = "/api/mcp"
 LOGIN_DOCUMENT_PREFIX = "/.well-known/oauth-protected-resource"
 
 INSTRUCTIONS = """Tripwire watches an AI agent's conversations with "signals" (an LLM judge looking for one
-kind of problem) and groups similar findings into clusters. Start with list_problem_clusters to see
-the biggest problems, then get_cluster for what goes wrong in one cluster, its likely causes and
-example events with links to their traces in Laminar."""
+kind of problem) and groups similar findings into clusters. Every tool works on one project: pass its
+id as `project` (from list_projects, which finds a project by name, or TRIPWIRE_PROJECT in a
+connected folder's .env). Start with list_problem_clusters to see the biggest problems, then
+get_cluster for what goes wrong in one cluster, its likely causes and example events with links to
+their traces in Laminar."""
 
 
-PROJECT_HELP = ("The Laminar project id, from the project's address in Tripwire or Laminar. "
-                "Only needed when this Tripwire watches more than one project.")
+PROJECT_HELP = ("The project's id: from list_projects, or TRIPWIRE_PROJECT in a connected folder's "
+                ".env. Can be left out only when you can see a single project.")
+
+
+def caller(settings: Settings) -> str | None:
+    """The logged-in person's email, or None with login off (local), where everything is visible."""
+    access = get_access_token()
+    email = (access.claims or {}).get("email") if access else None
+    if settings.cognito and not email:
+        # Never fall back to the all-seeing internal caller when login is on.
+        raise ToolError("Your Tripwire login has no email. Log in to the MCP server again.")
+    return email
 
 
 def build(settings: Settings, api: TripwireAPI, verifier=None) -> MCPServer:
@@ -40,12 +56,19 @@ def build(settings: Settings, api: TripwireAPI, verifier=None) -> MCPServer:
     if settings.cognito:
         verifier = verifier or CognitoVerifier(settings.cognito)
         auth = AuthSettings(issuer_url=settings.cognito.issuer, resource_server_url=settings.public_url,
-                            required_scopes=[READ_SCOPE],
+                            # openid and email let the server look up who the user is (auth.py)
+                            required_scopes=[READ_SCOPE, *USER_SCOPES],
                             # Cognito doesn't put the resource in its tokens; the verifier checks the
                             # app client and scope instead.
                             validate_token_resource=False)
     server = MCPServer("tripwire", instructions=INSTRUCTIONS, token_verifier=verifier if auth else None,
                        auth=auth)
+
+    @server.tool()
+    async def list_projects() -> str:
+        """The Tripwire projects you can see: each one's name, workspace and id. Use it to find the
+        project the user means by name, then pass its id as `project` to the other tools."""
+        return format.projects(await api.projects(caller(settings)))
 
     @server.tool()
     async def list_problem_clusters(
@@ -55,7 +78,7 @@ def build(settings: Settings, api: TripwireAPI, verifier=None) -> MCPServer:
     ) -> str:
         """The clusters with the most warning or critical events in a recent time range, across every
         signal, biggest first. Each line has the cluster's ID for get_cluster."""
-        return format.problem_clusters(await api.problem_clusters(days, project), days, limit)
+        return format.problem_clusters(await api.problem_clusters(days, project, caller(settings)), days, limit)
 
     @server.tool()
     async def get_cluster(
@@ -66,7 +89,7 @@ def build(settings: Settings, api: TripwireAPI, verifier=None) -> MCPServer:
         """One cluster of similar problems: how often and since when it happens, a one-line summary and
         likely cause per event, and example events (fields, the judge's analysis, Laminar link),
         picked from different conversations where possible."""
-        return format.cluster(await api.cluster(cluster_id, examples, project))
+        return format.cluster(await api.cluster(cluster_id, examples, project, caller(settings)))
 
     return server
 

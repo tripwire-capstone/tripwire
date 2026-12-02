@@ -1,7 +1,11 @@
 """Tests for workspaces and projects (tripwire/api/workspaces.py, projects.py, project_deletion.py)."""
 
+import asyncio
+
+import httpx
 import pytest
 from fastapi import Request
+from mcp.server.mcpserver.exceptions import ToolError
 from fastapi.testclient import TestClient
 
 from tests.laminar_fakes import FakeLaminarAdmin
@@ -10,6 +14,7 @@ from tripwire.api.app import app
 from tripwire.api.db import get_conn
 from tripwire.api.identity import Identity, get_identity
 from tripwire.api.workspaces import get_laminar_admin
+from tripwire.mcp_server.api import TripwireAPI
 from tripwire.project_keys import project_key
 
 OWNER = "owner@example.com"
@@ -246,3 +251,24 @@ def test_the_deploy_turns_links_to_laminar_off(owner, monkeypatch):
     monkeypatch.setenv("TRIPWIRE_LAMINAR_LINKS", "false")
     assert owner.get("/api/settings", headers=on(project)).json()["laminar"]["project_url"] is None
     assert owner.get("/api/setup/agent", headers=on(project)).json()["laminar_project_url"] is None
+
+
+# ------------------------------------------------------------------ the MCP server (in-process, as the person)
+
+def test_the_mcp_server_sees_only_the_logged_in_persons_projects(owner, conn):
+    mine = new_workspace(owner, "Mine", "support")
+    theirs = new_workspace(owner, "Theirs", "billing")
+    add_member(conn, mine["workspace_id"], "kyle@example.com")
+    # The real identity check, as the MCP server's own calls meet it (no load balancer locally)
+    del app.dependency_overrides[get_identity]
+    api = TripwireAPI("http://tripwire", httpx.ASGITransport(app=app))
+
+    assert asyncio.run(api.projects("kyle@example.com")) == [
+        {"id": mine["project"], "name": "support", "workspace": "Mine"}]
+    with pytest.raises(ToolError, match="No project found."):
+        asyncio.run(api.problem_clusters(7, theirs["project"], "kyle@example.com"))
+    # Without a project, his only one is used
+    assert asyncio.run(api.problem_clusters(7, None, "kyle@example.com")) == []
+    assert asyncio.run(api.projects("stranger@example.com")) == []
+    # MCP login off (local only): everything
+    assert {p["name"] for p in asyncio.run(api.projects(None))} == {"support", "billing"}
