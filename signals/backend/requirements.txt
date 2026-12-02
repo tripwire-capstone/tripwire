@@ -12,3 +12,4 @@ uvicorn==0.32.1      # serves the API
 mcp==2.3.0           # the MCP server (tripwire.mcp_server)
 PyJWT[crypto]==2.15.1  # checks Cognito access tokens in the MCP server, and the load balancer's login header
 boto3==1.44.10       # creates and deletes teammates' Cognito logins (Members page, AWS only)
+python-multipart==0.0.34  # the install script's sign-in requests (form posts)

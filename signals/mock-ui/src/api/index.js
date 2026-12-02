@@ -30,6 +30,7 @@ export { useMembers } from "./hooks";
 export {
   loadSession, connectWithKeys, loadAgent, createAgentKey, devLogin, devLogout, canManage, canCreateWorkspace,
   findProject, defaultProject, createWorkspace, createProject, renameWorkspace, renameProject, deleteProject,
+  loadSignIn, approveSignIn, denySignIn,
 } from "./session";
 export {
   LOCAL, setCurrentProject, currentProjectId, projectBase, rememberProject, lastProject,

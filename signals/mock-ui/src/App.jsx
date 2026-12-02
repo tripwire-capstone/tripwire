@@ -10,6 +10,7 @@ import Traces from './pages/Traces';
 import NotFound from './pages/NotFound';
 import Settings from './pages/Settings';
 import Members from './pages/Members';
+import Device from './pages/Device';
 import ProjectSetup from './pages/ProjectSetup';
 import Setup from './pages/Setup';
 import SignIn from './pages/SignIn';
@@ -25,6 +26,7 @@ export default function App() {
       <Routes>
         <Route path="/signin" element={<SignIn />} />
         <Route path="/setup" element={<Setup />} />
+        <Route path="/device" element={<Device />} />
         <Route path="/p/:projectId" element={<ProjectScope />}>
           <Route path="setup" element={<ProjectSetup />} />
           <Route element={<AppLayout />}>

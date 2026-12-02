@@ -123,6 +123,11 @@ export const createProject = (workspaceId, name) => request("POST", `/workspaces
 export const renameProject = (project, name) => request("PATCH", "/project", { name }, project);
 export const deleteProject = (project, confirmName) =>
   request("DELETE", "/project", { confirm_name: confirmName }, project);
+// The install script's sign-in, approved in the browser (for `project`).
+export const getSignIn = (code) => request("GET", `/sign-ins/${encodeURIComponent(code)}`);
+export const approveSignIn = (code, project) =>
+  request("POST", `/sign-ins/${encodeURIComponent(code)}/approve`, undefined, project);
+export const denySignIn = (code) => request("POST", `/sign-ins/${encodeURIComponent(code)}/deny`);
 // Members (AWS, or the pretend login). Each returns the workspace's new list.
 export const getMembers = (workspaceId) => request("GET", `/members?workspace_id=${encodeURIComponent(workspaceId)}`);
 export const inviteMember = (workspaceId, email, role) =>

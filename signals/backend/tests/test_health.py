@@ -245,14 +245,14 @@ def test_check_clustering_without_an_openai_key_is_waiting_not_unhealthy(conn):
 
 
 def test_check_clustering_in_placeholder_mode_needs_no_openai_key(conn, monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     report = check_clustering(conn, settings_for_tests(CLUSTERER_MODE="placeholder"))
     assert report.healthy and report.waiting is None
 
 
 def test_check_clustering_uses_a_key_saved_in_settings(conn, monkeypatch):
     from tripwire.project_keys import save_key
-    monkeypatch.delenv("OPENAI_API_KEY")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.setenv("TRIPWIRE_SECRET_KEY", "ab" * 32)
     save_key(conn, conn.execute("SELECT id FROM projects").fetchone()[0], "openai", "sk-saved-key-2222222")
     assert check_clustering(conn, SETTINGS).waiting is None

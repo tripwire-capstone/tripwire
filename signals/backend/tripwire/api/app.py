@@ -1627,6 +1627,10 @@ from .members import router as members_router  # noqa: E402
 app.include_router(members_router)
 from .workspaces import router as workspaces_router  # noqa: E402
 app.include_router(workspaces_router)
+from ..connect import files as connect_files, sdk_check, sign_in  # noqa: E402
+app.include_router(connect_files.router)
+app.include_router(sign_in.router)
+app.include_router(sdk_check.router)
 
 # dev view: the developer page's endpoint (dev.py). To remove it, delete this block and dev.py.
 from .dev import router as dev_router  # noqa: E402

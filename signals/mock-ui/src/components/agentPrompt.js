@@ -1,9 +1,16 @@
-// The setup prompt a user pastes into their coding agent, and the same values as environment
-// variables. The skill it points to lives in the tripwire repo (skills/tripwire-setup/SKILL.md) and
-// is public, because agents can't get past the Cognito login to read anything on this site.
+import { BASE_PATH } from '../basePath';
 
-export const SKILL_URL =
-  'https://raw.githubusercontent.com/tripwire-capstone/tripwire/main/skills/tripwire-setup/SKILL.md';
+// How a project's agent gets connected. First choice: the install script, which signs in through
+// the browser, writes the settings to .env and installs Tripwire's skills into the coding agent
+// (signals/backend/tripwire/connect/). Fallback: a prompt to paste into a coding agent, with the
+// settings in it. Both use files this Tripwire serves without a login (/api/connect/...), since
+// terminals and agents can't get past the Cognito login.
+
+const tripwireUrl = () => `${window.location.origin}${BASE_PATH}`.replace(/\/$/, '');
+
+export const installCommand = () => `curl -fsSL ${tripwireUrl()}/api/connect/install | bash`;
+
+export const skillUrl = () => `${tripwireUrl()}/api/connect/skills/tripwire-setup.md`;
 
 export function agentPrompt({ projectName, agent }) {
   return [
@@ -11,7 +18,7 @@ export function agentPrompt({ projectName, agent }) {
       + 'so its traces reach our self-hosted Laminar.',
     '',
     'Fetch and follow this skill end-to-end:',
-    SKILL_URL,
+    skillUrl(),
     '',
     'Use these values:',
     envBlock(agent),
@@ -23,4 +30,5 @@ export const envBlock = (agent) => [
   `LMNR_BASE_URL=${agent.baseUrl}`,
   `LMNR_HTTP_PORT=${agent.httpPort}`,
   `LMNR_GRPC_PORT=${agent.grpcPort}`,
+  `TRIPWIRE_URL=${tripwireUrl()}`,
 ].join('\n');

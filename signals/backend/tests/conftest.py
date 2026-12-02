@@ -1,6 +1,7 @@
 """Shared test setup.
 
-Loads .env so tests can see TEST_DATABASE_URL. The `conn` fixture gives each test a
+Reads only TEST_DATABASE_URL from .env: the app's own settings there (a local login, say) would
+change how the tests run. The `conn` fixture gives each test a
 throwaway schema with every migration applied and one project row (no saved keys) in one workspace,
 dropped afterwards, so real tables are never touched. Without TEST_DATABASE_URL, database tests are skipped.
 """
@@ -10,11 +11,21 @@ import uuid
 from pathlib import Path
 
 import pytest
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 
-load_dotenv()
+if test_url := dotenv_values().get("TEST_DATABASE_URL"):
+    os.environ.setdefault("TEST_DATABASE_URL", test_url)
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
+
+
+@pytest.fixture(autouse=True)
+def _restore_environ():
+    """The services' main()s load .env; put the environment back so it can't reach later tests."""
+    saved = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
 
 
 @pytest.fixture

@@ -21,7 +21,10 @@ Without them, login is off (local development): there's no user, and pages that 
 
 Requests from inside the process (the MCP server's own calls, which it has already authenticated)
 carry INTERNAL_TOKEN in x-tripwire-internal: a secret made when the process starts, so nothing
-outside it can know it.
+outside it can know it. When the MCP server's login is on, it also sends the logged-in person's
+email in x-tripwire-internal-user, and the request is then that person's: they see only their own
+workspaces. Without it (MCP login off, local only), everything is allowed. The user header counts
+only next to the internal token, so a request from outside can't claim to be someone with it.
 
     GET /api/me           {"auth": "cognito", "email": "...", "dev": false} or {"auth": "off", ...}
     GET /api/dev-login    {"enabled": true|false}
@@ -58,6 +61,7 @@ EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 INTERNAL_HEADER = "x-tripwire-internal"
+INTERNAL_USER_HEADER = "x-tripwire-internal-user"
 INTERNAL_TOKEN = secrets.token_urlsafe(32)
 
 
@@ -164,7 +168,8 @@ def dev_login_users():
 
 def get_identity(request: Request, verifier=Depends(get_verifier), dev=Depends(dev_login_enabled)) -> Identity:
     if hmac.compare_digest(request.headers.get(INTERNAL_HEADER, ""), INTERNAL_TOKEN):
-        return Identity("internal", None)
+        email = request.headers.get(INTERNAL_USER_HEADER, "").strip().lower()
+        return Identity("cognito", email) if email else Identity("internal", None)
     if verifier is None:
         if not dev:
             return Identity("off", None)
