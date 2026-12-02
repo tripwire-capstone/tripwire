@@ -70,7 +70,7 @@ locals {
         MCP_COGNITO_REGION       = var.region
         MCP_COGNITO_USER_POOL_ID = aws_cognito_user_pool.main.id
         MCP_COGNITO_CLIENT_ID    = aws_cognito_user_pool_client.mcp.id
-        # The on-ramp's install script (api/onramp.py) fills in where Tripwire is
+        # The install script (signals/backend/tripwire/connect/) fills in where Tripwire is
         TRIPWIRE_PUBLIC_URL = local.tripwire_url
         # Who is logged in: the load balancer's signed login header, checked against this load balancer
         TRIPWIRE_ALB_REGION = var.region
@@ -378,11 +378,11 @@ resource "aws_lb_listener_rule" "tripwire_mcp" {
   }
 }
 
-# The on-ramp: the install script runs in a terminal and the setup skill in a coding agent, and
-# neither can get past the browser login, so their paths skip it too. The sign-in it starts is
-# approved on a page that does need the login (/tripwire/device), and the trace check needs a
-# project's agent key: the API checks both itself.
-resource "aws_lb_listener_rule" "tripwire_onramp" {
+# Connecting an agent's code (signals/backend/tripwire/connect/): the install script runs in a
+# terminal and the setup skill in a coding agent, and neither can get past the browser login, so
+# their paths skip it too. The sign-in it starts is approved on a page that does need the login
+# (/tripwire/device), and the SDK check needs a project's agent key: the API checks both itself.
+resource "aws_lb_listener_rule" "tripwire_connect" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 22 # before MCP (23) and Tripwire's Cognito rule (25)
 
@@ -399,7 +399,7 @@ resource "aws_lb_listener_rule" "tripwire_onramp" {
 
   condition {
     path_pattern {
-      values = ["/tripwire/api/onramp/*"]
+      values = ["/tripwire/api/connect/*"]
     }
   }
 }

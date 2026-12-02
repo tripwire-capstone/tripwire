@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Connects the project in the current folder to Tripwire:
 #
-#   curl -fsSL __TRIPWIRE_URL__/api/onramp/install | bash
+#   curl -fsSL __TRIPWIRE_URL__/api/connect/install | bash
 #
 #   1. signs you in: approve the code it shows in your browser, for the project to connect
 #   2. writes that project's Laminar settings and ingest-only key to ./.env
@@ -16,8 +16,18 @@ TRIPWIRE_URL="__TRIPWIRE_URL__"
 SKILLS="tripwire-setup tripwire-investigate"
 ENV_FILE=".env"
 
+# Colors only in a terminal, and never when NO_COLOR is set (https://no-color.org).
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  BOLD=$'\033[1m' DIM=$'\033[2m' GREEN=$'\033[32m' YELLOW=$'\033[33m' RED=$'\033[31m' BLUE=$'\033[34m' RESET=$'\033[0m'
+else
+  BOLD="" DIM="" GREEN="" YELLOW="" RED="" BLUE="" RESET=""
+fi
 say() { printf '%s\n' "$*"; }
-fail() { printf 'Tripwire: %s\n' "$*" >&2; exit 1; }
+heading() { printf '%s◆%s %s%s%s\n\n' "$BLUE" "$RESET" "$BOLD" "$*" "$RESET"; }
+ok() { printf '%s✓%s %s\n' "$GREEN" "$RESET" "$*"; }
+warn() { printf '%s!%s %s\n' "$YELLOW" "$RESET" "$*"; }
+detail() { printf '  %s\n' "$*"; }   # an indented line under the step above it
+fail() { printf '%s✗%s Tripwire: %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
 command -v curl >/dev/null || fail "needs curl."
 
 # The server answers in KEY=VALUE lines. Only known names are kept, and values are taken as text,
@@ -34,12 +44,13 @@ read_answer() {
 
 # ------------------------------------------------------------------ 1. sign in
 
-read_answer < <(curl -fsS -X POST "$TRIPWIRE_URL/api/onramp/device") || fail "can't reach Tripwire at $TRIPWIRE_URL."
+read_answer < <(curl -fsS -X POST "$TRIPWIRE_URL/api/connect/sign-in") || fail "can't reach Tripwire at $TRIPWIRE_URL."
 [ -n "${DEVICE_CODE:-}" ] || fail "Tripwire didn't start a sign-in."
 
 say ""
-say "  Approve this code in your browser, for the project to connect:  $USER_CODE"
-say "  $VERIFY_URL"
+heading "Connecting this folder to Tripwire"
+detail "Approve this code in your browser, for the project to connect:  $BOLD$USER_CODE$RESET"
+detail "$VERIFY_URL"
 say ""
 if command -v open >/dev/null; then open "$VERIFY_URL" >/dev/null 2>&1 || true
 elif command -v xdg-open >/dev/null; then xdg-open "$VERIFY_URL" >/dev/null 2>&1 || true
@@ -52,11 +63,11 @@ while [ "$STATUS" = pending ]; do
   sleep "$INTERVAL"
   waited=$((waited + INTERVAL))
   STATUS=""
-  read_answer < <(curl -fsS -X POST --data-urlencode "device_code=$DEVICE_CODE" "$TRIPWIRE_URL/api/onramp/device/poll" || true)
+  read_answer < <(curl -fsS -X POST --data-urlencode "device_code=$DEVICE_CODE" "$TRIPWIRE_URL/api/connect/sign-in/poll" || true)
   [ -n "$STATUS" ] || STATUS=pending   # a dropped request: ask again
 done
 case "$STATUS" in
-  approved) say "Signed in." ;;
+  approved) ok "Signed in to Tripwire."; say "" ;;
   denied) fail "the code was denied in the browser." ;;
   *) fail "${MESSAGE:-the sign-in stopped ($STATUS).} Run the script again." ;;
 esac
@@ -78,9 +89,11 @@ set_env LMNR_HTTP_PORT "$LMNR_HTTP_PORT"
 set_env LMNR_GRPC_PORT "$LMNR_GRPC_PORT"
 set_env TRIPWIRE_URL "$TRIPWIRE_URL"
 set_env TRIPWIRE_PROJECT "$TRIPWIRE_PROJECT"
-say "Wrote the project's Laminar settings and agent key to $PWD/$ENV_FILE."
+ok "Project settings written to ./$ENV_FILE"
+say ""
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && ! git check-ignore -q "$ENV_FILE"; then
-  say "  Careful: $ENV_FILE isn't git-ignored, and it holds a key. Add it to .gitignore."
+  warn "$ENV_FILE isn't git-ignored, and it holds a key. Add it to .gitignore."
+  say ""
 fi
 
 # ------------------------------------------------------------------ 3. skills and MCP for coding agents
@@ -88,48 +101,78 @@ fi
 skills_dir="$(mktemp -d)"
 trap 'rm -rf "$skills_dir"' EXIT
 for skill in $SKILLS; do
-  curl -fsS "$TRIPWIRE_URL/api/onramp/skills/$skill.md" -o "$skills_dir/$skill.md" || fail "couldn't download the $skill skill."
+  mkdir -p "$skills_dir/$skill"
+  curl -fsS "$TRIPWIRE_URL/api/connect/skills/$skill.md" -o "$skills_dir/$skill/SKILL.md" \
+    || fail "couldn't download the $skill skill."
+  # The skill's other files (e.g. references/python.md), one path per line
+  files="$(curl -fsS "$TRIPWIRE_URL/api/connect/skills/$skill/files")" \
+    || fail "couldn't list the $skill skill's files."
+  for path in $files; do
+    case "$path" in /*|*..*) fail "the $skill skill lists an unexpected file: $path" ;; esac
+    mkdir -p "$skills_dir/$skill/$(dirname "$path")"
+    curl -fsS "$TRIPWIRE_URL/api/connect/skills/$skill/$path" -o "$skills_dir/$skill/$path" \
+      || fail "couldn't download $path for the $skill skill."
+  done
 done
 
 install_skills() {   # install_skills AGENT_SKILLS_DIR
   for skill in $SKILLS; do
     mkdir -p "$1/$skill"
-    cp "$skills_dir/$skill.md" "$1/$skill/SKILL.md"
+    # Replace the folders the skill ships (e.g. references/), so a file dropped from it doesn't linger
+    for sub in "$skills_dir/$skill"/*/; do
+      if [ -d "$sub" ]; then rm -rf "$1/$skill/$(basename "$sub")"; fi
+    done
+    cp -R "$skills_dir/$skill/." "$1/$skill/"
   done
 }
 
 found=""
+todo=""   # MCP steps the person has to do by hand, shown after the summary
 if command -v claude >/dev/null || [ -d "$HOME/.claude" ]; then
   install_skills "$HOME/.claude/skills"
   if command -v claude >/dev/null; then
     claude mcp remove tripwire -s user >/dev/null 2>&1 || true
     claude mcp add --scope user --transport http tripwire "$MCP_URL" >/dev/null 2>&1 \
-      || say "  Claude Code: add the MCP server yourself: claude mcp add --transport http tripwire $MCP_URL"
+      || todo="$todo|Claude Code: add the MCP server yourself: claude mcp add --transport http tripwire $MCP_URL"
   fi
-  found="$found Claude Code,"
+  found="$found claude-code,"
 fi
 if command -v codex >/dev/null || [ -d "$HOME/.codex" ]; then
   install_skills "$HOME/.codex/skills"
   if command -v codex >/dev/null; then
     codex mcp remove tripwire >/dev/null 2>&1 || true
     codex mcp add tripwire --url "$MCP_URL" >/dev/null 2>&1 \
-      || say "  Codex: add the MCP server yourself: codex mcp add tripwire --url $MCP_URL"
+      || todo="$todo|Codex: add the MCP server yourself: codex mcp add tripwire --url $MCP_URL"
   fi
-  found="$found Codex,"
+  found="$found codex,"
 fi
 if [ -d "$HOME/.cursor" ]; then
   install_skills "$HOME/.cursor/skills"
-  say "  Cursor: add Tripwire's MCP server in Settings > MCP: $MCP_URL"
-  found="$found Cursor,"
+  todo="$todo|Cursor: add Tripwire's MCP server in Settings > MCP: $MCP_URL"
+  found="$found cursor,"
 fi
 
-say ""
 if [ -n "$found" ]; then
-  say "Installed Tripwire's skills for:${found%,}."
-  say "Next: open your coding agent in this folder and run /tripwire-setup. It adds tracing to your agent"
-  say "and checks that a trace reaches Tripwire. Later, /tripwire-investigate looks into what signals find."
+  agents="${found# }"
+  ok "Tripwire is set up."
+  detail "Agents:      ${agents%,}"
+  detail "Settings:    written to ./$ENV_FILE (LMNR_*, TRIPWIRE_*)"
+  detail "MCP server:  $MCP_URL"
+  say ""
+  if [ -n "$todo" ]; then
+    old_ifs="$IFS"; IFS='|'
+    for step in ${todo#|}; do warn "$step"; done
+    IFS="$old_ifs"
+    say ""
+  fi
+  say "${BOLD}Next steps:${RESET}"
+  detail "Paste this into your AI coding agent:"
+  say ""
+  say "    Set up Tripwire tracing in this project using the tripwire-setup skill."
+  say ""
+  detail "Then watch traces arrive at $TRIPWIRE_URL/p/$TRIPWIRE_PROJECT/"
 else
-  say "No coding agent found (Claude Code, Codex or Cursor). The skills are at:"
-  for skill in $SKILLS; do say "  $TRIPWIRE_URL/api/onramp/skills/$skill.md"; done
-  say "Tripwire's MCP server: $MCP_URL"
+  warn "No coding agent found (Claude Code, Codex or Cursor)."
+  detail "Skills:      $TRIPWIRE_URL/api/connect/skills/<name>.md ($SKILLS)"
+  detail "MCP server:  $MCP_URL"
 fi

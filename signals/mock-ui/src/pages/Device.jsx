@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Code, Group, Loader, Paper, Select, Stack, Text, Title } from '@mantine/core';
 import { useSearchParams } from 'react-router-dom';
-import { LOCAL, approveDevice, defaultProject, denyDevice, loadDevice } from '../api';
+import { LOCAL, approveSignIn, defaultProject, denySignIn, loadSignIn } from '../api';
 import { SessionWait, useSession } from '../components/Session';
 import { SetupFrame } from './Setup';
 
 // Where the install script's sign-in is approved: the script shows a code and opens this page. The
 // person checks the code matches their terminal and picks the project to connect; the script then
-// collects that project's agent settings. Only connected projects can be picked: a project made in
-// Laminar is connected from the app first.
+// collects that project's agent settings. The API refuses a project without an agent key yet.
 export default function Device() {
   const session = useSession();
   const [params] = useSearchParams();
@@ -22,7 +21,7 @@ export default function Device() {
 
   useEffect(() => {
     if (!code) return;
-    loadDevice(code).then(setDevice, (failure) => setError(failure.message));
+    loadSignIn(code).then(setDevice, (failure) => setError(failure.message));
   }, [code]);
 
   useEffect(() => {
@@ -63,15 +62,15 @@ export default function Device() {
           <Select label="Project to connect" data={options} value={project} onChange={setProject}
             allowDeselect={false} searchable={options.length > 6} />
         ) : (
-          <Alert color="yellow" variant="light">No project is connected to Tripwire yet. Set one up first.</Alert>
+          <Alert color="yellow" variant="light">You can't see any project yet. Set one up first.</Alert>
         )}
         <Text size="sm" c="dimmed">
           Approving gives the script this project&apos;s Laminar address and its agent key, which can only send
           traces. Deny if you didn&apos;t run the script yourself.
         </Text>
         <Group justify="flex-end">
-          <Button variant="subtle" color="gray" disabled={busy} onClick={() => act(() => denyDevice(code))}>Deny</Button>
-          <Button loading={busy} disabled={!project} onClick={() => act(() => approveDevice(code, project))}>Approve</Button>
+          <Button variant="subtle" color="gray" disabled={busy} onClick={() => act(() => denySignIn(code))}>Deny</Button>
+          <Button loading={busy} disabled={!project} onClick={() => act(() => approveSignIn(code, project))}>Approve</Button>
         </Group>
       </Stack>
     );
@@ -90,13 +89,12 @@ export default function Device() {
   );
 }
 
-// Connected projects the person can see: "Workspace / project" when logged in; locally, the deploy's
-// connected projects (their names are Laminar's, which there's no session to ask for).
+// The projects the person can see: "Workspace / project" when logged in; without a login, the deploy's
+// projects (their names are Laminar's, which there's no session to ask for).
 function projectOptions(data) {
   if (data.auth !== 'cognito') {
     const ids = data.setup.projects.length ? data.setup.projects : [LOCAL];
     return ids.map((id) => ({ value: id, label: id === LOCAL ? 'This Tripwire\'s project' : `Laminar project ${id.slice(0, 8)}` }));
   }
-  return data.workspaces.flatMap((w) => w.projects.filter((p) => p.connected)
-    .map((p) => ({ value: p.id, label: `${w.name} / ${p.name}` })));
+  return data.workspaces.flatMap((w) => w.projects.map((p) => ({ value: p.id, label: `${w.name} / ${p.name}` })));
 }

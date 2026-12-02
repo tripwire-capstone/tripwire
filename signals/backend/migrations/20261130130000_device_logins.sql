@@ -1,4 +1,4 @@
--- The on-ramp's sign-in from a terminal (tripwire/api/onramp.py): the install script asks for a code,
+-- The install script's sign-in from a terminal (tripwire/connect/sign_in.py): the script asks for a code,
 -- the person approves it in the browser for one project, and the script collects that project's
 -- agent settings once.
 
