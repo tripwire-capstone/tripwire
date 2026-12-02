@@ -124,7 +124,8 @@ function TraceList({ params, update, range, now, q, page }) {
     <>
       {error && <Alert color="red" title="Couldn't load traces">{error.message}</Alert>}
       <TraceChart range={range} filters={filters} />
-      <Table.ScrollContainer minWidth={760}>
+      {/* Wide enough that Input and Output keep ~250px each; narrower windows scroll sideways. */}
+      <Table.ScrollContainer minWidth={1300}>
         <Table highlightOnHover verticalSpacing="sm" layout="fixed">
           <Table.Thead>
             <Table.Tr>{COLUMNS.map((c) => <Table.Th key={c.key} w={c.w}>{c.label}</Table.Th>)}</Table.Tr>
@@ -179,7 +180,7 @@ function ConversationList({ params, update, range, now, q, page }) {
   return (
     <>
       {error && <Alert color="red" title="Couldn't load sessions">{error.message}</Alert>}
-      <Table.ScrollContainer minWidth={760}>
+      <Table.ScrollContainer minWidth={1080}>
         <Table highlightOnHover verticalSpacing="sm" layout="fixed">
           <Table.Thead>
             <Table.Tr>{CONVERSATION_COLUMNS.map((c) => <Table.Th key={c.key} w={c.w}>{c.label}</Table.Th>)}</Table.Tr>

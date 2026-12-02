@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useElementSize } from '@mantine/hooks';
 import { Link } from 'react-router-dom';
 import { Anchor, Box, Paper, Text, Group, Stack, ColorSwatch, Tooltip, UnstyledButton } from '@mantine/core';
 import { AreaChart, BarChart, LineChart, Sparkline } from '@mantine/charts';
@@ -144,6 +145,7 @@ function spacedMarkers(markers, data) {
 //   range:   the page's range; minutes: bar size (the API grouped by the same local-clock buckets)
 const CHART_H = 160;
 const MAX_TIME_LABELS = 5;
+const LABEL_ROOM = 150; // px per time label, so they never overlap in a narrow window
 
 const dayOf = (iso) => toDate(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const timeOf = (iso) => toDate(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -152,6 +154,7 @@ const barSize = (minutes) => (minutes >= 1440 ? plural(minutes / 1440, 'day')
 
 export function TraceCountChart({ counts, range, minutes }) {
   const [hover, setHover] = useState(null);
+  const { ref: axis, width } = useElementSize();
   const buckets = makeBuckets(range.start, range.end, minutes).map((b) => ({ ...b, all: 0, flagged: 0 }));
   for (const c of counts) {
     const i = bucketIndex(buckets, c.bucket);
@@ -162,7 +165,7 @@ export function TraceCountChart({ counts, range, minutes }) {
   const top = Math.max(2, Math.ceil(Math.max(...buckets.map((b) => b.all)) / 2) * 2);
   const ticks = [top, top / 2, 0];
   // Up to 5 time labels spread along the bars; a label shows the date when it's the first or the day changed.
-  const shown = Math.min(MAX_TIME_LABELS, n);
+  const shown = Math.min(MAX_TIME_LABELS, n, Math.max(2, Math.floor(width / LABEL_ROOM)));
   const labelAt = [...new Set(Array.from({ length: shown }, (_, k) => Math.round((k * (n - 1)) / Math.max(1, shown - 1))))];
   const total = buckets.reduce((sum, b) => sum + b.all, 0);
   const hovered = hover == null ? null : buckets[hover];
@@ -204,7 +207,7 @@ export function TraceCountChart({ counts, range, minutes }) {
           )}
         </Box>
         <Box />
-        <Box pos="relative" h={18} mt={6}>
+        <Box ref={axis} pos="relative" h={18} mt={6}>
           {labelAt.map((i, k) => {
             const at = buckets[i].start;
             const showDay = minutes >= 1440 || k === 0 || dayOf(at) !== dayOf(buckets[labelAt[k - 1]].start);
