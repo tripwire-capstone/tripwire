@@ -22,8 +22,9 @@ import {
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
-import { FEATURES, useTemplates } from "../api";
+import { FEATURES, useModels, useTemplates } from "../api";
 import { SeverityBadge } from "./Badges";
+import ModelPicker from "./ModelPicker";
 import { formatCost } from "./format";
 import classes from "./TripwireForm.module.css";
 
@@ -223,6 +224,7 @@ function TemplateButton({ template, selected, onSelect }) {
  * onTest(traceId, values): async test-on-a-trace handler. Without it, the test panel is hidden.
  * onCancel(): optional parent dismissal handler.
  * Changing the mode or supplied values resets the form, but parent rerenders do not.
+ * Editing: Save stays off until something changes; "Discard changes" resets the form to initialValues.
  */
 export default function TripwireForm({
   initialValues,
@@ -233,7 +235,10 @@ export default function TripwireForm({
 }) {
   // The form starts from a template, so it waits for them. If they can't load, it works without.
   const { data: templates, loading } = useTemplates();
-  if (loading) {
+  // The model picker's list; a new signal starts on the default model. Without it, the field still takes any model.
+  const { data: models, loading: modelsLoading } = useModels();
+  const [discards, setDiscards] = useState(0); // bumped by "Discard changes": a new key resets the form
+  if (loading || modelsLoading) {
     return (
       <Center py="xl">
         <Loader size="sm" />
@@ -242,13 +247,15 @@ export default function TripwireForm({
   }
   return (
     <TripwireFormFields
-      key={`${mode}:${JSON.stringify(initialValues ?? null)}`}
+      key={`${mode}:${discards}:${JSON.stringify(initialValues ?? null)}`}
       templates={templates ?? []}
+      models={models}
       initialValues={initialValues}
       mode={mode}
       onSubmit={onSubmit}
       onTest={onTest}
       onCancel={onCancel}
+      onDiscard={() => setDiscards((n) => n + 1)}
     />
   );
 }
@@ -257,7 +264,7 @@ export default function TripwireForm({
 const errorText = (error) =>
   Array.isArray(error?.detail) ? error.detail.join(" · ") : error?.message || "Unknown error";
 
-function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode, onSubmit, onTest, onCancel }) {
+function TripwireFormFields({ templates: tripwireTemplates, models, initialValues, mode, onSubmit, onTest, onCancel, onDiscard }) {
   const editing = mode === "edit";
   // A new signal starts from the Friction template (as in Laminar); editing keeps the signal's own.
   const initial = tripwireTemplates.find(
@@ -288,6 +295,8 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
         : filter.value,
     })),
   );
+  const [model, setModel] = useState(initialValues?.model ?? models?.defaultModel ?? "");
+  const [modelReady, setModelReady] = useState(true); // false while a typed-in model is unchecked or refused
   const [sampling, setSampling] = useState(initialValues?.sampling ?? 100);
   const [active, setActive] = useState(initialValues?.status !== "paused");
   const [saving, setSaving] = useState(false);
@@ -302,6 +311,7 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
   }, [
     name,
     instruction,
+    model,
     fields,
     trigger,
     spanName,
@@ -364,6 +374,7 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
     const next = {};
     if (!name.trim()) next.name = "Enter a name.";
     if (!instruction.trim()) next.instruction = "Enter an instruction.";
+    if (editing && !model.trim()) next.model = "Choose a model.";
     const seen = new Set();
     for (const field of fields) {
       const value = field.name.trim();
@@ -397,7 +408,7 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
   }
   async function submit(event) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || !modelReady) return;
     if (!validate()) {
       setNotice({ color: "red", text: "Check the highlighted fields." });
       return;
@@ -414,10 +425,9 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
     setSaving(true);
     try {
       await onSubmit(currentValues());
-      setNotice({
-        color: "teal",
-        text: editing ? "Changes saved." : "Signal created.",
-      });
+      // Editing: the page shows a "Saved" popup, and these values are the saved ones now.
+      if (editing) setSaved(JSON.stringify(currentValues()));
+      else setNotice({ color: "teal", text: "Signal created." });
     } catch (error) {
       setNotice({
         color: "red",
@@ -434,6 +444,7 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
       name: name.trim(),
       templateId,
       instruction: instruction.trim(),
+      model: model.trim(),
       payloadFields: fields.map(({ id, choices, ...field }) => ({
         ...field,
         name: field.name.trim(),
@@ -456,6 +467,10 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
       status: active ? "active" : "paused",
     };
   }
+  // What the form said when it was loaded (or last saved), to tell whether anything changed since.
+  // Compared after trimming, as the API stores it, so added spaces alone aren't a change.
+  const [saved, setSaved] = useState(() => JSON.stringify(currentValues()));
+  const unsaved = editing && JSON.stringify(currentValues()) !== saved;
   // Judges one stored trace with the form as it is now, without saving anything.
   async function testLive() {
     if (!validate()) {
@@ -538,6 +553,15 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
             maxRows={10}
             autosize
             error={errors.instruction}
+          />
+          <ModelPicker
+            label={<Label help="The model that reads each trace and decides whether this signal fires. Pick one from the list or type any OpenAI model.">Model</Label>}
+            value={model}
+            onChange={setModel}
+            models={models}
+            savedModel={editing ? initialValues?.model : undefined}
+            error={errors.model}
+            onReadyChange={setModelReady}
           />
           <Stack gap="sm">
             <Group justify="space-between">
@@ -871,6 +895,14 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
                 </Button>
               ) : <span />}
               <Group gap="xs">
+                {unsaved && (
+                  <>
+                    <Text size="sm" c="dimmed" role="status">Unsaved changes</Text>
+                    <Button type="button" variant="subtle" color="gray" disabled={saving} onClick={onDiscard}>
+                      Discard changes
+                    </Button>
+                  </>
+                )}
                 {onCancel && (
                   <Button
                     type="button"
@@ -881,7 +913,7 @@ function TripwireFormFields({ templates: tripwireTemplates, initialValues, mode,
                     Cancel
                   </Button>
                 )}
-                <Button type="submit" loading={saving}>
+                <Button type="submit" loading={saving} disabled={(editing && !unsaved) || !modelReady}>
                   {editing ? "Save changes" : "Create signal"}
                 </Button>
               </Group>

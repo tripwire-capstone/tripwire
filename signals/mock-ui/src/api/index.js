@@ -4,6 +4,7 @@ export { FEATURES } from "./features";
 export {
   useSignals,
   useSignal,
+  useVersions,
   useEvents,
   useEventCounts,
   useRuns,
@@ -13,6 +14,7 @@ export {
   useSettings,
   useSlack,
   useTemplates,
+  useModels,
   useEventTrace,
   useTraces,
   useTraceCounts,
@@ -22,7 +24,7 @@ export {
   useConversationSpans,
 } from "./hooks";
 export {
-  createSignal, editSignal, setActive, testRun, saveKey, clearKey, connectSlack, disconnectSlack,
+  createSignal, editSignal, setActive, testRun, checkModel, saveKey, clearKey, connectSlack, disconnectSlack,
 } from "./actions";
 export { useMembers } from "./hooks";
 export {

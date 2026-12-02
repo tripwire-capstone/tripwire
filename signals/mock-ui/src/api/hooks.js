@@ -9,6 +9,7 @@ import {
   runFiltersToApi,
   runPageFromApi,
   membersFromApi,
+  modelsFromApi,
   settingsFromApi,
   signalFromApi,
   slackFromApi,
@@ -20,6 +21,7 @@ import {
   traceRowFromApi,
   conversationPageFromApi,
   conversationSpansFromApi,
+  versionFromApi,
 } from "./adapt";
 
 // Loads data when the page opens or a dependency changes. Returns { data, error, loading, reload }.
@@ -56,6 +58,10 @@ export const useSignals = (range) =>
 
 export const useSignal = (id) =>
   useApi(() => client.getSignal(id).then(signalFromApi), [id]);
+
+// A signal's versions, newest first (Settings → Versions).
+export const useVersions = (id) =>
+  useApi(() => client.listVersions(id).then((rows) => rows.map(versionFromApi)), [id]);
 
 // `filters` is a plain object of strings and numbers; its values are the dependencies.
 const valuesOf = (filters) => Object.values(filters ?? {});
@@ -102,6 +108,9 @@ export const useOverview = (range, bucketMinutes) =>
 // The New signal form's template tiles.
 export const useTemplates = () =>
   useApi(() => client.listTemplates().then((rows) => rows.map(templateFromApi)), []);
+
+// The signal form's model picker: the curated models with prices, and the deployment's default.
+export const useModels = () => useApi(() => client.listModels().then(modelsFromApi), []);
 
 // The Settings page and the "not connected yet" banner. The layout loads it once and shares it with
 // the Settings page (useOutletContext), so saving a key updates the banner too.

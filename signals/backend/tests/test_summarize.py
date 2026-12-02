@@ -308,6 +308,19 @@ def test_an_event_without_labels_gets_no_evidence_line(conn):
     assert "evidence:" not in user_message(build_messages(loaded, "sys"))
 
 
+def test_load_event_uses_the_name_of_the_version_that_judged_it_not_todays(conn):
+    signal_id, version_id, event_id = make_event(conn)
+    conn.execute("UPDATE signal_versions SET name = 'Frustration' WHERE id = %s", (version_id,))
+    conn.execute("UPDATE signals SET name = 'Booking friction' WHERE id = %s", (signal_id,))
+    assert load_event(conn, event_id).signal_name == "Frustration"
+
+
+def test_load_event_falls_back_to_the_signals_name_for_a_version_without_one(conn):
+    signal_id, _, event_id = make_event(conn)       # make_event's version has no name
+    conn.execute("UPDATE signals SET name = 'Booking friction' WHERE id = %s", (signal_id,))
+    assert load_event(conn, event_id).signal_name == "Booking friction"
+
+
 def test_load_event_uses_the_version_that_judged_the_event_not_the_latest(conn):
     signal_id, version_id, event_id = make_event(conn, instruction="v1: frustration")
     newer = add_version(conn, signal_id, 2)
