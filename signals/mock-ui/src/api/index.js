@@ -14,10 +14,11 @@ export {
   useSettings,
   useSlack,
   useTemplates,
+  useModels,
   useEventTrace,
 } from "./hooks";
 export {
-  createSignal, editSignal, setActive, testRun, saveKey, clearKey, connectSlack, disconnectSlack,
+  createSignal, editSignal, setActive, testRun, checkModel, saveKey, clearKey, connectSlack, disconnectSlack,
 } from "./actions";
 export { useMembers } from "./hooks";
 export {

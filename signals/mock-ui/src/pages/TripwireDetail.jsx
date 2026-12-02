@@ -12,7 +12,7 @@ import {
 } from '@tabler/icons-react';
 import {
   FEATURES, editSignal, setActive, testRun, useClusters, useEventCounts, useEventTrace, useEvents, useRunCounts, useRuns,
-  useSignal,
+  useSignal, useVersions,
 } from '../api';
 import { SeverityBadge, KindBadge, StatusBadge } from '../components/Badges';
 import { TimeBarChart } from '../components/Charts';
@@ -106,19 +106,23 @@ export default function TripwireDetail() {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between">
-        <Group gap="xs" align="baseline">
-          <Breadcrumbs separator="/">
-            <Anchor component={Link} to={tripwireListUrl()} c="dimmed" size="lg">Signals</Anchor>
-            <Title order={3}>{tripwire.name}</Title>
-          </Breadcrumbs>
-          <KindBadge kind={tripwire.kind} />
-          <StatusBadge status={tripwire.status} />
+      <Stack gap={4}>
+        <Group justify="space-between">
+          <Group gap="xs" align="baseline">
+            <Breadcrumbs separator="/">
+              <Anchor component={Link} to={tripwireListUrl()} c="dimmed" size="lg">Signals</Anchor>
+              <Title order={3}>{tripwire.name}</Title>
+            </Breadcrumbs>
+            <KindBadge kind={tripwire.kind} />
+            <StatusBadge status={tripwire.status} />
+          </Group>
+          <Button variant="light" color="gray" size="xs" loading={toggling} onClick={toggleActive}>
+            {tripwire.status === 'active' ? 'Turn off' : 'Turn on'}
+          </Button>
         </Group>
-        <Button variant="light" color="gray" size="xs" loading={toggling} onClick={toggleActive}>
-          {tripwire.status === 'active' ? 'Turn off' : 'Turn on'}
-        </Button>
-      </Group>
+        {/* The judge model: worth noticing, not a headline (changed in Settings → General). */}
+        <Text size="xs" c="dimmed">Model <Text span inherit ff="monospace">{tripwire.model}</Text></Text>
+      </Stack>
       {notice && <Text role="status" size="sm" c="dimmed">{notice}</Text>}
 
       <Group gap="sm">
@@ -133,6 +137,20 @@ export default function TripwireDetail() {
       {modal}
     </Stack>
   );
+}
+
+// Where the signal changed (a new version: its model, instruction, schema…), as chart markers, so a jump
+// in events or cost right after an edit reads as "the signal changed", not "the app changed". Version 1
+// is the signal's creation, not a change. Several versions in one bar show as the newest ("v4").
+// The charts count by when the turn happened, so a backfill run on old turns can land left of its marker.
+function useVersionMarkers(signalId, buckets) {
+  const { data: versions } = useVersions(signalId);
+  const newestPerBucket = new Map();
+  for (const v of versions ?? []) {
+    const i = v.number > 1 ? bucketIndex(buckets, v.createdAt) : -1;
+    if (i >= 0 && v.number > (newestPerBucket.get(i) ?? 0)) newestPerBucket.set(i, v.number);
+  }
+  return [...newestPerBucket].sort(([a], [b]) => a - b).map(([i, n]) => ({ at: buckets[i].start, label: `v${n}` }));
 }
 
 function LoadError({ error }) {
@@ -171,6 +189,7 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
   const minutes = bucketMinutesFor(range.hours);
   const buckets = makeBuckets(range.start, range.end, minutes);
   const counts = useEventCounts(tripwire.id, range, minutes, { severity, q });
+  const markers = useVersionMarkers(tripwire.id, buckets);
   const keyOf = (id) => {
     if (id == null) return 'none';
     return clusterData.clusters.slice(0, CLUSTER_COLORS.length).some((c) => c.id === id) ? `c${id}` : 'other';
@@ -192,9 +211,9 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
   const allColumns = [
     { key: 'time', label: 'Timestamp' }, { key: 'severity', label: 'Severity', w: 110 },
     ...tripwire.payloadFields.map((f) => ({ key: `payload.${f.name}`, label: f.name, payload: f.name })),
-    { key: 'trace', label: 'Trace ID' }, { key: 'id', label: 'ID' },
+    { key: 'model', label: 'Model' }, { key: 'trace', label: 'Trace ID' }, { key: 'id', label: 'ID' },
   ];
-  const [hidden, setHidden] = useState([]);
+  const [hidden, setHidden] = useState(['model']); // Model starts hidden: usually the same on every row
   const columns = allColumns.filter((c) => !hidden.includes(c.key));
   const openEventId = params.get('event');
   const openEvent = pageRows.find((e) => String(e.id) === openEventId) ?? null;
@@ -223,7 +242,7 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
       <LoadError error={error ?? counts.error ?? clustersQuery.error} />
 
       <Paper withBorder p="md">
-        <TimeBarChart data={rows} series={series} minutes={minutes} markers={[]} h={190} />
+        <TimeBarChart data={rows} series={series} minutes={minutes} markers={markers} h={190} />
       </Paper>
 
       <Toolbar filterGroups={filterGroups} params={params} update={update} columns={allColumns} hidden={hidden}
@@ -269,10 +288,20 @@ function TraceLink({ traceId, url }) {
   ) : <Text size="sm" ff="monospace">{shortId(traceId, 13)}</Text>;
 }
 
+// The model a row was judged with: the one its signal version asked for, so it matches the picker and
+// stays right after the signal's model changes. OpenAI's exact (often dated) model is in the tooltip.
+function ModelCell({ model, exactModel }) {
+  const cell = <Text size="sm" ff="monospace" style={{ whiteSpace: 'nowrap' }}>{model}</Text>;
+  return exactModel && exactModel !== model
+    ? <Tooltip label={`OpenAI ran ${exactModel}`}>{cell}</Tooltip>
+    : cell;
+}
+
 function eventCell(column, e, now) {
   switch (column.key) {
     case 'time': return <Tooltip label={formatTime(e.time)}><Text size="sm" style={{ whiteSpace: 'nowrap' }}>{formatRelative(e.time, now)}</Text></Tooltip>;
     case 'severity': return <SeverityBadge severity={e.severity} />;
+    case 'model': return <ModelCell model={e.model} exactModel={e.exactModel} />;
     case 'trace': return <TraceLink traceId={e.traceId} url={e.laminarUrl} />;
     case 'id': return <Text size="sm" ff="monospace" c="dimmed">{e.id}</Text>;
     default: return <Text size="sm" lineClamp={3}>{String(e.payload[column.payload] ?? '—')}</Text>;
@@ -322,6 +351,7 @@ function RunsTab({ tripwire, params, update, now, onRefresh }) {
   const minutes = bucketMinutesFor(range.hours);
   const buckets = makeBuckets(range.start, range.end, minutes);
   const counts = useRunCounts(tripwire.id, range, minutes, filters);
+  const markers = useVersionMarkers(tripwire.id, buckets);
   const series = [
     { name: 'event', label: 'Event', color: RUN_COLORS.event },
     { name: 'noEvent', label: 'No event', color: RUN_COLORS.noEvent },
@@ -335,7 +365,7 @@ function RunsTab({ tripwire, params, update, now, onRefresh }) {
 
   const allColumns = [
     { key: 'status', label: 'Status' }, { key: 'source', label: 'Source' }, { key: 'event', label: 'Events' },
-    { key: 'cost', label: 'Cost' }, { key: 'time', label: 'Updated at' }, { key: 'runId', label: 'Run ID' },
+    { key: 'model', label: 'Model' }, { key: 'cost', label: 'Cost' }, { key: 'time', label: 'Updated at' }, { key: 'runId', label: 'Run ID' },
   ];
   const [hidden, setHidden] = useState([]);
   const columns = allColumns.filter((c) => !hidden.includes(c.key));
@@ -354,7 +384,7 @@ function RunsTab({ tripwire, params, update, now, onRefresh }) {
       <SearchBox value={search} onChange={(v) => { setSearch(v); if (page) update({ pageNumber: null }); }}
         placeholder="Search by status, run id, trace id, error…" />
       <Paper withBorder p="md">
-        <TimeBarChart data={rows} series={series} minutes={minutes} markers={[]} h={170} />
+        <TimeBarChart data={rows} series={series} minutes={minutes} markers={markers} h={170} />
         <Text size="sm" c="dimmed" mt="xs">Total: {total.toLocaleString()}</Text>
       </Paper>
 
@@ -392,6 +422,7 @@ function runCell(column, r) {
       : r.laminarUrl
         ? <Anchor size="sm" c="dimmed" href={r.laminarUrl} target="_blank" rel="noreferrer">No event ↗</Anchor>
         : <Text size="sm" c="dimmed">No event</Text>;
+    case 'model': return <ModelCell model={r.model} exactModel={r.exactModel} />;
     case 'cost': return <Text size="sm" ff="monospace">{r.cost == null ? '—' : formatCost(r.cost)}</Text>;
     case 'time': return <Text size="sm" style={{ whiteSpace: 'nowrap' }}>{formatTime(r.time)}</Text>;
     case 'runId': return <Text size="sm" ff="monospace" c="dimmed">{r.id}</Text>;

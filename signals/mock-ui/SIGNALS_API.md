@@ -44,13 +44,15 @@ always describe the whole time range, however many events it holds.
 | Endpoint | Returns |
 |---|---|
 | `GET /api/signals?since&until` | each signal with runs, events, problem events, clusters, last event (when the judge last flagged one), `activity` (events in 24 slices of the range) |
-| `GET /api/signals/{id}/events?since&until&severity&cluster&q&offset&limit` | `{ total, events }` |
+| `GET /api/signals/{id}/events?since&until&severity&cluster&q&offset&limit` | `{ total, events }`; each event's `version_model` (what its version asked for) and `model` (OpenAI's exact model for its run, often dated) |
 | `GET /api/signals/{id}/event-counts?bucket_minutes&since&until&severity&cluster&q` | `[{ bucket, cluster_id, events }]` |
-| `GET /api/signals/{id}/runs?since&until&status&source&outcome&q&offset&limit` | `{ total, runs }` |
+| `GET /api/signals/{id}/runs?since&until&status&source&outcome&q&offset&limit` | `{ total, runs }`; each run's `version_model` and `model` (as for events; `model` is null until the run finishes) |
 | `GET /api/signals/{id}/run-counts?bucket_minutes&...same filters` | finished runs per bucket: `[{ bucket, event, nothing, failed }]` |
 | `GET /api/signals/{id}/clusters?since&until` | `{ events, clustered_events, clusters: [...] }`, clusters with events in the range, most first |
 | `GET /api/overview?bucket_minutes&since&until` | everything Home shows |
 | `GET /api/clusters/{id}?examples` | one cluster over all time: counts, conversations, first and last seen, up to 20 summaries and causes, and `examples` (default 3, max 10) example events. No page uses it yet; the MCP server does (`signals/backend/MCP.md`, served at `/api/mcp`) |
+| `GET /api/models` | the form's model picker: the curated judge models with prices per 1M tokens (in/out), and `default` (the deployment's `JUDGE_DEFAULT_MODEL`, always listed) |
+| `POST /api/models/check` `{ model }` | whether a signal may use a typed-in model, without a generation call: priced, capable (structured output, Responses API, output limit) and usable with the project's OpenAI key. Always 200: `{ ok, message, retryable, input_per_1m, output_per_1m }`. Create and edit run the same check again on save (a refused model is a 422, OpenAI unreachable a 503); an edit that keeps the model isn't re-checked |
 | `GET /api/templates` | the built-in signal templates, in the order the form shows them: id, name, short name, icon, description, instruction, output schema. They live in `signals/backend/tripwire/signal_templates/` (one `.md` and one `.json` each). Creating a signal with an unknown `template` is a 422 |
 
 - **Search** (`q`) is case-insensitive "contains", over field *values* (not field names), trace ID, severity
@@ -113,8 +115,9 @@ src/api/
   **Everything on screen is in the browser's time zone**: `formatTime`, `formatDay` and the chart labels
   convert, and the range picker shows the zone ("3:06 PM PST"). Picked dates are local days. Never format
   a time by hand. "Now" is the real clock, read when a page opens and on Refresh.
-- **Editing a signal** sends only what the form shows. The API keeps the signal's model and critical
-  guidance when a request leaves them out (send `critical_guidance: null` to clear it).
+- **Editing a signal** sends only what the form shows (the model included). The API keeps the signal's
+  model and critical guidance when a request leaves them out (send `critical_guidance: null` to clear it).
+  Test run sends the form's model too, so it judges with the model being edited, not the default.
 - **Validation:** the API checks a definition and answers 422 with a list of problems; the form shows them.
 
 ## Adding something

@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg.types.json import Jsonb
 
-from tripwire.api.app import app, get_judge, get_trace_fetcher
+from tripwire.api.app import app, get_judge, get_key_access_check, get_trace_fetcher
 from tripwire.api.db import get_conn
 from tripwire.judge.laminar import LaminarUnavailable
 from tripwire.llm.prices import as_of as prices_as_of
@@ -27,6 +27,9 @@ VALID = {
 @pytest.fixture
 def client(conn):
     app.dependency_overrides[get_conn] = lambda: conn
+    # Typed-in models' key check calls OpenAI; here every key may use every model
+    # (tests/test_models.py covers the check itself).
+    app.dependency_overrides[get_key_access_check] = lambda: lambda model, key: None
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -60,7 +63,7 @@ def test_blank_model_defaults_to_the_env_var(client, model):
 
 
 @pytest.mark.parametrize("configured", [None, " ", "stub", "placeholder"])
-def test_invalid_default_requires_an_explicit_model(client, conn, monkeypatch, configured):
+def test_invalid_default_requires_an_explicit_model(client, conn, test_keys, monkeypatch, configured):
     if configured is None:
         monkeypatch.delenv("JUDGE_DEFAULT_MODEL")
     else:
@@ -127,17 +130,17 @@ def test_changed_definition_makes_a_new_version_and_keeps_the_old(client, conn):
 
 
 @pytest.mark.parametrize(("model_fields", "expected"), [
-    ({}, "older-model"),                     # left out: the edit keeps the signal's model
+    ({}, "gpt-4o-mini"),                     # left out: the edit keeps the signal's model
     ({"model": "gpt-5.4-mini"}, "gpt-5.4-mini"),
 ])
-def test_edit_selects_model_for_new_version(client, conn, model_fields, expected):
-    signal_id = create(client, model="older-model").json()["id"]
+def test_edit_selects_model_for_new_version(client, conn, test_keys, model_fields, expected):
+    signal_id = create(client, model="gpt-4o-mini").json()["id"]
     response = client.put(f"/api/signals/{signal_id}",
                           json={**VALID, "instruction": "New wording.", **model_fields})
     assert response.status_code == 200
     assert response.json()["model"] == expected
     assert conn.execute("SELECT model FROM signal_versions ORDER BY version_number").fetchall() == [
-        ("older-model",), (expected,),
+        ("gpt-4o-mini",), (expected,),
     ]
 
 

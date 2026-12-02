@@ -19,11 +19,15 @@ from .prices import PRICES_FILE, RATES, TIER
 SOURCE = ("https://raw.githubusercontent.com/BerriAI/litellm/main/"
           "model_prices_and_context_window.json")
 PROVIDERS = ("openai", "anthropic", "gemini")   # major providers; Tripwire only calls OpenAI today
+# What the model picker's check reads (tripwire/llm/models.py), kept when the source lists it.
+CAPABILITIES = ("supports_response_schema", "supported_endpoints", "max_input_tokens", "max_output_tokens")
 
 
 def keep_fields(entry):
-    """The base rates plus long-context tiers (`..._above_Nk_tokens`), no batch/flex/priority."""
+    """The base rates plus long-context tiers (`..._above_Nk_tokens`), no batch/flex/priority,
+    plus the capability fields the model check needs."""
     kept = {"litellm_provider": entry["litellm_provider"], "mode": entry.get("mode")}
+    kept.update({name: entry[name] for name in CAPABILITIES if entry.get(name) is not None})
     tiers = {m[1] for m in map(TIER.match, entry) if m}
     for name in RATES:
         for key in [name] + [f"{name}_above_{t}k_tokens" for t in sorted(tiers, key=int)]:
