@@ -61,9 +61,9 @@ export const listRuns = (id, range, filters) =>
   request("GET", `/signals/${id}/runs?${query(range, filters)}`);
 export const countRuns = (id, range, bucketMinutes, filters) =>
   request("GET", `/signals/${id}/run-counts?${query(range, { ...filters, bucket_minutes: bucketMinutes, tz: browserZone() })}`);
-// An event's trace, read live from Laminar: { laminar_trace_id, spans, earlier_turns }.
 // One event with its signal and its version's field names: for an event panel opened outside its signal's list.
 export const getEvent = (eventId) => request("GET", `/events/${eventId}`);
+// An event's trace, read live from Laminar: { laminar_trace_id, spans, earlier_turns }.
 export const getEventTrace = (eventId) => request("GET", `/events/${eventId}/trace`);
 // The Traces page. filters: { signals ("fired" | "none"), status, user_id, session_id, q, offset, limit }.
 // Returns { total, traces }; each trace has its previews and the signals that fired on it.

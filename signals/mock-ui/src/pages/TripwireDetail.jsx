@@ -48,9 +48,11 @@ export default function TripwireDetail() {
   const { settings } = useOutletContext();
   const { requireOpenAI, modal } = useOpenAIKeyGate(settings);
   // Opened from a panel on the Traces page: a link back to it. Read once, since changing a tab or the
-  // time range here drops the router state.
+  // time range here drops the router state. Kept with its signal's ID: moving to another signal reuses
+  // this page, and the link mustn't follow.
   const location = useLocation();
-  const [backTo] = useState(() => location.state?.backTo ?? null);
+  const [back] = useState(() => ({ id, to: location.state?.backTo ?? null }));
+  const backTo = back.id === id ? back.to : null;
 
   if (!tripwire && loading) return <Text c="dimmed">Loading…</Text>;
   if (!tripwire && (error?.status === 404 || error?.status === 422)) {
@@ -282,7 +284,7 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
       <Paging total={total} page={page} update={update} />
 
       <EventPanel opened={Boolean(openEventId)} event={openEvent} error={loadedEvent.error} now={now}
-        fields={tripwire.payloadFields.map((f) => f.name)} onClose={() => update({ event: null, pageNumber: undefined })} />
+        fields={openEvent?.fields ?? tripwire.payloadFields.map((f) => f.name)} onClose={() => update({ event: null, pageNumber: undefined })} />
     </Stack>
   );
 }
