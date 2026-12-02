@@ -1361,7 +1361,7 @@ def list_traces(since: datetime | None = None, until: datetime | None = None,
 class TraceCount(BaseModel):
     bucket: datetime              # start of the bucket, aligned to the clock like the UI's makeBuckets
     traces: int
-    with_events: int              # traces where at least one signal found something
+    with_problems: int            # traces with a warning or critical event ("problem", as on Home)
 
 
 @app.get("/api/traces/counts", response_model=list[TraceCount])
@@ -1371,17 +1371,20 @@ def count_traces(bucket_minutes: int = Query(ge=1), tz: str = "UTC",
                  signals: Literal["fired", "none"] | None = None,
                  user_id: str | None = None, session_id: str | None = None, q: str | None = None,
                  conn=Depends(get_conn), project: Project = Depends(get_project)):
-    """Traces per time bucket, and how many had events: the Traces page's bar chart. Same filters as
-    the list, so the bars always add up to its total."""
+    """Traces per time bucket, and how many had a problem: the Traces page's bar chart. Same filters as
+    the list, so the bars always add up to its total. A problem is a warning or critical event, as on
+    Home: info events are notable, not problems, and a signal that fires on every trace (Intent
+    Classifier) would otherwise turn every bar red."""
     params = {"project": project.id, "status": status, "signals": signals,
               "user_id": user_id or None, "session_id": session_id or None, **search(q),
               **time_range(since, until)}
     params["bucket_seconds"] = bucket_seconds(bucket_minutes, params["since"], params["until"])
     params["tz"] = known_zone(conn, tz)
     return [TraceCount(**r) for r in rows(conn, f"""
-        SELECT bucket, count(*) AS traces, count(*) FILTER (WHERE found) AS with_events
+        SELECT bucket, count(*) AS traces, count(*) FILTER (WHERE found) AS with_problems
         FROM (SELECT {BUCKET} AS bucket,
-                     EXISTS (SELECT 1 FROM signal_events e WHERE e.trace_id = t.id) AS found
+                     EXISTS (SELECT 1 FROM signal_events e WHERE e.trace_id = t.id
+                                   AND e.severity IN ('warning', 'critical')) AS found
               {TRACES_FROM}) listed
         GROUP BY bucket ORDER BY bucket""", params)]
 

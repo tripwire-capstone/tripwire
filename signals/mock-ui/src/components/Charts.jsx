@@ -140,8 +140,9 @@ function spacedMarkers(markers, data) {
   });
 }
 
-// ---- Traces page: traces over time, those with events stacked in red on top (the demo's chart).
-//   counts:  [{ bucket, traces, withEvents }] from useTraceCounts (empty buckets left out)
+// ---- Traces page: traces over time, those with a problem (warning or critical
+//   event, as on Home) stacked in red on top (the demo's chart).
+//   counts:  [{ bucket, traces, withProblems }] from useTraceCounts (empty buckets left out)
 //   range:   the page's range; minutes: bar size (the API grouped by the same local-clock buckets)
 const CHART_H = 160;
 const MAX_TIME_LABELS = 5;
@@ -158,7 +159,7 @@ export function TraceCountChart({ counts, range, minutes }) {
   const buckets = makeBuckets(range.start, range.end, minutes).map((b) => ({ ...b, all: 0, flagged: 0 }));
   for (const c of counts) {
     const i = bucketIndex(buckets, c.bucket);
-    if (i >= 0) { buckets[i].all += c.traces; buckets[i].flagged += c.withEvents; }
+    if (i >= 0) { buckets[i].all += c.traces; buckets[i].flagged += c.withProblems; }
   }
   const n = buckets.length;
   if (n === 0) return null;
@@ -176,7 +177,7 @@ export function TraceCountChart({ counts, range, minutes }) {
         <Text size="xs" c="dimmed">One bar per {barSize(minutes).replace(/^1 /, '')} · {plural(total, 'trace')}</Text>
         <Group gap="md">
           <Group gap={4}><Box w={10} h={10} bg="dark.3" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">No events</Text></Group>
-          <Group gap={4}><Box w={10} h={10} bg="red.7" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">With events</Text></Group>
+          <Group gap={4}><Box w={10} h={10} bg="red.7" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">With problems</Text></Group>
         </Group>
       </Group>
       <Box style={{ display: 'grid', gridTemplateColumns: '28px 1fr', columnGap: 8 }}>
@@ -202,7 +203,7 @@ export function TraceCountChart({ counts, range, minutes }) {
               style={{ top: 8, left: `min(calc(${((hover + 0.5) / n) * 100}% + 12px), calc(100% - 210px))`, width: 200, pointerEvents: 'none', zIndex: 2 }}>
               <Text size="sm" fw={700}>{minutes >= 1440 ? dayOf(hovered.start) : `${dayOf(hovered.start)}, ${timeOf(hovered.start)}`}</Text>
               <Text size="sm">{plural(hovered.all, 'trace')}</Text>
-              <Text size="xs" c="red.4">{hovered.flagged} with events</Text>
+              <Text size="xs" c="red.4">{hovered.flagged} with problems</Text>
             </Paper>
           )}
         </Box>

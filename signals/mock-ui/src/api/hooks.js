@@ -130,7 +130,7 @@ export const useTraces = (range, filters) =>
     [range?.start, range?.end, ...valuesOf(filters)],
   );
 
-// [{ bucket, traces, withEvents }]: the Traces page's bar chart. Same filters as useTraces, minus paging.
+// [{ bucket, traces, withProblems }]: the Traces page's bar chart. Same filters as useTraces, minus paging.
 export const useTraceCounts = (range, bucketMinutes, filters) =>
   useApi(
     () => client.countTraces(range, bucketMinutes, filters).then(traceCountsFromApi),

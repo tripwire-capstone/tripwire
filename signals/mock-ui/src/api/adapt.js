@@ -220,9 +220,9 @@ export const eventCountsFromApi = (rows) =>
 export const runCountsFromApi = (rows) =>
   rows.map((r) => ({ bucket: pageTime(r.bucket), event: r.event, noEvent: r.nothing, failed: r.failed }));
 
-// [{ bucket, traces, with_events }] -> the Traces chart's rows: { bucket, traces, withEvents }
+// [{ bucket, traces, with_problems }] -> the Traces chart's rows: { bucket, traces, withProblems }
 export const traceCountsFromApi = (rows) =>
-  rows.map((r) => ({ bucket: pageTime(r.bucket), traces: r.traces, withEvents: r.with_events }));
+  rows.map((r) => ({ bucket: pageTime(r.bucket), traces: r.traces, withProblems: r.with_problems }));
 
 export const clustersFromApi = (body) => ({
   events: body.events,

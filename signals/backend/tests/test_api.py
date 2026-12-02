@@ -991,16 +991,20 @@ def test_traces_list_shows_signals_that_fired_with_their_worst_severity(client, 
     assert events[0]["signal_id"] == frustration["id"]
 
 
-def test_trace_counts_match_the_list_and_count_traces_with_events(client, conn):
+def test_trace_counts_match_the_list_and_count_traces_with_problems(client, conn):
     signal = create(client).json()
-    add_turn(conn, signal["version_id"], events=2)          # one trace with two events counts once
+    add_turn(conn, signal["version_id"], events=2)                  # one trace, two warnings: counts once
+    add_turn(conn, signal["version_id"], events=1, severity="info")  # an event, but not a problem
     add_trace(conn, user_id="visitor-2")
-    add_trace(conn, hours_ago=24 * 30)                        # outside the default range
+    add_trace(conn, hours_ago=24 * 30)                                # outside the default range
     def totals(**params):
         r = client.get("/api/traces/counts", params={"bucket_minutes": 60, **params})
         assert r.status_code == 200, r.text
-        return sum(b["traces"] for b in r.json()), sum(b["with_events"] for b in r.json())
-    assert totals() == (2, 1) == (listed(client)["total"], listed(client, signals="fired")["total"])
+        return sum(b["traces"] for b in r.json()), sum(b["with_problems"] for b in r.json())
+    assert totals() == (3, 1)
+    assert totals()[0] == listed(client)["total"]
+    assert listed(client, signals="fired")["total"] == 2                # the filter still counts info events
+    assert totals(signals="fired") == (2, 1)
     assert totals(user_id="visitor-2") == (1, 0)
     assert client.get("/api/traces/counts", params={"bucket_minutes": 60, "tz": "Mars/Base"}).status_code == 422
     assert client.get("/api/traces/counts").status_code == 422                 # bucket_minutes is required
