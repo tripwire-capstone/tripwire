@@ -85,6 +85,10 @@ can decide what it shows. Data that already exists and could go in it:
 - **`signal_runs.analysis`**: the judge's reasoning. It covers the **whole run**, and a run can produce up
   to 5 events, so label it that way or it reads as an explanation of this one event.
 
+**One event on its own:** `useEvent(id)` calls `GET /api/events/{id}`: the list's fields plus `signal_id`,
+`signal_name` and `fields` (the event's version's field names, in order). The event panel (`components/EventPanel.jsx`)
+uses it on the Traces page, and on a signal's page when the event in `?event=` isn't on the loaded page of rows.
+
 **The trace** is shown in the drawer too: `useEventTrace(event)` calls `GET /api/events/{id}/trace`,
 which reads the spans and up to 5 earlier traces of the same session live from Laminar (nothing is stored), marks the spans in
 `span_ids` as evidence, and adds each span's error, tokens and cost. `traceFromApi` (`adapt.js`) turns it
@@ -107,7 +111,7 @@ src/api/
   client.js     raw fetch calls to /api; throws ApiError (status 0 = API unreachable, 422 = list of problems)
   adapt.js      API responses -> the shapes the pages use, and form values / filters -> API parameters
   hooks.js      useSignals, useSignal, useEvents, useEventCounts, useRuns, useRunCounts, useClusters,
-                useOverview, useSettings, useTemplates, useEventTrace, useTraces, useTraceCounts, useTrace, useTraceSpans,
+                useOverview, useSettings, useTemplates, useEvent, useEventTrace, useTraces, useTraceCounts, useTrace, useTraceSpans,
                 useConversations, useConversationSpans:
                 { data, error, loading, reload }
   actions.js    createSignal, editSignal, setActive, testRun: return the saved signal in page shape

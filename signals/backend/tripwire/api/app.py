@@ -1201,6 +1201,30 @@ def _span_out(span, usage, evidence):
         evidence=span["span_id"] in evidence)
 
 
+class EventDetail(EventOut):
+    signal_id: int
+    signal_name: str              # the signal's current name
+    fields: list[str]             # the event's version's field names, in order (the panel lists them)
+
+
+@app.get("/api/events/{event_id}", response_model=EventDetail)
+def get_event(event_id: int, conn=Depends(get_conn), project: Project = Depends(get_project)):
+    """One event, for an event panel opened outside its signal's events list (the Traces page, or a
+    link to an event that isn't on the list's current page)."""
+    row = rows(conn, EVENT_COLUMNS + """, v.signal_id, s.name AS signal_name,
+            ARRAY(SELECT f->>'name' FROM jsonb_array_elements(v.output_schema) f) AS fields
+        FROM signal_events e
+        JOIN signal_versions v ON v.id = e.signal_version_id
+        JOIN signals s ON s.id = v.signal_id
+        JOIN signal_runs r ON r.id = e.run_id
+        JOIN traces t ON t.id = e.trace_id
+        LEFT JOIN cluster_members cm ON cm.event_id = e.id
+        WHERE e.id = %(event)s AND t.project_id = %(project)s""", {"event": event_id, "project": project.id})
+    if not row:
+        raise HTTPException(404, "event not found")
+    return EventDetail(**row[0], laminar_url=laminar_links(project)(row[0]["laminar_trace_id"]))
+
+
 @app.get("/api/events/{event_id}/trace", response_model=TraceOut)
 def event_trace(event_id: int, conn=Depends(get_conn), project: Project = Depends(get_project),
                 fetch=Depends(get_trace_fetcher)):

@@ -101,6 +101,11 @@ export function eventFromApi(e, signalId) {
   };
 }
 
+// One event from GET /events/{id}: the list's shape plus its signal and its version's field names.
+export function eventDetailFromApi(e) {
+  return { ...eventFromApi(e, e.signal_id), signalName: e.signal_name, fields: e.fields };
+}
+
 const RUN_STATUS = {
   done: "completed",
   failed: "failed",
