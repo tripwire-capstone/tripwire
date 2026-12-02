@@ -1209,6 +1209,12 @@ def event_trace(event_id: int, conn=Depends(get_conn), project: Project = Depend
     if row is None:
         raise HTTPException(404, "event not found")
     laminar_id, started_at, session_id, span_ids = row
+    return read_trace(conn, project, fetch, laminar_id, started_at, session_id, span_ids)
+
+
+def read_trace(conn, project, fetch, laminar_id, started_at, session_id, evidence_span_ids):
+    """One trace read live from Laminar, with the given spans marked as evidence."""
+    span_ids = evidence_span_ids
     key = project_key(conn, project.id, "laminar")
     if key.value is None:
         raise HTTPException(503, f"This project has no {LABELS['laminar']} key yet.")
@@ -1225,6 +1231,386 @@ def event_trace(event_id: int, conn=Depends(get_conn), project: Project = Depend
         laminar_trace_id=laminar_id,
         spans=[_span_out(s, usage.get(s["span_id"], {}), evidence) for s in spans],
         earlier_turns=[EarlierTurnOut(input=_decode(t["input"]), output=_decode(t["output"])) for t in earlier])
+
+
+# ------------------------------------------------------------------ Traces page
+# Every trace the poller stored, newest first, with the previews it saved (poller/preview.py) and the
+# signals that fired on it. Listing never asks Laminar; opening one reads it live (read_trace).
+
+class TraceSignalOut(BaseModel):
+    signal_id: int
+    name: str
+    severity: str                 # the worst of its events on this trace: critical > warning > info
+    event_ids: list[int]          # newest first; the page links each to the signal's event panel
+
+
+class TraceEventOut(BaseModel):
+    id: int
+    signal_id: int
+    signal_name: str
+    severity: str
+
+
+class TraceListItem(BaseModel):
+    id: int
+    laminar_trace_id: str
+    name: str | None              # None for traces stored before previews, or when Laminar had none
+    user_id: str | None
+    session_id: str | None
+    status: str
+    started_at: datetime
+    ended_at: datetime
+    input_preview: str | None
+    output_preview: str | None
+    signals: list[TraceSignalOut]  # empty when no signal fired (or none ran yet)
+    events: list[TraceEventOut]   # every event on the trace, worst severity first, then newest
+    evidence_span_ids: list[str]  # every span any of its events cites: flagged when the trace is opened
+    laminar_url: str | None
+
+
+class TracePage(BaseModel):
+    total: int                    # traces matching the filters, before paging
+    traces: list[TraceListItem]
+
+
+# The signals that fired on one trace (alias t), worst severity first: a JSON list for TraceSignalOut.
+TRACE_SIGNALS = """
+coalesce((
+    SELECT json_agg(json_build_object('signal_id', fired.signal_id, 'name', fired.name,
+                                      'severity', fired.severity, 'event_ids', fired.event_ids)
+                    ORDER BY fired.rank DESC, fired.name)
+    FROM (
+        SELECT s.id AS signal_id, s.name,
+               max(CASE e.severity WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END) AS rank,
+               (array_agg(e.severity ORDER BY CASE e.severity WHEN 'critical' THEN 3
+                                                               WHEN 'warning' THEN 2 ELSE 1 END DESC))[1]
+                   AS severity,
+               array_agg(e.id ORDER BY e.id DESC) AS event_ids
+        FROM signal_events e
+        JOIN signal_versions v ON v.id = e.signal_version_id
+        JOIN signals s ON s.id = v.signal_id
+        WHERE e.trace_id = t.id
+        GROUP BY s.id, s.name
+    ) fired), '[]') AS signals
+"""
+
+# Every event on one trace (alias t), worst severity first, then newest: a JSON list for TraceEventOut.
+TRACE_EVENTS = """
+coalesce((
+    SELECT json_agg(json_build_object('id', e.id, 'signal_id', s.id, 'signal_name', s.name,
+                                      'severity', e.severity)
+                    ORDER BY CASE e.severity WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END DESC,
+                             e.id DESC)
+    FROM signal_events e
+    JOIN signal_versions v ON v.id = e.signal_version_id
+    JOIN signals s ON s.id = v.signal_id
+    WHERE e.trace_id = t.id), '[]') AS events
+"""
+
+TRACE_COLUMNS = f"""
+SELECT t.id, t.laminar_trace_id::text AS laminar_trace_id, t.name, t.user_id, t.session_id, t.status,
+       t.started_at, t.ended_at, t.input_preview, t.output_preview, {TRACE_SIGNALS}, {TRACE_EVENTS},
+       (SELECT coalesce(array_agg(DISTINCT span ORDER BY span), '{{}}')
+        FROM signal_events e, unnest(e.span_ids) span WHERE e.trace_id = t.id) AS evidence_span_ids
+"""
+
+# FROM + WHERE shared by the list and its total, so they always agree. By trace end, like every list.
+TRACES_FROM = """
+FROM traces t
+WHERE t.project_id = %(project)s AND t.ended_at >= %(since)s
+  AND (%(until)s::timestamptz IS NULL OR t.ended_at < %(until)s)
+  AND (%(status)s::text IS NULL OR t.status = %(status)s)
+  AND (%(user_id)s::text IS NULL OR t.user_id = %(user_id)s)
+  AND (%(session_id)s::text IS NULL OR t.session_id = %(session_id)s)
+  AND (%(signals)s::text IS NULL
+       OR (%(signals)s = 'fired') = EXISTS (SELECT 1 FROM signal_events e WHERE e.trace_id = t.id))
+  AND (%(pattern)s::text IS NULL
+       OR t.laminar_trace_id::text ILIKE %(pattern)s
+       OR t.input_preview ILIKE %(pattern)s
+       OR t.output_preview ILIKE %(pattern)s
+       OR t.name ILIKE %(pattern)s
+       OR t.user_id ILIKE %(pattern)s
+       OR t.session_id ILIKE %(pattern)s)
+"""
+
+
+def trace_item(row, link):
+    return TraceListItem(**row, laminar_url=link(row["laminar_trace_id"]))
+
+
+@app.get("/api/traces", response_model=TracePage)
+def list_traces(since: datetime | None = None, until: datetime | None = None,
+                status: Literal["success", "error"] | None = None,
+                signals: Literal["fired", "none"] | None = None,
+                user_id: str | None = None, session_id: str | None = None, q: str | None = None,
+                offset: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=MAX_LIMIT),
+                conn=Depends(get_conn), project: Project = Depends(get_project)):
+    """One page of the project's traces, newest first. `signals`: only traces where a signal fired
+    ("fired") or none did ("none"). `q` searches the previews, name and IDs."""
+    params = {"project": project.id, "status": status, "signals": signals,
+              "user_id": user_id or None, "session_id": session_id or None, **search(q),
+              **time_range(since, until)}
+    total = conn.execute("SELECT count(*) " + TRACES_FROM, params).fetchone()[0]
+    page = rows(conn, TRACE_COLUMNS + TRACES_FROM +
+                " ORDER BY t.ended_at DESC, t.id DESC LIMIT %(limit)s OFFSET %(offset)s",
+                {**params, "limit": limit, "offset": offset})
+    link = laminar_links(project)
+    return TracePage(total=total, traces=[trace_item(r, link) for r in page])
+
+
+class TraceCount(BaseModel):
+    bucket: datetime              # start of the bucket, aligned to the clock like the UI's makeBuckets
+    traces: int
+    with_problems: int            # traces with a warning or critical event ("problem", as on Home)
+
+
+@app.get("/api/traces/counts", response_model=list[TraceCount])
+def count_traces(bucket_minutes: int = Query(ge=1), tz: str = "UTC",
+                 since: datetime | None = None, until: datetime | None = None,
+                 status: Literal["success", "error"] | None = None,
+                 signals: Literal["fired", "none"] | None = None,
+                 user_id: str | None = None, session_id: str | None = None, q: str | None = None,
+                 conn=Depends(get_conn), project: Project = Depends(get_project)):
+    """Traces per time bucket, and how many had a problem: the Traces page's bar chart. Same filters as
+    the list, so the bars always add up to its total. A problem is a warning or critical event, as on
+    Home: info events are notable, not problems, and a signal that fires on every trace (Intent
+    Classifier) would otherwise turn every bar red."""
+    params = {"project": project.id, "status": status, "signals": signals,
+              "user_id": user_id or None, "session_id": session_id or None, **search(q),
+              **time_range(since, until)}
+    params["bucket_seconds"] = bucket_seconds(bucket_minutes, params["since"], params["until"])
+    params["tz"] = known_zone(conn, tz)
+    return [TraceCount(**r) for r in rows(conn, f"""
+        SELECT bucket, count(*) AS traces, count(*) FILTER (WHERE found) AS with_problems
+        FROM (SELECT {BUCKET} AS bucket,
+                     EXISTS (SELECT 1 FROM signal_events e WHERE e.trace_id = t.id
+                                   AND e.severity IN ('warning', 'critical')) AS found
+              {TRACES_FROM}) listed
+        GROUP BY bucket ORDER BY bucket""", params)]
+
+
+# ---- the Traces page grouped by conversation (session ID): one row per conversation with traces in the
+# range. Traces with no session ID aren't in any conversation, so they only appear in the plain list.
+
+class ConversationSignalOut(BaseModel):
+    signal_id: int
+    name: str
+    severity: str                 # the worst of its events in the conversation
+    events: int
+
+
+class ConversationOut(BaseModel):
+    session_id: str
+    user_id: str | None           # the most recent trace's user, when the app sent one
+    traces: int                   # in the range
+    started_at: datetime
+    last_activity: datetime       # the newest trace's end
+    first_input: str | None       # the earliest trace's input preview, when there is one
+    signals: list[ConversationSignalOut]
+
+
+class ConversationPage(BaseModel):
+    total: int                    # conversations matching the filters, before paging
+    conversations: list[ConversationOut]
+
+
+# One row per conversation from the range's traces; %(…)s filters as in TRACES_FROM. Search matches the
+# session or user ID, or any of the conversation's previews.
+CONVERSATIONS_FROM = """
+FROM (
+    SELECT t.session_id,
+           (array_agg(t.user_id ORDER BY t.ended_at DESC) FILTER (WHERE t.user_id IS NOT NULL))[1] AS user_id,
+           count(*) AS traces, min(t.started_at) AS started_at, max(t.ended_at) AS last_activity,
+           (array_agg(t.input_preview ORDER BY t.started_at) FILTER (WHERE t.input_preview IS NOT NULL))[1]
+               AS first_input,
+           array_agg(t.id) AS trace_ids
+    FROM traces t
+    WHERE t.project_id = %(project)s AND t.session_id IS NOT NULL AND t.ended_at >= %(since)s
+      AND (%(until)s::timestamptz IS NULL OR t.ended_at < %(until)s)
+      AND (%(user_id)s::text IS NULL OR t.user_id = %(user_id)s)
+      AND (%(session_id)s::text IS NULL OR t.session_id = %(session_id)s)
+    GROUP BY t.session_id
+    HAVING %(pattern)s::text IS NULL
+        OR t.session_id ILIKE %(pattern)s
+        OR bool_or(t.user_id ILIKE %(pattern)s OR t.input_preview ILIKE %(pattern)s
+                   OR t.output_preview ILIKE %(pattern)s)
+) c
+WHERE %(signals)s::text IS NULL
+   OR (%(signals)s = 'fired') = EXISTS (SELECT 1 FROM signal_events e WHERE e.trace_id = ANY (c.trace_ids))
+"""
+
+CONVERSATION_COLUMNS = """
+SELECT c.session_id, c.user_id, c.traces, c.started_at, c.last_activity, c.first_input,
+       coalesce((
+           SELECT json_agg(json_build_object('signal_id', fired.signal_id, 'name', fired.name,
+                                             'severity', fired.severity, 'events', fired.events)
+                           ORDER BY fired.rank DESC, fired.name)
+           FROM (
+               SELECT s.id AS signal_id, s.name, count(*) AS events,
+                      max(CASE e.severity WHEN 'critical' THEN 3 WHEN 'warning' THEN 2 ELSE 1 END) AS rank,
+                      (array_agg(e.severity ORDER BY CASE e.severity WHEN 'critical' THEN 3
+                                                                      WHEN 'warning' THEN 2 ELSE 1 END DESC))[1]
+                          AS severity
+               FROM signal_events e
+               JOIN signal_versions v ON v.id = e.signal_version_id
+               JOIN signals s ON s.id = v.signal_id
+               WHERE e.trace_id = ANY (c.trace_ids)
+               GROUP BY s.id, s.name
+           ) fired), '[]') AS signals
+"""
+
+
+@app.get("/api/conversations", response_model=ConversationPage)
+def list_conversations(since: datetime | None = None, until: datetime | None = None,
+                       signals: Literal["fired", "none"] | None = None, user_id: str | None = None,
+                       session_id: str | None = None, q: str | None = None, offset: int = Query(0, ge=0),
+                       limit: int = Query(100, ge=1, le=MAX_LIMIT),
+                       conn=Depends(get_conn), project: Project = Depends(get_project)):
+    """The Traces page grouped by conversation, most recently active first. `signals`: only conversations
+    where a signal fired on some trace ("fired") or on none ("none"). `session_id`: just that conversation
+    (the conversation panel opened from a trace)."""
+    params = {"project": project.id, "signals": signals, "user_id": user_id or None,
+              "session_id": session_id or None, **search(q),
+              **time_range(since, until)}
+    total = conn.execute("SELECT count(*) " + CONVERSATIONS_FROM, params).fetchone()[0]
+    page = rows(conn, CONVERSATION_COLUMNS + CONVERSATIONS_FROM +
+                " ORDER BY c.last_activity DESC, c.session_id LIMIT %(limit)s OFFSET %(offset)s",
+                {**params, "limit": limit, "offset": offset})
+    return ConversationPage(total=total, conversations=[ConversationOut(**r) for r in page])
+
+
+# ---- one whole conversation, read live from Laminar in one query: every turn's spans, oldest turn first.
+
+MAX_CONVERSATION_TURNS = 50   # the newest turns of a longer conversation; the response says it was cut
+
+
+class ConversationTurnOut(BaseModel):
+    trace_id: int                 # Tripwire's, for links to the trace
+    laminar_trace_id: str
+    started_at: datetime
+    spans: list[TraceSpanOut]     # start-time order; empty if Laminar no longer has the trace
+
+
+class ConversationSpansOut(BaseModel):
+    session_id: str
+    turns: list[ConversationTurnOut]
+    earlier_turns_left_out: int   # turns older than the newest MAX_CONVERSATION_TURNS, not shown
+
+
+CONVERSATION_TRACES_SQL = """
+SELECT t.id, t.laminar_trace_id::text AS laminar_trace_id, t.started_at,
+       (SELECT coalesce(array_agg(DISTINCT span), '{}')
+        FROM signal_events e, unnest(e.span_ids) span WHERE e.trace_id = t.id) AS evidence_span_ids,
+       count(*) OVER () AS turns
+FROM traces t
+WHERE t.project_id = %s AND t.session_id = %s
+ORDER BY t.started_at DESC, t.id DESC
+LIMIT %s
+"""
+
+# The judge's span columns (judge/fetch.py SPANS_SQL), for several traces at once.
+CONVERSATION_SPANS_SQL = """
+SELECT trace_id, span_id, parent_span_id, name, span_type,
+       toString(start_time, 'UTC') AS started_utc,
+       toString(end_time, 'UTC') AS ended_utc,
+       input, output, status, events, model
+FROM spans
+WHERE trace_id IN {trace_ids:Array(UUID)}
+  AND start_time >= toDateTime64({since:String}, 6, 'UTC')
+ORDER BY start_time, span_id
+"""
+
+CONVERSATION_USAGE_SQL = """
+SELECT span_id, input_tokens, output_tokens, total_cost
+FROM spans
+WHERE trace_id IN {trace_ids:Array(UUID)}
+  AND start_time >= toDateTime64({since:String}, 6, 'UTC')
+"""
+
+
+async def _fetch_conversation(laminar, trace_ids, since):
+    deadline = asyncio.get_running_loop().time() + TRACE_FETCH_SECONDS
+    params = {"trace_ids": trace_ids,
+              "since": (since.astimezone(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S.%f")}
+    try:
+        spans = await laminar.query(CONVERSATION_SPANS_SQL, params, deadline=deadline)
+        try:
+            usage = await laminar.query(CONVERSATION_USAGE_SQL, params, deadline=deadline)
+        except LaminarUnavailable:
+            raise
+        except LaminarError as e:
+            log.warning("conversation: no token/cost columns (%s); showing it without them", e)
+            usage = []
+    finally:
+        await laminar.aclose()
+    return spans, {row["span_id"]: row for row in usage}
+
+
+def fetch_conversation(api_key, api_url, trace_ids, since):
+    """Every span of the given traces, and per-span usage, from Laminar in one go."""
+    return asyncio.run(_fetch_conversation(JudgeLaminarSQL(api_key, api_url), trace_ids, since))
+
+
+def get_conversation_fetcher():
+    """The Laminar fetch to call. Tests replace this with a fake."""
+    return fetch_conversation
+
+
+@app.get("/api/conversations/spans", response_model=ConversationSpansOut)
+def conversation_spans(session_id: str, conn=Depends(get_conn), project: Project = Depends(get_project),
+                       fetch=Depends(get_conversation_fetcher)):
+    """A whole conversation for the conversation panel: its newest MAX_CONVERSATION_TURNS turns, oldest
+    first, each with its spans and every span its events cited marked."""
+    traces = rows(conn, CONVERSATION_TRACES_SQL, (project.id, session_id, MAX_CONVERSATION_TURNS))
+    if not traces:
+        raise HTTPException(404, "conversation not found")
+    traces.reverse()
+    key = project_key(conn, project.id, "laminar")
+    if key.value is None:
+        raise HTTPException(503, f"This project has no {LABELS['laminar']} key yet.")
+    try:
+        spans, usage = fetch(key.value, project.api_url, [t["laminar_trace_id"] for t in traces],
+                             traces[0]["started_at"])
+    except (LaminarUnavailable, TimeoutError):
+        raise HTTPException(502, "Laminar didn't respond. Try again in a moment.")
+    except LaminarError as e:
+        raise HTTPException(502, f"Laminar refused the request ({e}). Check the project's Laminar key.")
+    by_trace = {}
+    for span in spans:
+        by_trace.setdefault(str(span["trace_id"]), []).append(span)
+    turns = []
+    for t in traces:
+        evidence = set(t["evidence_span_ids"])
+        turns.append(ConversationTurnOut(
+            trace_id=t["id"], laminar_trace_id=t["laminar_trace_id"], started_at=t["started_at"],
+            spans=[_span_out(s, usage.get(s["span_id"], {}), evidence)
+                   for s in by_trace.get(t["laminar_trace_id"], [])]))
+    return ConversationSpansOut(session_id=session_id, turns=turns,
+                                earlier_turns_left_out=max(0, traces[0]["turns"] - len(traces)))
+
+
+def own_trace(conn, project, trace_id):
+    row = rows(conn, TRACE_COLUMNS + "FROM traces t WHERE t.id = %(id)s AND t.project_id = %(project)s",
+               {"id": trace_id, "project": project.id})
+    if not row:
+        raise HTTPException(404, "trace not found")
+    return row[0]
+
+
+@app.get("/api/traces/{trace_id}", response_model=TraceListItem)
+def get_trace(trace_id: int, conn=Depends(get_conn), project: Project = Depends(get_project)):
+    """One trace's row (previews and signals), from Postgres: the panel's header, even from a link."""
+    return trace_item(own_trace(conn, project, trace_id), laminar_links(project))
+
+
+@app.get("/api/traces/{trace_id}/spans", response_model=TraceOut)
+def trace_spans(trace_id: int, conn=Depends(get_conn), project: Project = Depends(get_project),
+                fetch=Depends(get_trace_fetcher)):
+    """The whole trace, read live from Laminar like an event's, with every span any of its events cited
+    marked as evidence."""
+    row = own_trace(conn, project, trace_id)
+    return read_trace(conn, project, fetch, row["laminar_trace_id"], row["started_at"], row["session_id"],
+                      row["evidence_span_ids"])
 
 
 # Settings page: Slack (slack_settings.py) before the keys' /{kind} routes (settings.py), so

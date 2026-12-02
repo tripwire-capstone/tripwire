@@ -5,14 +5,14 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconChevronDown, IconExternalLink, IconHome,
-  IconLogout, IconPlus, IconRocket, IconSettings, IconTerminal2, IconUsers,
+  IconLogout, IconMessages, IconPlus, IconRocket, IconSettings, IconTerminal2, IconUsers,
 } from '@tabler/icons-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { canCreateWorkspace, canManage, devLogout, useSettings } from '../api';
 import { CreateProjectDialog, CreateWorkspaceDialog } from './CreateDialogs';
 import { useCurrentProject } from './Project';
 import { useSession } from './Session';
-import { homeUrl, membersUrl, projectSetupUrl, projectUrl, settingsUrl, tripwireListUrl } from './links';
+import { homeUrl, membersUrl, projectSetupUrl, projectUrl, settingsUrl, tracesUrl, tripwireListUrl } from './links';
 import { devUrl } from './links'; // dev view
 
 const ICON_SIZE = 18;
@@ -176,6 +176,7 @@ export default function AppLayout() {
 
       <AppShell.Navbar p="sm">
         <SidebarLink to={homeUrl()} label="Home" icon={IconHome} end onClick={close} />
+        <SidebarLink to={tracesUrl()} label="Traces" icon={IconMessages} onClick={close} />
         <SidebarLink to={tripwireListUrl()} label="Signals" icon={IconBroadcast} onClick={close} />
         {/* Members needs logins, which exist only on AWS */}
         {loggedIn && <SidebarLink to={membersUrl()} label="Members" icon={IconUsers} onClick={close} />}

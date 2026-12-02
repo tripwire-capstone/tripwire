@@ -85,6 +85,7 @@ export function eventFromApi(e, signalId) {
     severity: e.severity,
     payload: e.payload,
     evidenceLabels: e.evidence_labels,
+    spanIds: e.span_ids, // the spans this event cites, flagged in its trace
     traceId: e.laminar_trace_id,
     laminarUrl: e.laminar_url,
     conversationId: e.session_id,
@@ -218,6 +219,10 @@ export const eventCountsFromApi = (rows) =>
 // [{ bucket, event, nothing, failed }] -> the chart's names: event, noEvent, failed
 export const runCountsFromApi = (rows) =>
   rows.map((r) => ({ bucket: pageTime(r.bucket), event: r.event, noEvent: r.nothing, failed: r.failed }));
+
+// [{ bucket, traces, with_problems }] -> the Traces chart's rows: { bucket, traces, withProblems }
+export const traceCountsFromApi = (rows) =>
+  rows.map((r) => ({ bucket: pageTime(r.bucket), traces: r.traces, withProblems: r.with_problems }));
 
 export const clustersFromApi = (body) => ({
   events: body.events,
@@ -416,6 +421,63 @@ function systemPrompt(spans) {
     if (system) return contentText(system.content);
   }
   return "";
+}
+
+// A row of the Traces page (GET /api/traces, /api/traces/{id}). Previews are null for traces stored
+// before the poller kept them, and when the app sent nothing for them.
+export function traceRowFromApi(t) {
+  return {
+    id: t.id,
+    laminarTraceId: t.laminar_trace_id,
+    name: t.name,
+    userId: t.user_id,
+    sessionId: t.session_id,
+    status: t.status,
+    time: pageTime(t.ended_at), // when the turn happened, like every list
+    startedAt: pageTime(t.started_at),
+    inputPreview: t.input_preview,
+    outputPreview: t.output_preview,
+    signals: t.signals.map((s) => ({
+      signalId: s.signal_id, name: s.name, severity: s.severity, eventIds: s.event_ids,
+    })),
+    // Every event on the trace, worst severity first: the Events column's dots and the panel's list.
+    events: t.events.map((e) => ({ id: e.id, signalId: e.signal_id, signal: e.signal_name, severity: e.severity })),
+    evidenceSpanIds: t.evidence_span_ids, // every span any of its events cites
+    laminarUrl: t.laminar_url,
+  };
+}
+
+export const tracePageFromApi = (page) => ({ total: page.total, traces: page.traces.map(traceRowFromApi) });
+
+// A row of the Traces page grouped by conversation (GET /api/conversations).
+export const conversationPageFromApi = (page) => ({
+  total: page.total,
+  conversations: page.conversations.map((c) => ({
+    sessionId: c.session_id,
+    userId: c.user_id,
+    traces: c.traces,
+    startedAt: pageTime(c.started_at),
+    lastActivity: pageTime(c.last_activity),
+    firstInput: c.first_input,
+    signals: c.signals.map((s) => ({ signalId: s.signal_id, name: s.name, severity: s.severity, events: s.events })),
+  })),
+});
+
+// A whole conversation (GET /api/conversations/spans): each turn as traceFromApi's chat (null when
+// Laminar no longer has it), plus the conversation's cost and models.
+export function conversationSpansFromApi(c) {
+  const turns = c.turns.map((t) => {
+    const trace = t.spans.length ? traceFromApi({ laminar_trace_id: t.laminar_trace_id, spans: t.spans, earlier_turns: [] }) : null;
+    return { traceId: t.trace_id, laminarTraceId: t.laminar_trace_id, time: pageTime(t.started_at), chat: trace?.chat ?? null, totals: trace?.totals ?? null };
+  });
+  const spans = c.turns.flatMap((t) => t.spans);
+  return {
+    sessionId: c.session_id,
+    turns,
+    earlierLeftOut: c.earlier_turns_left_out,
+    cost: spans.some((s) => s.cost_usd != null) ? spans.reduce((n, s) => n + (s.cost_usd ?? 0), 0) : null,
+    models: [...new Set(spans.map((s) => s.model).filter(Boolean))],
+  };
 }
 
 export function traceFromApi(t) {

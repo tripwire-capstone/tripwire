@@ -16,12 +16,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from ..filters import FilterError, matches
+from .preview import FETCH_CHARS, preview
 
 log = logging.getLogger("poller")
 
 # Every span of a trace hangs under one root span, whose parent ID is all zeros.
 ROOT_PARENT_ID = "00000000-0000-0000-0000-000000000000"
 SESSION_ID = "JSONExtractString(attributes, 'lmnr.association.properties.session_id')"
+USER_ID = "JSONExtractString(attributes, 'lmnr.association.properties.user_id')"
 
 # New traces: root spans that ended between `since` (marker - overlap) and `until`
 # (now - settling delay). The settling delay gives a trace's child spans time to
@@ -30,14 +32,19 @@ SESSION_ID = "JSONExtractString(attributes, 'lmnr.association.properties.session
 # start_time-ordered copy of spans and skip old data; a trace that takes over an hour
 # would be missed (fine for chat turns; revisit for long agent runs). Times are read
 # as UTC strings explicitly; aliases differ from the column names so WHERE still sees
-# the real columns.
+# the real columns. The name, user ID and the start of the input and output fill the Traces
+# page's previews (preview.py); leftUTF8 counts characters, so no character is cut in half.
 NEW_TRACES_SQL = f"""
 SELECT
     trace_id,
     {SESSION_ID} AS session_id,
     toString(start_time, 'UTC') AS started_utc,
     toString(end_time, 'UTC') AS ended_utc,
-    status
+    status,
+    name,
+    {USER_ID} AS user_id,
+    leftUTF8(toString(input), {FETCH_CHARS}) AS input_head,
+    leftUTF8(toString(output), {FETCH_CHARS}) AS output_head
 FROM spans
 WHERE start_time > toDateTime64({{since:String}}, 6, 'UTC') - INTERVAL 1 HOUR
   AND end_time > toDateTime64({{since:String}}, 6, 'UTC')
@@ -103,13 +110,14 @@ def insert_traces(conn, project_id, roots):
             status = "error" if root["status"] == "error" else "success"
             cur.execute(
                 """INSERT INTO traces
-                       (project_id, laminar_trace_id, session_id, started_at, ended_at, status)
-                   VALUES (%s, %s, %s, %s, %s, %s)
+                       (project_id, laminar_trace_id, session_id, started_at, ended_at, status,
+                        name, user_id, input_preview, output_preview)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                    ON CONFLICT DO NOTHING
                    RETURNING id""",
                 (project_id, root["trace_id"], root["session_id"] or None,
                  parse_laminar_time(root["started_utc"]), parse_laminar_time(root["ended_utc"]),
-                 status),
+                 status, *previews(root)),
             )
             row = cur.fetchone()
             if row is None:
@@ -118,6 +126,18 @@ def insert_traces(conn, project_id, roots):
             runs += create_runs(cur, row[0], {"status": status}, versions)
         cur.execute("UPDATE projects SET last_polled_at = now() WHERE id = %s", (project_id,))
     return written, runs
+
+
+def previews(root):
+    """(name, user_id, input_preview, output_preview) for the Traces page; all None if they can't
+    be read. A preview is only for show: it must never stop a trace from being stored or judged."""
+    try:
+        return (root.get("name") or None, root.get("user_id") or None,
+                preview(root.get("input_head")), preview(root.get("output_head")))
+    except Exception:
+        log.warning("trace %s: couldn't read its previews; storing it without them",
+                    root.get("trace_id"), exc_info=True)
+        return None, None, None, None
 
 
 def create_runs(cur, trace_id, trace, versions):

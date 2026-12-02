@@ -63,6 +63,19 @@ export const countRuns = (id, range, bucketMinutes, filters) =>
   request("GET", `/signals/${id}/run-counts?${query(range, { ...filters, bucket_minutes: bucketMinutes, tz: browserZone() })}`);
 // An event's trace, read live from Laminar: { laminar_trace_id, spans, earlier_turns }.
 export const getEventTrace = (eventId) => request("GET", `/events/${eventId}/trace`);
+// The Traces page. filters: { signals ("fired" | "none"), status, user_id, session_id, q, offset, limit }.
+// Returns { total, traces }; each trace has its previews and the signals that fired on it.
+export const listTraces = (range, filters) => request("GET", `/traces?${query(range, filters)}`);
+export const countTraces = (range, bucketMinutes, filters) =>
+  request("GET", `/traces/counts?${query(range, { ...filters, bucket_minutes: bucketMinutes, tz: browserZone() })}`);
+export const getTrace = (id) => request("GET", `/traces/${id}`);
+// The Traces page by conversation. filters: { signals, user_id, session_id, q, offset, limit }. Returns { total, conversations }.
+export const listConversations = (range, filters) => request("GET", `/conversations?${query(range, filters)}`);
+// One whole conversation read live from Laminar: { session_id, turns: [{ trace_id, spans, ... }], earlier_turns_left_out }.
+export const getConversationSpans = (sessionId) =>
+  request("GET", `/conversations/spans?${query(null, { session_id: sessionId })}`);
+// One trace read live from Laminar, every span its events cited marked: same shape as getEventTrace.
+export const getTraceSpans = (id) => request("GET", `/traces/${id}/spans`);
 export const listClusters = (id, range) => request("GET", `/signals/${id}/clusters?${query(range)}`);
 export const getOverview = (range, bucketMinutes) =>
   request("GET", `/overview?${query(range, { bucket_minutes: bucketMinutes, tz: browserZone() })}`);

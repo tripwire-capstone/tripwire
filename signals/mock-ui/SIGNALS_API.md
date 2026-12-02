@@ -5,6 +5,7 @@ Every page reads and writes real data from the Tripwire API. There is no fake da
 | Page | Real data | Still hidden |
 |---|---|---|
 | Home | Problem events by signal, top problem clusters, run cost, problem events over time, finished runs by outcome | "What visitors asked for" (not built yet: it reads a signal made from the Intent template) |
+| Traces | `useTraces` (`GET /api/traces`: previews, signals that fired, `events` (every event: id, signal, severity; worst first), filters `signals` fired/none, `status`, `user_id`, `session_id`, `q`, paging), `useTraceCounts` (`GET /api/traces/counts?bucket_minutes=&tz=`: traces and traces with a problem (warning or critical event) per bucket, as `with_problems`, same filters, for the bar chart), `useTrace` (`GET /api/traces/{id}`), `useTraceSpans` (`GET /api/traces/{id}/spans`, live from Laminar), `useConversations` (`GET /api/conversations`: the same traces grouped by session ID ("By session" in the UI), with trace counts, first message and signals; traces with no session ID aren't grouped), `useConversationSpans` (`GET /api/conversations/spans?session_id=`: a whole session live from Laminar in one query, newest 50 turns, drawn by `ConversationView` in `components/TraceView.jsx`; remembered until reload) | |
 | Signals list | Signals, event, cluster and run counts, Activity sparkline, last event, on/off | Delete |
 | Signal page → Events | Cluster strip, chart by cluster, events with severity, fields and Laminar link; severity / cluster / search filters; paging | App versions |
 | Signal page → Runs | Runs with status, attempts, model, cost, error; status / source / outcome / search filters; chart of finished runs; paging | |
@@ -84,10 +85,16 @@ can decide what it shows. Data that already exists and could go in it:
 - **`signal_runs.analysis`**: the judge's reasoning. It covers the **whole run**, and a run can produce up
   to 5 events, so label it that way or it reads as an explanation of this one event.
 
-**The trace** is shown in the drawer too: `useEventTrace(eventId)` calls `GET /api/events/{id}/trace`,
+**The trace** is shown in the drawer too: `useEventTrace(event)` calls `GET /api/events/{id}/trace`,
 which reads the spans and up to 5 earlier traces of the same session live from Laminar (nothing is stored), marks the spans in
 `span_ids` as evidence, and adds each span's error, tokens and cost. `traceFromApi` (`adapt.js`) turns it
-into the Transcript (chat) and Steps (span timing) views.
+into the Transcript (chat) and Steps (span timing) views, drawn by the shared `components/TraceView.jsx`
+(also used by the Traces page). `TraceView` takes `views` (which of Transcript / Steps) and `summary`
+(the totals line), so each place can show less without changing the other.
+
+**Opened traces are remembered** until the page reloads (`hooks.js`, last 50, by Laminar trace ID), so
+opening one again, here or on the Traces page, doesn't ask Laminar again. Evidence flags aren't
+remembered: they're applied on each open from the event's `spanIds` or the trace row's `evidenceSpanIds`.
 
 Adding a field takes four small steps: a column in `EVENT_COLUMNS` (`tripwire/api/app.py`), a field on
 `EventOut`, one line in `eventFromApi` (`src/api/adapt.js`), and the display in `EventDrawer`
@@ -100,7 +107,9 @@ src/api/
   client.js     raw fetch calls to /api; throws ApiError (status 0 = API unreachable, 422 = list of problems)
   adapt.js      API responses -> the shapes the pages use, and form values / filters -> API parameters
   hooks.js      useSignals, useSignal, useEvents, useEventCounts, useRuns, useRunCounts, useClusters,
-                useOverview, useSettings, useTemplates: { data, error, loading, reload }
+                useOverview, useSettings, useTemplates, useEventTrace, useTraces, useTraceCounts, useTrace, useTraceSpans,
+                useConversations, useConversationSpans:
+                { data, error, loading, reload }
   actions.js    createSignal, editSignal, setActive, testRun: return the saved signal in page shape
   features.js   FEATURES flags for controls with no API yet
   index.js      the only file pages import from
