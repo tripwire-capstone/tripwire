@@ -1,7 +1,8 @@
 # Tripwire MCP server
 
 Lets a coding agent (Claude Code, Cursor, Codex…) ask Tripwire what's going wrong in an AI agent:
-which clusters of problems are biggest, and what happens in one of them. It only reads.
+which projects there are, which clusters of problems are biggest, and what happens in one of them.
+It only reads, and it shows each person only the projects they can see in the UI.
 
 It runs **inside the API**, at `/api/mcp`:
 
@@ -11,7 +12,8 @@ It runs **inside the API**, at `/api/mcp`:
 | AWS | `https://<laminar-host>/tripwire/api/mcp` | Cognito, the same users as Laminar and the Tripwire UI |
 
 ```
-coding agent ──MCP over HTTP──▶ API container ─┬─ /api/mcp ──▶ MCP server ──(in-process)──▶ /api/overview, /api/clusters/{id}
+coding agent ──MCP over HTTP──▶ API container ─┬─ /api/mcp ──▶ MCP server ──(in-process, as the person)──▶ /api/workspaces,
+                                               │                                                          /api/overview, /api/clusters/{id}
                                                └─ everything else ──▶ the API as before
 ```
 
@@ -23,25 +25,53 @@ in-process (`httpx.ASGITransport`), so there's no second service and no network 
 
 | Tool | Arguments | Returns |
 |---|---|---|
-| `list_problem_clusters` | `days` (1–90, default 7), `limit` (1–50, default 10) | clusters with the most warning or critical events in the range, across every signal, each with its ID |
-| `get_cluster` | `cluster_id`, `examples` (1–10, default 3) | the cluster's counts, conversations, first and last seen; a summary and likely cause per event (up to 20, most typical first); example events with severity, fields, the judge's analysis and the Laminar link |
+| `list_projects` | none | the projects you can see: name, workspace and id, so an agent can find one by name |
+| `list_problem_clusters` | `days` (1–90, default 7), `limit` (1–50, default 10), `project` | clusters with the most warning or critical events in the range, across every signal, each with its ID |
+| `get_cluster` | `cluster_id`, `examples` (1–10, default 3), `project` | the cluster's counts, conversations, first and last seen; a summary and likely cause per event (up to 20, most typical first); example events with severity, fields, the judge's analysis and the Laminar link |
 
-Answers are Markdown. Errors (unknown cluster, bad arguments, API failure) come back as tool errors
-with a sentence the agent can pass on.
+`project` is the project's id: from `list_projects`, or `TRIPWIRE_PROJECT` in a folder connected by
+the install script (`tripwire/connect/`). Leave it out only when you can see a single project:
+the tools then use that one, and with several they ask which.
+
+Answers are Markdown. Errors (unknown cluster or project, an id that isn't one, bad arguments, API
+failure) come back as tool errors with a sentence the agent can pass on.
 
 Examples are the events closest to the cluster's center, one per conversation first, so three
 examples aren't three turns of one chat.
 
+## Who sees what
+
+The tools call the API as the logged-in person, so the API applies the same workspace rules as the
+UI: you see only your own workspaces' projects.
+
+1. The login gives the server an access token. Cognito access tokens carry no email, and
+   workspaces are shared by email, so `auth.py` asks Cognito's user info endpoint whose token it is
+   (the `openid` and `email` scopes allow that). The email is cached per user for an hour. A token
+   whose email can't be found is refused.
+2. Each tool call sends the API the internal token (a secret made when the process starts) and the
+   person's email in `x-tripwire-internal-user`. `identity.py` treats the request as that person's.
+   The email header counts only next to the internal token, so a request from outside can't claim
+   to be someone with it.
+3. With login on, a tool call without an email is refused: it never falls back to the internal
+   caller, which can see everything.
+
+With login off (local only), calls carry no email and every project is visible, as in the local UI.
+
 ## Local use
 
 `docker compose up --build` starts it with the API; the API's log says
-`MCP at http://localhost:8080/api/mcp, auth off`. Connect Claude Code once, from any folder:
+`MCP at http://localhost:8080/api/mcp, auth off`.
+
+The install script (`curl -fsSL <tripwire>/api/connect/install | bash`, see `tripwire/connect/`)
+registers it with Claude Code and Codex for you, at Tripwire's public address plus `/api/mcp`
+(`http://localhost:5174/api/mcp` through the Vite dev server). To add it by hand instead, once, from
+any folder:
 
 ```bash
 claude mcp add --transport http --scope user tripwire http://localhost:8080/api/mcp
 ```
 
-In Claude Code, `/mcp` shows `tripwire` connected with 2 tools. Then ask, for example:
+In Claude Code, `/mcp` shows `tripwire` connected with 3 tools. Then ask, for example:
 "Using Tripwire, what are the biggest problems in my agent over the last 30 days? Explain the top
 cluster."
 
@@ -66,19 +96,24 @@ Users add it with the MCP app client's ID (`terraform output mcp_cognito_setting
 claude mcp add --transport http --scope user tripwire https://<laminar-host>/tripwire/api/mcp --client-id <MCP_COGNITO_CLIENT_ID> --callback-port 53682
 ```
 
+The install script registers the server without `--client-id` and `--callback-port`, which is
+enough locally (no login) but not for Cognito, so on AWS add it with the command above.
+
 then run `/mcp` in Claude Code, pick `tripwire` and choose Authenticate:
 
 1. Claude Code calls `/tripwire/api/mcp` without a token and gets a 401 naming
    `https://<laminar-host>/.well-known/oauth-protected-resource/tripwire/api/mcp`.
-2. That document names the Cognito pool as the login server and `tripwire-mcp/read` as the scope.
+2. That document names the Cognito pool as the login server and the scopes `tripwire-mcp/read`,
+   `openid` and `email`.
 3. Claude Code opens Cognito's login page in the browser (PKCE, no client secret). Someone still
    logged in to Cognito (say from the Laminar UI) comes straight back; otherwise they type their
    password.
 4. Cognito sends the browser to `http://localhost:53682/callback`; Claude Code exchanges the code for
    an access token (1 hour) and a refresh token (30 days) and keeps them.
 5. Every MCP request carries the access token. The server checks its signature against the pool's
-   public keys, the issuer, `token_use = access`, the MCP app client ID, the expiry and the
-   `tripwire-mcp/read` scope. Anything else is a 401.
+   public keys, the issuer, `token_use = access`, the MCP app client ID, the expiry, the user
+   (`sub`) and the three scopes, then looks up the user's email (see "Who sees what"). Anything
+   else is a 401.
 
 Cognito access tokens have no audience claim, so the app client ID and the scope tie a token to this
 server: a token from the browser login has neither and is refused.
@@ -86,11 +121,13 @@ server: a token from the browser login has neither and is refused.
 **Tried on a real deployment** (Nov 17, 2026): Claude Code logged in through Cognito and called both
 tools on AWS. Cognito's discovery document doesn't list PKCE support (`code_challenge_methods_supported`),
 but Claude Code accepted it anyway. If another MCP client refuses it, the fix is for the MCP server to
-serve its own copy of that document with `"code_challenge_methods_supported": ["S256"]`.
+serve its own copy of that document with `"code_challenge_methods_supported": ["S256"]`. That was
+before the server required the `openid` and `email` scopes and looked up the email; those are
+tested locally against fakes but not yet on AWS.
 
 Terraform: `cognito.tf` (the `tripwire-mcp` resource server with its `read` scope, the public `-mcp`
-app client), `tripwire.tf` (the API's MCP settings, the `tripwire_mcp` rule), `outputs.tf`
-(`mcp_cognito_settings`).
+app client, which allows `openid`, `email` and `tripwire-mcp/read`), `tripwire.tf` (the API's MCP
+settings, the `tripwire_mcp` rule), `outputs.tf` (`mcp_cognito_settings`).
 
 ## Settings
 
@@ -107,14 +144,19 @@ To try the Cognito login locally against a deployed pool, put the three values f
 ```
 tripwire/api/asgi.py       the API with MCP inside: what uvicorn runs
 tripwire/api/serve.py      on AWS: adds the /tripwire prefix and the UI; passes the login document through
+tripwire/api/identity.py   the internal token and x-tripwire-internal-user: in-process calls as a person
 tripwire/mcp_server/
-  server.py     the MCPServer and its two tools; with_mcp() mounts it at /api/mcp
-  api.py        calls to the API's routes; failures become readable tool errors
+  server.py     the MCPServer and its three tools; caller() gives each the person's email;
+                with_mcp() mounts it at /api/mcp
+  api.py        calls to the API's routes as the person; picks the project; readable tool errors
   format.py     the tools' Markdown answers
-  auth.py       CognitoVerifier: checks access tokens
+  auth.py       CognitoVerifier: checks access tokens and looks up the user's email
   settings.py   settings from the environment; auth on, off, or refuse to start
-tests/test_mcp_server.py   settings, tools against a fake API, token checks, routing and 401s
-tests/test_serve.py        MCP and its login document under the /tripwire prefix
+tests/test_mcp_server.py      settings, tools against a fake API, project choice, token and email
+                              checks, routing and 401s
+tests/test_identity.py        the person header counts only next to the internal token
+tests/test_workspaces_api.py  end to end in-process: the server sees only the person's projects
+tests/test_serve.py           MCP and its login document under the /tripwire prefix
 ```
 
 It uses the `mcp` package 2.x, where the high-level server is `MCPServer`

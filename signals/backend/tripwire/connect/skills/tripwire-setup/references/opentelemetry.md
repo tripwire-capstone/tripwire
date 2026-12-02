@@ -85,11 +85,10 @@ its arguments in `lmnr.span.input` and its result in `lmnr.span.output`, both JS
 tool's result goes back to the model, put it in the next LLM span's `gen_ai.input.messages` as a
 message with role `tool`: that's how Tripwire's `tool_results` check sees it.
 
-## 7. Named steps
+## 7. Nested work
 
-A child span per step, named for what it does (`triage`, `retrieve`, `answer`), with
-`lmnr.span.input` / `lmnr.span.output` holding only what's useful (IDs rather than whole
-documents).
+A child span per step, with a descriptive name (`retrieve_docs`, `document_reranker`,
+`summarization`), and `lmnr.span.input` / `lmnr.span.output` holding the actual input and output.
 
 ## 8. Trace metadata
 

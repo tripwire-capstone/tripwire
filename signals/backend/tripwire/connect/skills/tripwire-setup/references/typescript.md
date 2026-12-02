@@ -148,17 +148,21 @@ sets the session too.
 ## 6. Tools
 
 ```ts
-const result = await observe({ name: "search_flights", spanType: "TOOL", input: args }, () => searchFlights(args));
+const results = await observe({ name: "web_search", spanType: "TOOL", input: { query } }, () => webSearch(query));
 ```
 
-## 7. Named steps
+## 7. Nested work
 
 ```ts
-const triage = await observe({ name: "triage", input: message }, () => runTriage(message, history));
+const docs = await observe({ name: "retrieve_docs", input: { query } }, () => retrieveDocs(query));
+const bestDoc = await observe({ name: "document_reranker", input: { documents: docs, query } },
+  () => rerank(docs, query));
+const summary = await observe({ name: "summarization", input: { document: bestDoc } },
+  () => summarize(bestDoc));
 ```
 
 Pass `input` explicitly to choose what's recorded; without it, the function's arguments are.
-Class methods can use the `observeDecorator({ name: "triage" })` decorator instead.
+Class methods can use the `observeDecorator({ name: "summarization" })` decorator instead.
 
 ## 8. Trace metadata
 

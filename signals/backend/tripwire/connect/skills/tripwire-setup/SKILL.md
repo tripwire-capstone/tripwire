@@ -37,7 +37,7 @@ Copy this into your first reply and tick items off as you go. If one doesn't app
 - [ ] 2. Present the plan, with the session ID question and the extras, and get a yes
 - [ ] 3. Settings reach the process; SDK (or OpenTelemetry exporter) installed and initialized
 - [ ] 3. One clean trace per turn; session; tools
-- [ ] 3. Extras: named steps, trace metadata, user, handled errors, tags, feedback, personal data
+- [ ] 3. Extras: nested work, trace metadata, user, handled errors, tags, feedback, personal data
   (or why not)
 - [ ] 3. Flush for short-lived processes; the app still imports or builds
 - [ ] 4. Run one turn and get `healthy` from Tripwire's check
@@ -70,12 +70,8 @@ Find out enough to write a plan you'd defend. Skip anything one grep answers.
 - **What identifies a conversation:** a thread, chat or session ID the code already has. Tripwire
   links a conversation's turns through it, so the judge sees what came before.
 - **Tools** the model can call, and where they run.
-- **Steps inside a turn,** whatever shape the app has. Each becomes its own named span, so the
-  trace says which call did what. For example:
-  - a retrieval app: classify or rewrite the question, search, rerank, answer
-  - a tool-calling agent: plan, each loop iteration, a final summarize or format call
-  - a router or multi-agent app: the routing decision, then the sub-agent or chain it hands to
-  - a chat app with guardrails: a moderation or policy check before or after the main call
+- **Nested work:** whether the AI pipeline has multiple steps (tool calls, retrieval, chained
+  prompts), such as `retrieve_docs`, `web_search`, `document_reranker` and `summarization`.
 - **Turn context worth keeping:** what the turn decides or finds along the way, for example the
   route or sub-agent chosen, a rewritten query, retrieved or cited document IDs, the number of
   tool-loop iterations, a refusal or guardrail block, a fallback after an error. Also whether the
@@ -117,7 +113,7 @@ Before changing anything, show the user:
 - **Plan:** the package to install and how; the files to change and why; where tracing is
   initialized; what wraps the turn; the session ID; which tools become TOOL spans; flushing, if
   needed.
-- **Extras:** for each of Phase 3's steps 7–13 (named steps, trace metadata, user, handled
+- **Extras:** for each of Phase 3's steps 7–13 (nested work, trace metadata, user, handled
   errors, tags, feedback, personal data), include it if the code clearly supports it; otherwise
   say why not. Don't drop one because another observability tool already captures it: each tool
   needs its own complete picture.
@@ -153,12 +149,11 @@ Each step below has its calls in the reference file, under the same number.
 
 6. **Tools as TOOL spans,** where they run, so their arguments, results and errors are in the trace.
 
-7. **Name every step** found in Phase 1. Wrap each LLM call site and pipeline stage inside the turn
-   in its own span, named for what it does (`route`, `plan`, `rerank`, `answer`). Without this,
-   several `openai.chat` spans sit side by side and nobody can tell which call did what. Keep a
-   step's recorded input and output small and useful: leave out `self`, clients and whole document
-   lists, and don't record a step's raw LLM response as its output (the LLM span inside it already
-   has it): record what the step decided instead (the route, the tool calls requested, the IDs).
+7. **Spans for nested work,** if the AI pipeline has multiple steps (tool calls, retrieval, chained
+   prompts), so the trace shows the structure. Give each a descriptive name, for example
+   `retrieve_docs`, `document_reranker` or `summarization` (tools such as `web_search` are TOOL
+   spans, step 6). Pass the actual input and output: the query and documents in, the top document
+   or summary out, not `self` or clients.
 
 8. **Turn context as trace metadata, not output.** Record what the turn decided or found. Use short
    values: strings, numbers, booleans or lists of them, such as IDs rather than whole documents.

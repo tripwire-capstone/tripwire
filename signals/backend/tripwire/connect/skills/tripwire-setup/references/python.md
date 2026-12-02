@@ -75,17 +75,20 @@ with Laminar.start_as_current_span(name="handle_turn", input=message, session_id
 
 ```python
 @observe(span_type="TOOL")
-def search_flights(origin: str, destination: str): ...
+def web_search(query: str): ...
 ```
 
-## 7. Named steps
+## 7. Nested work
 
 ```python
-@observe(name="triage", ignore_inputs=["self"])
-def triage(self, message, history): ...
+@observe(name="retrieve_docs", ignore_inputs=["self"])
+def retrieve_docs(self, query): ...
 
-@observe(name="answer", ignore_inputs=["self", "documents"])
-def answer(self, question, documents): ...
+@observe(name="document_reranker", ignore_inputs=["self"])
+def rerank(self, documents, query): ...
+
+@observe(name="summarization", ignore_inputs=["self"])
+def summarize(self, document): ...
 ```
 
 `ignore_inputs` drops arguments by name; `input_formatter` / `output_formatter` reshape what's
