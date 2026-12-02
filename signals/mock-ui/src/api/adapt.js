@@ -91,6 +91,8 @@ export function eventFromApi(e, signalId) {
     time: pageTime(e.trace_ended_at), // when the turn happened
     createdAt: pageTime(e.created_at), // when the judge found it
     versionNumber: e.version_number,
+    model: e.version_model, // the model its version asked for (what the picker showed)
+    exactModel: e.model, // what OpenAI reported, often a dated snapshot; null until the run finishes
     source: e.source,
     clusterId: e.cluster_id,
     appVersion: null, // not stored yet (FEATURES.appVersions)
@@ -114,7 +116,8 @@ export function runFromApi(r, signalId) {
     events: r.events,
     eventId: null, // a run can have several events; the Runs tab shows the count
     attempts: r.attempts,
-    model: r.model,
+    model: r.version_model, // the model its version asked for (what the picker showed)
+    exactModel: r.model, // what OpenAI reported, often a dated snapshot; null until the run finishes
     cost: r.cost_usd,
     error: r.last_error,
     traceId: r.laminar_trace_id,
@@ -142,7 +145,26 @@ export function definitionToApi(values) {
       op: f.op,
       value: f.value,
     })),
+    // Blank on a new signal = the deployment's default model. (The form never sends a blank edit.)
+    ...(values.model ? { model: values.model } : {}),
   };
+}
+
+// The model picker's list: { models: [{ id, inputPer1m, outputPer1m }], defaultModel, pricesAsOf }.
+export function modelsFromApi(m) {
+  return {
+    models: m.models.map(modelPriceFromApi),
+    defaultModel: m.default,
+    pricesAsOf: m.prices_as_of,
+  };
+}
+
+const modelPriceFromApi = (m) => ({ id: m.id, inputPer1m: m.input_per_1m, outputPer1m: m.output_per_1m });
+
+// A typed-in model's check: { model, ok, message, retryable, inputPer1m, outputPer1m }.
+export function modelCheckFromApi(c) {
+  return { ...modelPriceFromApi({ ...c, id: c.model }), model: c.model, ok: c.ok, message: c.message,
+           retryable: c.retryable };
 }
 
 // A built-in template -> the form's template shape (its fields in the same shape as a signal's).

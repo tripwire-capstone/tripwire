@@ -9,6 +9,7 @@ import {
   runFiltersToApi,
   runPageFromApi,
   membersFromApi,
+  modelsFromApi,
   settingsFromApi,
   signalFromApi,
   slackFromApi,
@@ -102,6 +103,9 @@ export const useOverview = (range, bucketMinutes) =>
 // The New signal form's template tiles.
 export const useTemplates = () =>
   useApi(() => client.listTemplates().then((rows) => rows.map(templateFromApi)), []);
+
+// The signal form's model picker: the curated models with prices, and the deployment's default.
+export const useModels = () => useApi(() => client.listModels().then(modelsFromApi), []);
 
 // The Settings page and the "not connected yet" banner. The layout loads it once and shares it with
 // the Settings page (useOutletContext), so saving a key updates the banner too.

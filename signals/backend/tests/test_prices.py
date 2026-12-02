@@ -171,3 +171,23 @@ def test_refresh_reports_added_removed_and_repriced_models_by_provider():
            "c": {"litellm_provider": "gemini", "input_cost_per_token": 1}}
     assert changes(old, new) == ["gemini:", "  + c",
                                  "openai:", "  ~ a: input_cost_per_token: 1 -> 2", "  - b"]
+
+
+def test_refresh_keeps_the_capability_fields_the_model_check_reads():
+    raw = {"gpt-x": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": 1e-6,
+                     "output_cost_per_token": 2e-6, "supports_response_schema": True,
+                     "supported_endpoints": ["/v1/responses"], "max_input_tokens": 1000,
+                     "max_output_tokens": 9000, "supports_vision": True, "supports_tool_choice": None}}
+    kept = filter_list(raw)["gpt-x"]
+    assert {k: kept[k] for k in ("supports_response_schema", "supported_endpoints",
+                                 "max_input_tokens", "max_output_tokens")} == \
+        {"supports_response_schema": True, "supported_endpoints": ["/v1/responses"],
+         "max_input_tokens": 1000, "max_output_tokens": 9000}
+    assert "supports_vision" not in kept
+
+
+def test_a_field_the_source_leaves_out_stays_out():
+    """Missing, not null: the model check refuses a model with no structured-output data."""
+    raw = {"gpt-old": {"litellm_provider": "openai", "mode": "chat", "input_cost_per_token": 1e-6,
+                       "output_cost_per_token": 2e-6, "supports_response_schema": None}}
+    assert "supports_response_schema" not in filter_list(raw)["gpt-old"]

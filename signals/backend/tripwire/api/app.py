@@ -7,6 +7,7 @@ Run: uvicorn tripwire.api.app:app --host 0.0.0.0 --port 8080
 import asyncio
 import logging
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import psycopg
@@ -26,6 +27,8 @@ from ..judge.laminar import JudgeLaminarSQL, LaminarUnavailable
 from ..judge.render import _decode, _exception_details
 from ..poller.laminar import LaminarError
 from ..poller.poll import ROOT_PARENT_ID, parse_laminar_time
+from ..llm.models import (CURATED, ModelCheckUnavailable, capability_problem, key_access_problem,
+                          price_per_1m)
 from ..llm.prices import as_of as prices_as_of
 from ..project_keys import LABELS, project_key
 from ..signal_templates import TEMPLATES
@@ -166,6 +169,49 @@ def current_row(conn, signal_id):
     return row
 
 
+# ------------------------------------------------------------------ the judge model (tripwire/llm/models.py)
+
+def get_key_access_check():
+    """Check 3 of a typed-in model (a free `models.retrieve`). Tests replace this with a fake."""
+    return key_access_problem
+
+
+@dataclass
+class ModelVerdict:
+    problem: str | None = None      # why the judge can't use the model; None = it can
+    retryable: bool = False         # OpenAI couldn't be asked: the same model may pass later
+
+
+def model_verdict(conn, project, model, key_check) -> ModelVerdict:
+    """Whether a signal may use `model`: checks 1-2 always, 3 (key access) unless it's curated.
+    The deployment's default (JUDGE_DEFAULT_MODEL) is the operator's choice, like a blank model:
+    never checked, so the form can start on it even when it's off the curated list."""
+    try:
+        if model == configured_judge_model():
+            return ModelVerdict()
+    except JudgeModelConfigError:
+        pass
+    problem = capability_problem(model)
+    if problem or model in CURATED:
+        return ModelVerdict(problem)
+    key = project_key(conn, project.id, "openai").value
+    if key is None:
+        return ModelVerdict("No OpenAI key yet: add it in Settings to use a model that isn't on the list.")
+    try:
+        return ModelVerdict(key_check(model, key))
+    except ModelCheckUnavailable as exc:
+        log.warning("couldn't confirm model %r with OpenAI: %s", model, exc)
+        return ModelVerdict(f"Couldn't reach OpenAI to confirm {model}. Try again in a moment.",
+                            retryable=True)
+
+
+def require_usable_model(conn, project, model, key_check):
+    """Create/edit's server-side re-check: the form's own check can be skipped or stale."""
+    verdict = model_verdict(conn, project, model, key_check)
+    if verdict.problem:
+        raise HTTPException(503 if verdict.retryable else 422, [verdict.problem])
+
+
 def current(conn, signal_id):
     return SignalOut(**current_row(conn, signal_id))
 
@@ -199,13 +245,17 @@ def list_templates():
 
 
 @app.post("/api/signals", status_code=201, response_model=SignalOut)
-def create_signal(body: SignalCreate, conn=Depends(get_conn), project: Project = Depends(get_project)):
+def create_signal(body: SignalCreate, conn=Depends(get_conn), project: Project = Depends(get_project),
+                  key_check=Depends(get_key_access_check)):
     if body.template is not None and body.template not in TEMPLATES:
         raise HTTPException(422, [f"unknown template: {body.template!r}"])
     check(body)
     project_id = project.id
     name = body.name.strip()
     new = definition(body)
+    # A blank model means the deployment's default (JUDGE_DEFAULT_MODEL): the operator's choice, not checked.
+    if (body.model or "").strip():
+        require_usable_model(conn, project, new["model"], key_check)
     try:
         with conn.transaction():
             signal_id = conn.execute(
@@ -223,9 +273,16 @@ def get_signal(signal_id: int = Depends(own_signal), conn=Depends(get_conn)):
 
 
 @app.put("/api/signals/{signal_id}", response_model=SignalOut)
-def edit_signal(body: SignalEdit, signal_id: int = Depends(own_signal), conn=Depends(get_conn)):
+def edit_signal(body: SignalEdit, signal_id: int = Depends(own_signal), conn=Depends(get_conn),
+                project: Project = Depends(get_project), key_check=Depends(get_key_access_check)):
     check(body)
     name = body.name.strip()
+    # Only a newly chosen model is checked: a signal keeps working on a model that later left the
+    # curated list or the price list. Checked before the lock below, so a slow OpenAI answer
+    # (up to ~10 s) never holds the signal locked.
+    model = (body.model or "").strip()
+    if model and model != current_row(conn, signal_id)["model"]:
+        require_usable_model(conn, project, model, key_check)
     try:
         with conn.transaction():
             # Lock the signal so two edits at once take turns instead of both making "version N+1".
@@ -315,6 +372,8 @@ class EventOut(BaseModel):
     evidence_labels: list[str]
     span_ids: list[str]
     version_number: int
+    version_model: str              # the model the signal's version asked for (what the picker showed)
+    model: str | None               # the exact model OpenAI reported for the event's run (often a dated snapshot)
     source: str
     laminar_trace_id: str
     session_id: str | None
@@ -330,7 +389,8 @@ class RunOut(BaseModel):
     source: str
     attempts: int
     events: int
-    model: str | None
+    version_model: str              # the model the signal's version asked for (what the picker showed)
+    model: str | None               # the exact model OpenAI reported (often a dated snapshot); None until done
     cost_usd: float | None
     last_error: str | None
     version_number: int
@@ -437,7 +497,7 @@ GROUP BY 1, 2
 
 EVENT_COLUMNS = """
 SELECT e.id, e.run_id, e.finding_index, e.severity, e.payload, e.evidence_labels, e.span_ids,
-       v.version_number, r.source, t.laminar_trace_id::text AS laminar_trace_id, t.session_id,
+       v.version_number, v.model AS version_model, r.model, r.source, t.laminar_trace_id::text AS laminar_trace_id, t.session_id,
        t.ended_at AS trace_ended_at, cm.cluster_id, e.created_at
 """
 
@@ -464,7 +524,7 @@ WHERE v.signal_id = %(signal)s AND t.ended_at >= %(since)s
 RUN_COLUMNS = """
 SELECT r.id, r.status, r.source, r.attempts,
        (SELECT count(*) FROM signal_events e WHERE e.run_id = r.id) AS events,
-       r.model, r.cost_usd, r.last_error, v.version_number,
+       v.model AS version_model, r.model, r.cost_usd, r.last_error, v.version_number,
        t.laminar_trace_id::text AS laminar_trace_id, t.ended_at AS trace_ended_at,
        r.created_at, r.finished_at
 """
@@ -908,6 +968,66 @@ def overview(bucket_minutes: int = Query(ge=1), tz: str = "UTC", since: datetime
     )
 
 
+# ------------------------------------------------------------------ the form's model picker
+
+class ModelOut(BaseModel):
+    id: str
+    input_per_1m: float | None      # USD per 1M tokens; None only for an unpriced env default
+    output_per_1m: float | None
+
+
+class ModelList(BaseModel):
+    models: list[ModelOut]
+    default: str | None             # JUDGE_DEFAULT_MODEL: what a blank model means; None if unset
+    prices_as_of: str
+
+
+def model_out(model):
+    p = price_per_1m(model)
+    return ModelOut(id=model, input_per_1m=p and p.input_per_1m, output_per_1m=p and p.output_per_1m)
+
+
+@app.get("/api/models", response_model=ModelList)
+def list_models():
+    """The picker's curated list with prices. The deployment's default model is always offered,
+    even when an operator set JUDGE_DEFAULT_MODEL to one that isn't curated."""
+    try:
+        default = configured_judge_model()
+    except JudgeModelConfigError:
+        default = None
+    ids = list(CURATED) + ([default] if default and default not in CURATED else [])
+    return ModelList(models=[model_out(m) for m in ids], default=default, prices_as_of=prices_as_of())
+
+
+class ModelCheckIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model: str
+
+
+class ModelCheckOut(BaseModel):
+    model: str
+    ok: bool
+    message: str | None             # why not, when ok is false
+    retryable: bool                 # OpenAI couldn't be asked: try again later
+    input_per_1m: float | None
+    output_per_1m: float | None
+
+
+@app.post("/api/models/check", response_model=ModelCheckOut)
+def check_model(body: ModelCheckIn, conn=Depends(get_conn), project: Project = Depends(get_project),
+                key_check=Depends(get_key_access_check)):
+    """The form's check of a model, run when the field loses focus. Always 200: a refused model is
+    an answer, not an error. Create and edit run the same check again on save."""
+    model = body.model.strip()
+    if not model:
+        raise HTTPException(422, ["model must not be blank"])
+    verdict = model_verdict(conn, project, model, key_check)
+    out = model_out(model)
+    return ModelCheckOut(model=model, ok=verdict.problem is None, message=verdict.problem,
+                         retryable=verdict.retryable, input_per_1m=out.input_per_1m,
+                         output_per_1m=out.output_per_1m)
+
+
 # ------------------------------------------------------------------ test on a sample trace
 
 class TestRunIn(BaseModel):
@@ -962,6 +1082,9 @@ def test_run(body: TestRunIn, conn=Depends(get_conn), judge_fn=Depends(get_judge
     trace = TraceRow(id=row[0], laminar_trace_id=row[1], session_id=row[2], started_at=row[3],
                      ended_at=row[4], status=row[5])
     d = definition(body.definition)
+    # Checks 1-2 only: the run itself is the end-to-end check, so no separate key check first.
+    if (body.definition.model or "").strip() and (problem := capability_problem(d["model"])):
+        raise HTTPException(422, [problem])
     version = SignalVersion(id=None, signal_id=None, name=body.definition.name.strip(),
                             instruction=d["instruction"], critical_guidance=d["critical_guidance"],
                             output_schema=d["output_schema"], model=d["model"])
