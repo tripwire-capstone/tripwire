@@ -302,8 +302,7 @@ function Cell({ column, trace, now, onConversation, onUser }) {
       return trace.llmCallOnTop ? (
         <Stack gap={4}>
           <Tooltip label="This trace has no @observe step, so Tripwire can't see the agent's reply" withArrow>
-            <Badge size="sm" variant="light" color="yellow" tt="none" w="fit-content"
-              leftSection={<IconAlertTriangle size={12} stroke={ICON.stroke} />}>No @observe</Badge>
+            <Badge size="sm" variant="light" color="yellow" tt="none" w="fit-content">No @observe</Badge>
           </Tooltip>
           <Clipped text={trace.inputPreview} lines={1} />
         </Stack>
@@ -388,10 +387,11 @@ function MissingObserveNotice({ count, total }) {
   );
 }
 
-// Inside an open trace: what's wrong with its shape, read from the trace itself.
-function TraceShapeNotice({ shape }) {
-  if (!shape?.llmCallOnTop && !shape?.wholeConversation) return null;
-  const [title, body] = shape.wholeConversation
+// Inside an open trace: what's wrong with its shape. `llmCallOnTop` is the trace row's (the same rule as
+// the list's tag); `wholeConversation` is read from the trace itself once it loads.
+function TraceShapeNotice({ llmCallOnTop, wholeConversation }) {
+  if (!llmCallOnTop && !wholeConversation) return null;
+  const [title, body] = wholeConversation
     ? ['This trace holds a whole conversation',
       "Tripwire checks one back-and-forth per trace, so it misses the user's later messages here."]
     : ['This trace is missing the @observe step',
@@ -515,7 +515,7 @@ function OpenTrace({ trace }) {
   const spans = useTraceSpans(trace);
   return (
     <Stack gap="md">
-      <TraceShapeNotice shape={spans.data?.shape} />
+      <TraceShapeNotice llmCallOnTop={trace.llmCallOnTop} wholeConversation={spans.data?.wholeConversation} />
       <TraceView trace={spans} />
     </Stack>
   );
