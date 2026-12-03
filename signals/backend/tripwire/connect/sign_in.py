@@ -28,6 +28,7 @@ from ..api.db import get_conn
 from ..api.identity import Identity, get_identity
 from ..api.projects import Project, find_by_id, get_project
 from ..api.setup import _agent
+from ..mcp_server import settings as mcp_settings
 from ..project_keys import project_key
 from . import lines, public_url
 
@@ -101,8 +102,24 @@ def poll_sign_in(request: Request, device_code: str = Form(...), conn=Depends(ge
     base = public_url(request)
     log.info("the install script collected the settings of project %s", project.laminar_project_id)
     return lines(STATUS="approved", TRIPWIRE_PROJECT=project.laminar_project_id, MCP_URL=f"{base}/api/mcp",
+                 **_mcp_login(),
                  LMNR_PROJECT_API_KEY=agent.ingest_key, LMNR_BASE_URL=agent.base_url,
                  LMNR_HTTP_PORT=agent.http_port, LMNR_GRPC_PORT=agent.grpc_port)
+
+
+def _mcp_login() -> dict:
+    """What a coding agent needs to log in to the MCP server through Cognito: the MCP app client's ID
+    and the local port Cognito sends the browser back to. Cognito can't register clients on the fly,
+    so without these Claude Code fails with "does not support dynamic client registration". Empty
+    when login is off (local). The client ID isn't a secret: it's a public client, and logging in
+    still takes the person's own password."""
+    try:
+        cognito = mcp_settings.load().cognito
+    except mcp_settings.SettingsError:
+        return {}
+    if cognito is None:
+        return {}
+    return {"MCP_CLIENT_ID": cognito.client_id, "MCP_CALLBACK_PORT": mcp_settings.CALLBACK_PORT}
 
 
 # ------------------------------------------------------------------ the browser's side

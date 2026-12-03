@@ -36,7 +36,7 @@ read_answer() {
   local key value
   while IFS='=' read -r key value; do
     case "$key" in
-      STATUS|DEVICE_CODE|USER_CODE|VERIFY_URL|INTERVAL|EXPIRES_IN|MESSAGE|TRIPWIRE_PROJECT|MCP_URL| \
+      STATUS|DEVICE_CODE|USER_CODE|VERIFY_URL|INTERVAL|EXPIRES_IN|MESSAGE|TRIPWIRE_PROJECT|MCP_URL|MCP_CLIENT_ID|MCP_CALLBACK_PORT| \
       LMNR_PROJECT_API_KEY|LMNR_BASE_URL|LMNR_HTTP_PORT|LMNR_GRPC_PORT) printf -v "$key" '%s' "$value" ;;
     esac
   done
@@ -126,14 +126,25 @@ install_skills() {   # install_skills AGENT_SKILLS_DIR
   done
 }
 
+# On AWS the MCP server needs a Cognito login, and Cognito can't register clients on the fly, so
+# Claude Code needs the MCP app client's ID and the port Cognito sends the browser back to. Locally
+# (no login) the server sends neither.
+claude_login=()
+if [ -n "${MCP_CLIENT_ID:-}" ] && [ -n "${MCP_CALLBACK_PORT:-}" ]; then
+  claude_login=(--client-id "$MCP_CLIENT_ID" --callback-port "$MCP_CALLBACK_PORT")
+fi
+
 found=""
 todo=""   # MCP steps the person has to do by hand, shown after the summary
 if command -v claude >/dev/null || [ -d "$HOME/.claude" ]; then
   install_skills "$HOME/.claude/skills"
   if command -v claude >/dev/null; then
     claude mcp remove tripwire -s user >/dev/null 2>&1 || true
-    claude mcp add --scope user --transport http tripwire "$MCP_URL" >/dev/null 2>&1 \
-      || todo="$todo|Claude Code: add the MCP server yourself: claude mcp add --transport http tripwire $MCP_URL"
+    claude mcp add --scope user --transport http tripwire "$MCP_URL" ${claude_login[@]+"${claude_login[@]}"} >/dev/null 2>&1 \
+      || todo="$todo|Claude Code: add the MCP server yourself: claude mcp add --scope user --transport http tripwire $MCP_URL ${claude_login[*]+${claude_login[*]}}"
+    if [ -n "${MCP_CLIENT_ID:-}" ]; then
+      todo="$todo|Claude Code: log in to Tripwire's MCP server once: run /mcp, pick tripwire, choose Authenticate"
+    fi
   fi
   found="$found claude-code,"
 fi

@@ -90,16 +90,22 @@ browser login, because an agent can't fill in a login page; the MCP server check
 It reaches AWS like any backend change: publish a new image, pin it in `tripwire_image`, run
 `tripwire deploy --lite` (see `infra/docs/TRIPWIRE_ON_AWS_RULES.md`).
 
-Users add it with the MCP app client's ID (`terraform output mcp_cognito_settings`):
+Claude Code needs the MCP app client's ID to log in: Cognito can't register clients on the fly,
+and without the ID Claude Code fails with "does not support dynamic client registration". The
+install script handles it: on AWS the sign-in answer (`connect/sign_in.py`) includes `MCP_CLIENT_ID`
+and `MCP_CALLBACK_PORT`, and the script passes them to `claude mcp add`. The client ID isn't a
+secret: it's a public client, and logging in still takes the person's own password. To add it by
+hand instead (the ID is in `terraform output mcp_cognito_settings`):
 
 ```bash
 claude mcp add --transport http --scope user tripwire https://<laminar-host>/tripwire/api/mcp --client-id <MCP_COGNITO_CLIENT_ID> --callback-port 53682
 ```
 
-The install script registers the server without `--client-id` and `--callback-port`, which is
-enough locally (no login) but not for Cognito, so on AWS add it with the command above.
+The port must match the MCP app client's callback URL in `infra/stack/cognito.tf`
+(`CALLBACK_PORT` in `mcp_server/settings.py`). Codex and Cursor expect to register themselves, so
+they don't connect on AWS yet.
 
-then run `/mcp` in Claude Code, pick `tripwire` and choose Authenticate:
+Then run `/mcp` in Claude Code, pick `tripwire` and choose Authenticate:
 
 1. Claude Code calls `/tripwire/api/mcp` without a token and gets a 401 naming
    `https://<laminar-host>/.well-known/oauth-protected-resource/tripwire/api/mcp`.

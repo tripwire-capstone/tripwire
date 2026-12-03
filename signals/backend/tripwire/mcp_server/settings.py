@@ -13,6 +13,9 @@ READ_SCOPE = "tripwire-mcp/read"
 # Let the server look up who the user is (auth.py): workspaces are shared by email.
 USER_SCOPES = ("openid", "email")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+# The local port a coding agent listens on for the end of the Cognito login. It must match the MCP
+# app client's callback URL in infra/stack/cognito.tf (http://localhost:53682/callback).
+CALLBACK_PORT = 53682
 
 
 class SettingsError(Exception):
