@@ -202,5 +202,21 @@ identifier is that exact URL. Ours was named `tripwire-mcp`.
 
 **On deploy:** the plan destroys `aws_cognito_resource_server.mcp` (holds no data) and updates
 `aws_cognito_user_pool_client.mcp` in place (same client ID). Ship it together with the image that has the
-server change. **Rejected:** renaming the resource server to the MCP URL, which ties the scope name to the domain
-and needs the server's setting to match Terraform character for character. Details: `signals/backend/MCP.md`.
+server change. **Rejected:** keeping a scope named with the MCP URL (`https://…/tripwire/api/mcp/read`), which
+the server, the login document, the install script and every agent's config would all have to repeat exactly.
+Details: `signals/backend/MCP.md`.
+
+### Then `invalid_grant`: the resource server comes back, named with the URL
+
+With the above deployed, the login page worked but Claude Code showed `invalid_grant`: Cognito accepts any
+`resource` at `/oauth2/authorize`, but refuses to swap the code for a token at `/oauth2/token` unless that URL
+is one of the pool's resource servers. Same fix as https://github.com/jobdeputy/jobdeputy/pull/162, which
+tested it end to end with Cognito and Claude Code, token renewal included.
+
+| Change | Where | Why |
+|---|---|---|
+| `aws_cognito_resource_server.mcp` added back with `identifier = local.mcp_url` and one scope, `unused`, that no client is allowed | `stack/cognito.tf` | Cognito then accepts the token step and puts the URL in `aud`. `local.mcp_url` is also `MCP_PUBLIC_URL`, so the two can't differ. The scope is never asked for (that would bring back `invalid_target`) |
+
+**On deploy:** the plan creates `aws_cognito_resource_server.mcp` and changes nothing else in Cognito. No server
+change is needed: it already checks `aud`. If a domain change ever changes the MCP URL, Terraform replaces the
+resource server (holds no data).

@@ -97,10 +97,23 @@ resource "aws_cognito_user" "laminar" {
   }
 }
 # MCP: coding agents (Claude Code and others) log users in to the Tripwire MCP server with this
-# pool, through the app client below. No custom scope: the agents send the MCP URL as `resource`
-# (RFC 8707), Cognito puts it in the token's `aud`, and the server checks that and the app client.
-# A custom scope would have to belong to a resource server named with that exact URL, or Cognito
-# refuses the login (invalid_target).
+# pool, through the app client below. The agents send the MCP URL as `resource` (RFC 8707),
+# Cognito puts it in the token's `aud`, and the server checks that and the app client.
+#
+# Cognito only accepts that if the URL is one of the pool's resource servers: without it, the login
+# page works but swapping the code for a token fails (invalid_grant). So this resource server only
+# names the MCP URL. Its one scope is there because a resource server is meant to have scopes; no
+# client is allowed it, and nothing asks for it (asking for it would bring back invalid_target).
+resource "aws_cognito_resource_server" "mcp" {
+  identifier   = local.mcp_url # the same string the server gets as MCP_PUBLIC_URL (tripwire.tf)
+  name         = "${var.name}-mcp"
+  user_pool_id = aws_cognito_user_pool.main.id
+
+  scope {
+    scope_name        = "unused"
+    scope_description = "Not granted to any client: this resource server only names the MCP URL"
+  }
+}
 
 locals {
   # The local port coding agents listen on for the end of the login. CALLBACK_PORT in

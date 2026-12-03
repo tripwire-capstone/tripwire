@@ -12,8 +12,9 @@
 locals {
   tripwire_services_enabled = var.tripwire_services_image != ""
   tripwire_url              = "${local.laminar_url}/tripwire/"
-  # The MCP server's address. The API names it in its login document, and Codex's login callback
-  # is computed from it (cognito.tf), so both must use this exact string.
+  # The MCP server's address. The API names it in its login document and checks tokens' `aud`
+  # against it; it's the MCP resource server's identifier, and Codex's login callback is computed
+  # from it (cognito.tf). All of them must use this exact string.
   mcp_url = "${local.tripwire_url}api/mcp"
 
   tripwire_common_env = {

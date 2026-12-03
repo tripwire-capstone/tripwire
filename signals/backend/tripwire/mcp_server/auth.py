@@ -3,7 +3,8 @@
 Two claims tie a token to this server:
 - `client_id`: the MCP app client. A token from the Laminar UI's login has another one.
 - `aud`: this server's URL. Agents send it to Cognito as `resource` (RFC 8707), and Cognito copies it
-  into the token's `aud` (and keeps it when the token is renewed). A token for any other resource,
+  into the token's `aud` (and keeps it when the token is renewed). Cognito does this because the URL
+  is registered as a resource server (infra/stack/cognito.tf). A token for any other resource,
   or one asked for without `resource`, is refused.
 
 Tripwire's workspaces are shared by email, and Cognito access tokens don't carry one, so the email
