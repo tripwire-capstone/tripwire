@@ -1,4 +1,4 @@
-"""Whether Tripwire links to Laminar's own pages (event panels, Slack alerts, MCP examples).
+"""Whether Tripwire links to Laminar's own pages (event panels, MCP examples).
 
 Development only: people never use Laminar, so the deploy turns them off with
 TRIPWIRE_LAMINAR_LINKS=false (infra/stack/tripwire.tf). Default on, for local development.

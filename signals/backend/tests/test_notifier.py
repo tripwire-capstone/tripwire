@@ -73,6 +73,21 @@ def test_critical_alert_shows_the_finding_and_links_to_it(conn, project, slack_o
     assert "run #" not in text
 
 
+def test_critical_alert_links_to_tripwire_without_a_project_id(conn, project, slack_out):
+    sent, _ = slack_out
+    save_slack_webhook(conn, project, WEBHOOK, ENV)
+    add_critical_run(conn, project)
+    signal_id, event_id = conn.execute(
+        """SELECT v.signal_id, e.id FROM signal_events e
+           JOIN signal_versions v ON v.id = e.signal_version_id"""
+    ).fetchone()
+
+    poll(conn)
+
+    # No Laminar project ID yet: the link has no /p/<id> part
+    assert f"<{UI}/signals/{signal_id}?event={event_id}&severity=critical|Open in Tripwire>" in sent[0]
+
+
 def test_cluster_alert_shows_its_size_and_links_to_it(conn, project, slack_out):
     sent, _ = slack_out
     save_slack_webhook(conn, project, WEBHOOK, ENV)

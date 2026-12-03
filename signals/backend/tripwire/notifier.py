@@ -83,7 +83,6 @@ SELECT r.id AS run_id, s.id AS signal_id, s.name AS signal_name,
        EXISTS (SELECT 1 FROM slack_notification_attempts AS a
                WHERE a.notification_type = 'critical_run' AND a.record_id = r.id) AS decided
 FROM signal_runs AS r
-JOIN traces AS t ON t.id = r.trace_id
 JOIN signal_versions AS v ON v.id = r.signal_version_id
 JOIN signals AS s ON s.id = v.signal_id
 JOIN projects AS p ON p.id = s.project_id
