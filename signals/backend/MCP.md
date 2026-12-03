@@ -109,20 +109,43 @@ Then run `/mcp` in Claude Code, pick `tripwire` and choose Authenticate:
 
 1. Claude Code calls `/tripwire/api/mcp` without a token and gets a 401 naming
    `https://<laminar-host>/.well-known/oauth-protected-resource/tripwire/api/mcp`.
-2. That document names the Cognito pool as the login server and the scopes `tripwire-mcp/read`,
-   `openid` and `email`.
-3. Claude Code opens Cognito's login page in the browser (PKCE, no client secret). Someone still
+2. That document names the Cognito pool as the login server, the scopes `openid` and `email`, and
+   the MCP URL as `resource`.
+3. Claude Code opens Cognito's login page in the browser (PKCE, no client secret), sending the MCP
+   URL as `resource` (RFC 8707; the MCP spec requires it). The URL is registered as a resource
+   server in the pool, so Cognito copies it into the access token's `aud`. Someone still
    logged in to Cognito (say from the Laminar UI) comes straight back; otherwise they type their
    password.
 4. Cognito sends the browser to `http://localhost:53682/callback`; Claude Code exchanges the code for
    an access token (1 hour) and a refresh token (30 days) and keeps them.
 5. Every MCP request carries the access token. The server checks its signature against the pool's
-   public keys, the issuer, `token_use = access`, the MCP app client ID, the expiry, the user
-   (`sub`) and the three scopes, then looks up the user's email (see "Who sees what"). Anything
-   else is a 401.
+   public keys, the issuer, `token_use = access`, the MCP app client ID, `aud` (exactly
+   `MCP_PUBLIC_URL`), the expiry, the user (`sub`) and the `openid` and `email` scopes, then looks
+   up the user's email (see "Who sees what"). Anything else is a 401, logged with the token's `aud`
+   and `client_id`.
 
-Cognito access tokens have no audience claim, so the app client ID and the scope tie a token to this
-server: a token from the browser login has neither and is refused.
+The app client ID and `aud` tie a token to this server: a token from the browser login has another
+client ID, and a token asked for without `resource` (or for another one) has no matching `aud`.
+Cognito keeps `aud` when the agent renews the token.
+
+**Why there's no custom scope** (Dec 3, 2026): the server used to also require a `tripwire-mcp/read`
+scope, from a Cognito resource server named `tripwire-mcp`. When a login sends `resource`, Cognito
+only grants custom scopes from the resource server whose identifier is that exact URL, and refuses
+anything else with `invalid_target` ("custom scopes requested for resource-binding must be assigned
+to the resource being requested"). Keeping a scope would have meant naming it with the URL
+(`https://<laminar-host>/tripwire/api/mcp/read`), a string that the server, the login document, the
+install script and every agent's config would all have to repeat exactly. The scope added nothing
+the client ID check didn't: every login through the MCP app client got it. So it was removed, and
+`aud` checked instead.
+
+**Why there's still a resource server** (Dec 3, 2026): with no resource server, the login page
+worked but Claude Code then showed `invalid_grant`. Cognito accepts any `resource` at the login
+step, but refuses to swap the code for a token unless that URL is one of the pool's resource
+servers. So `cognito.tf` registers one whose identifier is the MCP URL, from the same Terraform value
+the server gets as `MCP_PUBLIC_URL`, so the two can't differ. It has one scope, `unused`, that no
+app client is allowed and nothing asks for: the resource server only names the URL, and grants
+nothing. The same fix, tested end to end with Cognito and Claude Code including token renewal:
+https://github.com/jobdeputy/jobdeputy/pull/162.
 
 **Tried on a real deployment** (Nov 17, 2026): Claude Code logged in through Cognito and called both
 tools on AWS. Cognito's discovery document doesn't list PKCE support (`code_challenge_methods_supported`),
@@ -131,8 +154,8 @@ serve its own copy of that document with `"code_challenge_methods_supported": ["
 before the server required the `openid` and `email` scopes and looked up the email; those are
 tested locally against fakes but not yet on AWS.
 
-Terraform: `cognito.tf` (the `tripwire-mcp` resource server with its `read` scope, the public `-mcp`
-app client, which allows `openid`, `email` and `tripwire-mcp/read`), `tripwire.tf` (the API's MCP
+Terraform: `cognito.tf` (the resource server named with the MCP URL, the public `-mcp` app client,
+which allows `openid` and `email`), `tripwire.tf` (the MCP URL, the API's MCP
 settings, the `tripwire_mcp` rule), `outputs.tf` (`mcp_cognito_settings`).
 
 ### Codex on AWS
@@ -157,7 +180,7 @@ So on AWS:
   ```toml
   [mcp_servers.tripwire]
   url = "<MCP URL>"
-  scopes = ["openid", "email", "tripwire-mcp/read"]
+  scopes = ["openid", "email"]
 
   [mcp_servers.tripwire.oauth]
   client_id = "<MCP_COGNITO_CLIENT_ID>"
@@ -168,7 +191,9 @@ So on AWS:
 - Then the person runs `codex mcp login tripwire` once.
 
 Tested with codex-cli 0.156.1 up to the login page (`codex mcp login tripwire --no-browser`): it
-sends that callback and the three scopes. A full login needs the Cognito change applied first.
+sends that callback and the scopes. A full login needs the Cognito change applied first. Codex
+users who ran the install script before Dec 3, 2026 have `tripwire-mcp/read` in their config and
+need to run it again.
 
 ### Cursor on AWS (not built yet)
 
@@ -179,7 +204,7 @@ Not tested: this comes from Cursor's forum, since its docs had moved.
   ```json
   { "mcpServers": { "tripwire": {
       "url": "<MCP URL>",
-      "auth": { "CLIENT_ID": "<MCP_COGNITO_CLIENT_ID>", "scopes": "openid email tripwire-mcp/read" }
+      "auth": { "CLIENT_ID": "<MCP_COGNITO_CLIENT_ID>", "scopes": "openid email" }
   } } }
   ```
 

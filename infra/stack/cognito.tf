@@ -97,16 +97,21 @@ resource "aws_cognito_user" "laminar" {
   }
 }
 # MCP: coding agents (Claude Code and others) log users in to the Tripwire MCP server with this
-# pool. The scope marks a token as meant for the MCP server; a Laminar UI login doesn't carry it,
-# so it can't be used there.
+# pool, through the app client below. The agents send the MCP URL as `resource` (RFC 8707),
+# Cognito puts it in the token's `aud`, and the server checks that and the app client.
+#
+# Cognito only accepts that if the URL is one of the pool's resource servers: without it, the login
+# page works but swapping the code for a token fails (invalid_grant). So this resource server only
+# names the MCP URL. Its one scope is there because a resource server is meant to have scopes; no
+# client is allowed it, and nothing asks for it (asking for it would bring back invalid_target).
 resource "aws_cognito_resource_server" "mcp" {
-  identifier   = "tripwire-mcp"
+  identifier   = local.mcp_url # the same string the server gets as MCP_PUBLIC_URL (tripwire.tf)
   name         = "${var.name}-mcp"
   user_pool_id = aws_cognito_user_pool.main.id
 
   scope {
-    scope_name        = "read"
-    scope_description = "Read signals, clusters and events through the MCP server"
+    scope_name        = "unused"
+    scope_description = "Not granted to any client: this resource server only names the MCP URL"
   }
 }
 
@@ -132,8 +137,9 @@ resource "aws_cognito_user_pool_client" "mcp" {
 
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = ["openid", "email", "${aws_cognito_resource_server.mcp.identifier}/read"]
-  supported_identity_providers         = ["COGNITO"]
+  # openid and email let the server look up who the user is
+  allowed_oauth_scopes         = ["openid", "email"]
+  supported_identity_providers = ["COGNITO"]
 
   # The agents listen on a fixed local port for the end of the login: Claude Code
   # (claude mcp add ... --callback-port) and Codex (callback_port and callback_url in its

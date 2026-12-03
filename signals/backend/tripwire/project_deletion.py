@@ -7,9 +7,14 @@ tries to finish at once. If Laminar can't be reached or stops half way (it purge
 removing the project, and a repeat finishes the purge), the project stays marked and the poller
 tries again every loop until Laminar confirms. Tripwire never forgets a project whose traces may
 still exist.
+
+A deletion that fails for any other reason (say a table whose link doesn't cascade) is logged and
+left marked, so the poller keeps polling the other projects instead of crashing on it every loop.
 """
 
 import logging
+
+import psycopg
 
 from .laminar_admin import LaminarAdminError
 
@@ -45,7 +50,29 @@ def finish(conn, project_id, laminar):
     return True
 
 
+# Projects whose deletion failed and was logged with its traceback. Later failures get one line, so a
+# deletion that stays stuck doesn't log a traceback every loop. Emptied when the poller restarts.
+_failures_logged: set[int] = set()
+
+
 def finish_pending(conn, laminar):
-    """Every marked project's deletion, tried once. For the poller's loop."""
+    """Every marked project's deletion, tried once. For the poller's loop.
+
+    The poller's connection isn't autocommit: the whole poll is one transaction, committed at the
+    end. So each project's attempt runs in a savepoint (conn.transaction()). A failure anywhere in it
+    rolls back only that project's part, and the other projects and the poll's own writes carry on.
+    """
     for (project_id,) in conn.execute("SELECT id FROM projects WHERE deleting_since IS NOT NULL ORDER BY id").fetchall():
-        finish(conn, project_id, laminar)
+        try:
+            with conn.transaction():
+                finish(conn, project_id, laminar)
+            _failures_logged.discard(project_id)
+        except psycopg.OperationalError:
+            raise   # Postgres is unreachable: the poller's loop waits and retries
+        except Exception as error:
+            if project_id in _failures_logged:
+                log.error("project %s: still couldn't finish deleting it (%s); trying again next loop",
+                          project_id, error)
+            else:
+                _failures_logged.add(project_id)
+                log.exception("project %s: couldn't finish deleting it; trying again next loop", project_id)

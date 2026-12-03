@@ -1,8 +1,11 @@
 """Checks Cognito access tokens sent to the MCP server, and finds out whose they are.
 
-Cognito access tokens carry no audience, so the token's `client_id` (the MCP app client) and its
-`tripwire-mcp/read` scope are what tie it to this server. A token from the Laminar UI's login has
-neither, so it's refused here.
+Two claims tie a token to this server:
+- `client_id`: the MCP app client. A token from the Laminar UI's login has another one.
+- `aud`: this server's URL. Agents send it to Cognito as `resource` (RFC 8707), and Cognito copies it
+  into the token's `aud` (and keeps it when the token is renewed). Cognito does this because the URL
+  is registered as a resource server (infra/stack/cognito.tf). A token for any other resource,
+  or one asked for without `resource`, is refused.
 
 Tripwire's workspaces are shared by email, and Cognito access tokens don't carry one, so the email
 comes from Cognito's user info endpoint (which the token's `openid` and `email` scopes allow). It's
@@ -19,7 +22,7 @@ import httpx
 import jwt
 from mcp.server.auth.provider import AccessToken
 
-from .settings import READ_SCOPE, USER_SCOPES, Cognito
+from .settings import USER_SCOPES, Cognito
 
 log = logging.getLogger("mcp_server.auth")
 
@@ -28,8 +31,10 @@ LOOKUP_TIMEOUT_SECONDS = 5
 
 
 class CognitoVerifier:
-    def __init__(self, cognito: Cognito, jwks_client: jwt.PyJWKClient | None = None, user_info=None):
+    def __init__(self, cognito: Cognito, audience: str, jwks_client: jwt.PyJWKClient | None = None,
+                 user_info=None):
         self.cognito = cognito
+        self.audience = audience   # this server's URL (MCP_PUBLIC_URL)
         # Fetches the pool's public keys once and caches them; tests pass a client with their own keys.
         self.jwks = jwks_client or jwt.PyJWKClient(cognito.jwks_url, cache_keys=True)
         # user_info(access_token) -> the user's claims, from Cognito; tests pass their own.
@@ -42,20 +47,23 @@ class CognitoVerifier:
         try:
             return await anyio.to_thread.run_sync(self.check, token)
         except (jwt.PyJWTError, ValueError, httpx.HTTPError) as e:
-            log.info("refused a token: %s", e)
+            # The token's aud and client_id, unchecked, show why a login that should work is refused
+            # (say an aud that differs from MCP_PUBLIC_URL by a trailing slash)
+            log.info("refused a token: %s (aud %r, client_id %r; expected aud %r)", e,
+                     *unverified(token, "aud", "client_id"), self.audience)
             return None
 
     def check(self, token: str) -> AccessToken:
         key = self.jwks.get_signing_key_from_jwt(token).key
         claims = jwt.decode(token, key, algorithms=["RS256"], issuer=self.cognito.issuer,
-                            options={"require": ["exp", "iss", "token_use", "client_id", "sub"],
-                                     "verify_aud": False})
+                            audience=self.audience,
+                            options={"require": ["exp", "iss", "aud", "token_use", "client_id", "sub"]})
         if claims["token_use"] != "access":
             raise ValueError(f"token_use is {claims['token_use']!r}, not 'access'")
         if claims["client_id"] != self.cognito.client_id:
             raise ValueError("issued to another app client")
         scopes = claims.get("scope", "").split()
-        missing = [scope for scope in (READ_SCOPE, *USER_SCOPES) if scope not in scopes]
+        missing = [scope for scope in USER_SCOPES if scope not in scopes]
         if missing:
             raise ValueError(f"no {' or '.join(missing)} scope")
         email = self.email(claims["sub"], token)
@@ -76,6 +84,15 @@ class CognitoVerifier:
         with self._lock:
             self._emails[sub] = (email, time.monotonic())
         return email
+
+
+def unverified(token: str, *names: str) -> list:
+    """Claims read from a token without checking it, only for logging why it was refused."""
+    try:
+        claims = jwt.decode(token, options={"verify_signature": False})
+    except jwt.PyJWTError:
+        claims = {}
+    return [claims.get(name) for name in names]
 
 
 class CognitoUserInfo:

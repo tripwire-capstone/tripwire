@@ -22,6 +22,7 @@ from tripwire.mcp_server.settings import Cognito, SettingsError, codex_callback_
 COGNITO_ENV = {"MCP_COGNITO_REGION": "us-east-1", "MCP_COGNITO_USER_POOL_ID": "us-east-1_Pool",
                "MCP_COGNITO_CLIENT_ID": "mcp-client", "MCP_PUBLIC_URL": "http://localhost:8080/api/mcp"}
 COGNITO = Cognito("us-east-1", "us-east-1_Pool", "mcp-client")
+MCP_URL = COGNITO_ENV["MCP_PUBLIC_URL"]   # Cognito puts it in the token's aud
 
 CLUSTER = {
     "id": 12, "name": "Agent cancels orders without confirmation", "signal_id": 3,
@@ -248,8 +249,8 @@ def key():
 
 
 def token(key, **changes):
-    claims = {"iss": COGNITO.issuer, "token_use": "access", "client_id": "mcp-client",
-              "scope": "openid email tripwire-mcp/read", "sub": "user-1", "exp": int(time.time()) + 600}
+    claims = {"iss": COGNITO.issuer, "aud": MCP_URL, "token_use": "access", "client_id": "mcp-client",
+              "scope": "openid email", "sub": "user-1", "exp": int(time.time()) + 600}
     claims.update(changes)
     return jwt.encode({k: v for k, v in claims.items() if v is not None}, key, algorithm="RS256")
 
@@ -267,20 +268,31 @@ class UserInfo:
 
 
 def verify(key, raw, signing_key=None, user_info=None):
-    verifier = CognitoVerifier(COGNITO, Keys(signing_key or key), user_info or UserInfo())
+    verifier = CognitoVerifier(COGNITO, MCP_URL, Keys(signing_key or key), user_info or UserInfo())
     return asyncio.run(verifier.verify_token(raw))
 
 
 def test_a_valid_access_token_is_accepted_with_the_users_email(key):
     access = verify(key, token(key))
     assert (access.client_id, access.subject) == ("mcp-client", "user-1")
-    assert "tripwire-mcp/read" in access.scopes
+    assert {"openid", "email"} <= set(access.scopes)
     assert access.claims["email"] == "ana@example.com"
+
+
+def test_a_token_whose_aud_is_a_list_with_this_server_is_accepted(key):
+    assert verify(key, token(key, aud=[MCP_URL])) is not None
+
+
+def test_a_refused_token_logs_its_aud_and_client_id(key, caplog):
+    with caplog.at_level("INFO", logger="mcp_server.auth"):
+        assert verify(key, token(key, aud="https://other.example/mcp")) is None
+    assert "'https://other.example/mcp'" in caplog.text and "'mcp-client'" in caplog.text
+    assert repr(MCP_URL) in caplog.text
 
 
 def test_the_email_is_looked_up_once_per_user(key):
     info = UserInfo()
-    verifier = CognitoVerifier(COGNITO, Keys(key), info)
+    verifier = CognitoVerifier(COGNITO, MCP_URL, Keys(key), info)
     for _ in range(3):
         assert asyncio.run(verifier.verify_token(token(key))).claims["email"] == "ana@example.com"
     assert info.lookups == 1
@@ -303,8 +315,10 @@ def test_a_failed_email_lookup_is_refused(key):
 @pytest.mark.parametrize("changes", [
     {"token_use": "id"},                                   # an ID token, not an access token
     {"client_id": "alb-client"},                           # the Laminar UI's login
-    {"scope": "openid email"},                             # no MCP scope
-    {"scope": "tripwire-mcp/read"},                        # can't look up who the user is
+    {"aud": None},                                         # asked for without `resource`
+    {"aud": "https://other.example/mcp"},                  # issued for another server
+    {"aud": MCP_URL + "/"},                                # not exactly this server's URL
+    {"scope": "openid"},                                   # can't look up who the user is
     {"sub": None},                                         # no user
     {"exp": int(time.time()) - 10},                        # expired
     {"iss": "https://cognito-idp.us-east-1.amazonaws.com/other_pool"},
@@ -328,7 +342,7 @@ class AcceptOne:
     async def verify_token(self, raw):
         if raw != "good":
             return None
-        return AccessToken(token=raw, client_id="mcp-client", scopes=["openid", "email", "tripwire-mcp/read"],
+        return AccessToken(token=raw, client_id="mcp-client", scopes=["openid", "email"],
                            expires_at=int(time.time()) + 600, claims={"email": "ana@example.com"})
 
 
@@ -385,7 +399,9 @@ def test_login_document_names_cognito():
         body = client.get("/.well-known/oauth-protected-resource/api/mcp").json()
     assert body["authorization_servers"] == [COGNITO.issuer]
     assert body["resource"] == "http://localhost:8080/api/mcp"
-    assert "tripwire-mcp/read" in body["scopes_supported"]
+    # Agents ask Cognito for exactly these. A custom scope here would make Cognito refuse the login
+    # (invalid_target), since agents also send this server's URL as `resource`.
+    assert sorted(body["scopes_supported"]) == ["email", "openid"]
 
 
 def test_a_bad_token_is_401_and_a_good_one_gets_in():

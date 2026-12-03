@@ -187,3 +187,37 @@ over SSM), send traces at a few rates (a synthetic trace generator for Laminar, 
 for the runner and clusterer, which cost OpenAI calls), then set each size to its peak plus headroom. Sizes
 are variables in `infra/stack/variables.tf` (`task_sizes`, `tripwire_task_sizes`, `data_instance_type`); RDS
 is set in `rds.tf`.
+
+## MCP login: no custom scope (Dec 3, 2026: `fix-mcp-resource-scope`)
+
+Claude Code's login to the MCP server on AWS failed at Cognito with `invalid_target` ("custom scopes requested
+for resource-binding must be assigned to the resource being requested"). Agents send the MCP URL as `resource`
+(RFC 8707; the MCP spec requires it), and Cognito then grants only custom scopes from the resource server whose
+identifier is that exact URL. Ours was named `tripwire-mcp`.
+
+| Change | Where | Why |
+|---|---|---|
+| `aws_cognito_resource_server.mcp` deleted; the MCP client allows only `openid` and `email` | `stack/cognito.tf` | The `tripwire-mcp/read` scope made Cognito refuse the login. It added nothing the client ID check didn't: every login through the MCP client got it |
+| The server requires `aud` = `MCP_PUBLIC_URL` instead of the scope | `signals/backend/tripwire/mcp_server/auth.py` | Cognito copies `resource` into `aud`, which ties the token to this server |
+
+This first step deleted the resource server; the next section brings it back named with the URL. **Rejected:** keeping a scope named with the MCP URL (`https://…/tripwire/api/mcp/read`), which
+the server, the login document, the install script and every agent's config would all have to repeat exactly.
+Details: `signals/backend/MCP.md`.
+
+### Then `invalid_grant`: the resource server comes back, named with the URL
+
+With the above deployed, the login page worked but Claude Code showed `invalid_grant`: Cognito accepts any
+`resource` at `/oauth2/authorize`, but refuses to swap the code for a token at `/oauth2/token` unless that URL
+is one of the pool's resource servers. Same fix as https://github.com/jobdeputy/jobdeputy/pull/162, which
+tested it end to end with Cognito and Claude Code, token renewal included.
+
+| Change | Where | Why |
+|---|---|---|
+| `aws_cognito_resource_server.mcp` added back with `identifier = local.mcp_url` and one scope, `unused`, that no client is allowed | `stack/cognito.tf` | Cognito then accepts the token step and puts the URL in `aud`. `local.mcp_url` is also `MCP_PUBLIC_URL`, so the two can't differ. The scope is never asked for (that would bring back `invalid_target`) |
+
+**On deploy** (both steps together, from `main` before this branch): the plan **replaces** (`-/+`)
+`aws_cognito_resource_server.mcp`, since its `identifier` changes from `tripwire-mcp` to the MCP URL, and updates
+`aws_cognito_user_pool_client.mcp` in place (same client ID). Neither holds data. (The Dec 3 AWS deployment had
+already run the first step, so its plan only created the resource server.) Ship it with an image whose server
+checks `aud`. If a domain change ever changes the MCP URL, Terraform replaces the
+resource server (holds no data).

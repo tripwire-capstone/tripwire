@@ -20,7 +20,7 @@ from pydantic import Field
 from . import format
 from .api import TripwireAPI
 from .auth import CognitoVerifier
-from .settings import READ_SCOPE, USER_SCOPES, Settings, load
+from .settings import USER_SCOPES, Settings, load
 
 log = logging.getLogger("mcp_server")
 
@@ -54,12 +54,13 @@ def caller(settings: Settings) -> str | None:
 def build(settings: Settings, api: TripwireAPI, verifier=None) -> MCPServer:
     auth = None
     if settings.cognito:
-        verifier = verifier or CognitoVerifier(settings.cognito)
+        verifier = verifier or CognitoVerifier(settings.cognito, audience=settings.public_url)
         auth = AuthSettings(issuer_url=settings.cognito.issuer, resource_server_url=settings.public_url,
-                            # openid and email let the server look up who the user is (auth.py)
-                            required_scopes=[READ_SCOPE, *USER_SCOPES],
-                            # Cognito doesn't put the resource in its tokens; the verifier checks the
-                            # app client and scope instead.
+                            # openid and email let the server look up who the user is (auth.py). The
+                            # login document lists these, and agents ask Cognito for what it lists, so
+                            # no custom scope goes here: Cognito would refuse it (invalid_target).
+                            required_scopes=list(USER_SCOPES),
+                            # The verifier checks the token's aud against this server's URL itself
                             validate_token_resource=False)
     server = MCPServer("tripwire", instructions=INSTRUCTIONS, token_verifier=verifier if auth else None,
                        auth=auth)

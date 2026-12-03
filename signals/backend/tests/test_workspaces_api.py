@@ -234,6 +234,106 @@ def test_a_delete_laminar_stops_is_finished_later(owner, conn, laminar):
     assert laminar.deleted == [second]
 
 
+def test_deleting_a_project_with_clustering_costs_deletes_them(owner, conn, laminar):
+    # llm_usage once linked to projects without cascading, so this was a 500 (Dec 3 2026)
+    made = new_workspace(owner)
+    second = new_project(owner, made["workspace_id"], "billing")
+    conn.execute("""INSERT INTO signals (project_id, name) SELECT id, 'Frustration' FROM projects WHERE name = 'billing'""")
+    conn.execute("""INSERT INTO llm_usage (project_id, signal_id, kind, model)
+                    SELECT project_id, id, 'embedding', 'text-embedding-3-small' FROM signals""")
+    assert delete(owner, second, "billing").json() == {"deleted": True, "workspace_deleted": False}
+    assert conn.execute("SELECT count(*) FROM llm_usage").fetchone() == (0,)
+
+
+def test_a_deletion_that_fails_doesnt_stop_the_others(owner, conn, laminar):
+    made = new_workspace(owner)
+    blocked = new_project(owner, made["workspace_id"], "blocked")
+    other = new_project(owner, made["workspace_id"], "other")
+    # A table whose link doesn't cascade, the way llm_usage's didn't: deleting "blocked" fails
+    conn.execute("CREATE TABLE stuck (project_id bigint NOT NULL REFERENCES projects (id))")
+    conn.execute("INSERT INTO stuck SELECT id FROM projects WHERE name = 'blocked'")
+    conn.execute("UPDATE projects SET deleting_since = now() WHERE name IN ('blocked', 'other')")
+
+    project_deletion.finish_pending(conn, laminar)   # the poller's loop: no exception
+    assert [name for (name,) in conn.execute("SELECT name FROM projects ORDER BY name")] == ["blocked", "support"]
+    assert sorted(laminar.deleted) == sorted([blocked, other])
+
+
+def test_a_failed_deletion_on_the_pollers_kind_of_connection_keeps_the_rest_of_the_poll(owner, conn, laminar,
+                                                                                         monkeypatch):
+    # The poller's connection isn't autocommit: the poll is one transaction, committed at the end. A
+    # failure before finish's own savepoint (here in place of its first SELECT) must not abort it.
+    made = new_workspace(owner)
+    new_project(owner, made["workspace_id"], "blocked")
+    other = new_project(owner, made["workspace_id"], "other")
+    conn.execute("UPDATE projects SET deleting_since = now() WHERE name IN ('blocked', 'other')")
+    conn.execute("CREATE TABLE poll_writes (note text)")
+    (blocked_row_id,) = conn.execute("SELECT id FROM projects WHERE name = 'blocked'").fetchone()
+    real_finish = project_deletion.finish
+
+    def finish(conn, project_id, laminar):
+        if project_id == blocked_row_id:
+            conn.execute("SELECT 1 / 0")
+        return real_finish(conn, project_id, laminar)
+    monkeypatch.setattr(project_deletion, "finish", finish)
+    monkeypatch.setattr(project_deletion, "_failures_logged", set())
+
+    conn.autocommit = False
+    try:
+        conn.execute("INSERT INTO poll_writes VALUES ('written by the poll')")   # like poll_all's writes
+        project_deletion.finish_pending(conn, laminar)
+        conn.commit()
+    finally:
+        conn.rollback()
+        conn.autocommit = True
+    assert conn.execute("SELECT note FROM poll_writes").fetchall() == [("written by the poll",)]
+    assert [name for (name,) in conn.execute("SELECT name FROM projects ORDER BY name")] == ["blocked", "support"]
+    assert laminar.deleted == [other]
+
+
+def test_a_stuck_deletion_logs_its_traceback_once_then_one_line(owner, conn, laminar, monkeypatch, caplog):
+    made = new_workspace(owner)
+    new_project(owner, made["workspace_id"], "blocked")
+    conn.execute("CREATE TABLE stuck (project_id bigint NOT NULL REFERENCES projects (id))")
+    conn.execute("INSERT INTO stuck SELECT id FROM projects WHERE name = 'blocked'")
+    conn.execute("UPDATE projects SET deleting_since = now() WHERE name = 'blocked'")
+    monkeypatch.setattr(project_deletion, "_failures_logged", set())
+
+    with caplog.at_level("ERROR", logger="project_deletion"):
+        for _ in range(3):
+            project_deletion.finish_pending(conn, laminar)
+    assert [record.exc_info is not None for record in caplog.records] == [True, False, False]
+    assert "still couldn't finish deleting it" in caplog.records[1].getMessage()
+
+    conn.execute("DELETE FROM stuck")
+    project_deletion.finish_pending(conn, laminar)
+    assert conn.execute("SELECT count(*) FROM projects WHERE name = 'blocked'").fetchone() == (0,)
+    assert project_deletion._failures_logged == set()
+
+
+def test_every_link_down_from_projects_cascades(conn):
+    # project_deletion.py deletes a project's row and relies on every table under it following. A
+    # new table linked without ON DELETE CASCADE (or SET NULL) would make projects undeletable again.
+    links = conn.execute("""
+        SELECT parent.relname, child.relname, c.conname, c.confdeltype
+        FROM pg_constraint c
+        JOIN pg_class parent ON parent.oid = c.confrelid
+        JOIN pg_class child ON child.oid = c.conrelid
+        WHERE c.contype = 'f' AND child.relnamespace = current_schema()::regnamespace""").fetchall()
+    under, todo, wrong = {"projects"}, ["projects"], []
+    while todo:
+        parent = todo.pop()
+        for link_parent, child, name, on_delete in links:
+            if link_parent != parent:
+                continue
+            if on_delete not in ("c", "n"):   # cascade, set null
+                wrong.append(f"{child}.{name}")
+            elif on_delete == "c" and child not in under:
+                under.add(child)
+                todo.append(child)
+    assert wrong == []
+
+
 # ------------------------------------------------------------------ no login (local)
 
 def test_without_a_login_everything_is_allowed(as_user):

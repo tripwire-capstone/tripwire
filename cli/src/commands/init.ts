@@ -99,7 +99,7 @@ async function askHostnameInZone(log: Log, zone: Zone, saved?: string): Promise<
     const hostname = normalizeHostname(
       answer(
         await p.text({
-          message: "Address for Laminar",
+          message: "Address for Tripwire",
           initialValue,
           validate: (v) => hostnameProblem(v, zone.name),
         }),
@@ -176,8 +176,8 @@ async function askOtherDomain(
     const domain = normalizeHostname(
       answer(
         await p.text({
-          message: "Address for Laminar",
-          placeholder: "laminar.example.com",
+          message: "Address for Tripwire",
+          placeholder: "tripwire.example.com",
           initialValue,
           validate: (v) => hostnameProblem(v),
         }),

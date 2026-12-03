@@ -50,11 +50,11 @@ If you came from a pasted setup prompt instead, it gives the same values.
 
 | Variable | Example | What it is |
 |---|---|---|
-| `LMNR_BASE_URL` | `https://laminar.example.com` | where traces go |
+| `LMNR_BASE_URL` | `https://tripwire.example.com` | where traces go |
 | `LMNR_HTTP_PORT` | `443` | |
 | `LMNR_GRPC_PORT` | `8443` | |
 | `LMNR_PROJECT_API_KEY` | (secret) | the project's ingest-only key: it can send traces, not read them |
-| `TRIPWIRE_URL` | `https://laminar.example.com/tripwire` | Tripwire, for the check in phase 4 |
+| `TRIPWIRE_URL` | `https://tripwire.example.com/tripwire` | Tripwire, for the check in phase 4 |
 | `TRIPWIRE_PROJECT` | (an id) | the project, for `/tripwire-investigate` |
 
 ## Phase 1: Explore

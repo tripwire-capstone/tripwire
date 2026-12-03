@@ -153,7 +153,7 @@ write_codex_mcp() {
 
 [mcp_servers.tripwire]
 url = "$MCP_URL"
-scopes = ["openid", "email", "tripwire-mcp/read"]
+scopes = ["openid", "email"]
 
 [mcp_servers.tripwire.oauth]
 client_id = "$MCP_CLIENT_ID"
