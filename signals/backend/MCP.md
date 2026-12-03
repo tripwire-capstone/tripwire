@@ -90,16 +90,22 @@ browser login, because an agent can't fill in a login page; the MCP server check
 It reaches AWS like any backend change: publish a new image, pin it in `tripwire_image`, run
 `tripwire deploy --lite` (see `infra/docs/TRIPWIRE_ON_AWS_RULES.md`).
 
-Users add it with the MCP app client's ID (`terraform output mcp_cognito_settings`):
+Claude Code needs the MCP app client's ID to log in: Cognito can't register clients on the fly,
+and without the ID Claude Code fails with "does not support dynamic client registration". The
+install script handles it: on AWS the sign-in answer (`connect/sign_in.py`) includes `MCP_CLIENT_ID`
+and `MCP_CALLBACK_PORT`, and the script passes them to `claude mcp add`. The client ID isn't a
+secret: it's a public client, and logging in still takes the person's own password. To add it by
+hand instead (the ID is in `terraform output mcp_cognito_settings`):
 
 ```bash
 claude mcp add --transport http --scope user tripwire https://<laminar-host>/tripwire/api/mcp --client-id <MCP_COGNITO_CLIENT_ID> --callback-port 53682
 ```
 
-The install script registers the server without `--client-id` and `--callback-port`, which is
-enough locally (no login) but not for Cognito, so on AWS add it with the command above.
+The port must match the MCP app client's callback URL in `infra/stack/cognito.tf`
+(`CALLBACK_PORT` in `mcp_server/settings.py`). For Codex see "Codex on AWS" below; Cursor doesn't
+connect on AWS yet.
 
-then run `/mcp` in Claude Code, pick `tripwire` and choose Authenticate:
+Then run `/mcp` in Claude Code, pick `tripwire` and choose Authenticate:
 
 1. Claude Code calls `/tripwire/api/mcp` without a token and gets a 401 naming
    `https://<laminar-host>/.well-known/oauth-protected-resource/tripwire/api/mcp`.
@@ -128,6 +134,61 @@ tested locally against fakes but not yet on AWS.
 Terraform: `cognito.tf` (the `tripwire-mcp` resource server with its `read` scope, the public `-mcp`
 app client, which allows `openid`, `email` and `tripwire-mcp/read`), `tripwire.tf` (the API's MCP
 settings, the `tripwire_mcp` rule), `outputs.tf` (`mcp_cognito_settings`).
+
+### Codex on AWS
+
+Codex can log in with the MCP app client's ID, but left alone it asks for the wrong scopes
+(`openid email phone profile`) and sends the callback `http://127.0.0.1:<port>/callback/<id>`,
+which Cognito refuses (`redirect_mismatch`). `<id>` is the first 9 bytes of the SHA-256 of the full
+MCP URL, base64url without padding (`callback_id_from_server_url` in Codex's
+`codex-rs/rmcp-client/src/oauth_callback.rs`), so it's the same for everyone on one deployment.
+
+So on AWS:
+
+- `cognito.tf` allows `http://localhost:53682/callback/<id>` on the MCP app client, computing `<id>`
+  from `local.mcp_url` with `base64sha256`.
+- The sign-in answer includes that callback as `MCP_CODEX_CALLBACK_URL`
+  (`codex_callback_url()` in `mcp_server/settings.py`, from `MCP_PUBLIC_URL`: the same string
+  Terraform hashes, `local.mcp_url`).
+- The install script writes this to `~/.codex/config.toml` (or `$CODEX_HOME`) instead of running
+  `codex mcp add --oauth-client-id`, which would start a login straight away with the wrong
+  callback:
+
+  ```toml
+  [mcp_servers.tripwire]
+  url = "<MCP URL>"
+  scopes = ["openid", "email", "tripwire-mcp/read"]
+
+  [mcp_servers.tripwire.oauth]
+  client_id = "<MCP_COGNITO_CLIENT_ID>"
+  callback_port = 53682
+  callback_url = "http://localhost:53682/callback/<id>"
+  ```
+
+- Then the person runs `codex mcp login tripwire` once.
+
+Tested with codex-cli 0.156.1 up to the login page (`codex mcp login tripwire --no-browser`): it
+sends that callback and the three scopes. A full login needs the Cognito change applied first.
+
+### Cursor on AWS (not built yet)
+
+Not tested: this comes from Cursor's forum, since its docs had moved.
+
+- `mcp.json` takes a fixed client ID in an `auth` block:
+
+  ```json
+  { "mcpServers": { "tripwire": {
+      "url": "<MCP URL>",
+      "auth": { "CLIENT_ID": "<MCP_COGNITO_CLIENT_ID>", "scopes": "openid email tripwire-mcp/read" }
+  } } }
+  ```
+
+- It sends `http://localhost:8787/callback` (a fixed port), and some versions fall back to
+  `cursor://anysphere.cursor-mcp/oauth/callback`; there's no setting to change either. Both would
+  have to be added to the client's `callback_urls`.
+- Unknown: whether it works without a `CLIENT_SECRET` (every forum example has one), and where the
+  global `mcp.json` lives. Someone with Cursor should try it before the install script writes it.
+  Until then the script tells Cursor users on AWS that MCP isn't available there yet.
 
 ## Settings
 

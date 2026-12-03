@@ -17,7 +17,7 @@ from starlette.testclient import TestClient
 from tripwire.mcp_server.api import TripwireAPI
 from tripwire.mcp_server.auth import CognitoVerifier
 from tripwire.mcp_server.server import build, transport_security, with_mcp
-from tripwire.mcp_server.settings import Cognito, SettingsError, load
+from tripwire.mcp_server.settings import Cognito, SettingsError, codex_callback_url, load
 
 COGNITO_ENV = {"MCP_COGNITO_REGION": "us-east-1", "MCP_COGNITO_USER_POOL_ID": "us-east-1_Pool",
                "MCP_COGNITO_CLIENT_ID": "mcp-client"}
@@ -49,6 +49,13 @@ def test_all_cognito_settings_turn_auth_on():
     settings = load(COGNITO_ENV)
     assert settings.cognito == COGNITO
     assert settings.cognito.issuer == "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Pool"
+
+
+def test_codex_callback_url_matches_what_codex_sends():
+    # Value printed by `codex mcp login --no-browser` (codex-cli 0.156.1) for this MCP URL; cognito.tf
+    # computes the same ID with base64sha256
+    assert codex_callback_url("https://laminar.tripwireonline.net/tripwire/api/mcp") == \
+        "http://localhost:53682/callback/ckpCn2P1UR74"
 
 
 def test_some_cognito_settings_refuse_to_start():

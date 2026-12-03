@@ -54,6 +54,22 @@ def test_an_approved_sign_in_hands_over_the_projects_settings_once(owner):
     assert poll(owner, started["DEVICE_CODE"])["STATUS"] == "used"
 
 
+def test_with_mcp_login_on_the_settings_say_how_to_log_in(owner, monkeypatch):
+    # On AWS: Claude Code and Codex need the MCP app client's ID, since Cognito can't register
+    # clients on the fly, and the address is MCP_PUBLIC_URL, not the one the request came in on
+    monkeypatch.setenv("MCP_PUBLIC_URL", "https://tripwire.example/tripwire/api/mcp")
+    monkeypatch.setenv("MCP_COGNITO_REGION", "us-east-1")
+    monkeypatch.setenv("MCP_COGNITO_USER_POOL_ID", "us-east-1_pool")
+    monkeypatch.setenv("MCP_COGNITO_CLIENT_ID", "mcp-client")
+    started = start(owner)
+    owner.post(f"/api/sign-ins/{started['USER_CODE']}/approve", headers=on(owner.project))
+    settings = poll(owner, started["DEVICE_CODE"])
+    assert settings["MCP_CLIENT_ID"] == "mcp-client"
+    assert settings["MCP_CALLBACK_PORT"] == "53682"
+    assert settings["MCP_URL"] == "https://tripwire.example/tripwire/api/mcp"
+    assert settings["MCP_CODEX_CALLBACK_URL"].startswith("http://localhost:53682/callback/")
+
+
 def test_codes_can_be_typed_loosely(owner):
     started = start(owner)
     loose = started["USER_CODE"].replace("-", "").lower()

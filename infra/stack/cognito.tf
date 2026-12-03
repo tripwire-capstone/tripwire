@@ -110,6 +110,14 @@ resource "aws_cognito_resource_server" "mcp" {
   }
 }
 
+locals {
+  # Codex's login callback ends in an ID computed from the MCP URL: the first 9 bytes of its
+  # SHA-256, base64url without padding (callback_id_from_server_url in Codex's
+  # codex-rs/rmcp-client/src/oauth_callback.rs). 9 bytes are exactly the first 12 base64
+  # characters. The API computes the same value for the install script (connect/sign_in.py).
+  codex_callback_id = replace(replace(substr(base64sha256(local.mcp_url), 0, 12), "+", "-"), "/", "_")
+}
+
 resource "aws_cognito_user_pool_client" "mcp" {
   name         = "${var.name}-mcp"
   user_pool_id = aws_cognito_user_pool.main.id
@@ -123,9 +131,13 @@ resource "aws_cognito_user_pool_client" "mcp" {
   allowed_oauth_scopes                 = ["openid", "email", "${aws_cognito_resource_server.mcp.identifier}/read"]
   supported_identity_providers         = ["COGNITO"]
 
-  # The agent listens on this fixed local port for the end of the login
-  # (claude mcp add ... --callback-port 53682)
-  callback_urls = ["http://localhost:53682/callback"]
+  # The agent listens on this fixed local port for the end of the login: Claude Code
+  # (claude mcp add ... --callback-port 53682) and Codex (callback_port and callback_url in its
+  # config.toml, written by the install script). CALLBACK_PORT in mcp_server/settings.py must match.
+  callback_urls = [
+    "http://localhost:53682/callback",
+    "http://localhost:53682/callback/${local.codex_callback_id}",
+  ]
 
   # Access tokens last an hour; the agent renews them with the refresh token, so users log in
   # again only after 30 days

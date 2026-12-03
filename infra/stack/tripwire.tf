@@ -12,6 +12,9 @@
 locals {
   tripwire_services_enabled = var.tripwire_services_image != ""
   tripwire_url              = "${local.laminar_url}/tripwire/"
+  # The MCP server's address. The API names it in its login document, and Codex's login callback
+  # is computed from it (cognito.tf), so both must use this exact string.
+  mcp_url = "${local.tripwire_url}api/mcp"
 
   tripwire_common_env = {
     PGSSLMODE           = "require" # RDS Postgres 16 only accepts SSL connections
@@ -66,7 +69,7 @@ locals {
         TRIPWIRE_BASE_PATH = "/tripwire"
         # The MCP server inside the API (/tripwire/api/mcp): coding agents log in with the same
         # Cognito pool, through the MCP app client (cognito.tf). Without these it isn't served.
-        MCP_PUBLIC_URL           = "${local.tripwire_url}api/mcp"
+        MCP_PUBLIC_URL           = local.mcp_url
         MCP_COGNITO_REGION       = var.region
         MCP_COGNITO_USER_POOL_ID = aws_cognito_user_pool.main.id
         MCP_COGNITO_CLIENT_ID    = aws_cognito_user_pool_client.mcp.id
