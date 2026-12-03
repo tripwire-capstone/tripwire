@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 COGNITO_SETTINGS = ("MCP_COGNITO_REGION", "MCP_COGNITO_USER_POOL_ID", "MCP_COGNITO_CLIENT_ID")
-READ_SCOPE = "tripwire-mcp/read"
-# Let the server look up who the user is (auth.py): workspaces are shared by email.
+# The scopes a token needs: they let the server look up who the user is (auth.py), since workspaces
+# are shared by email. There's no custom MCP scope; the token's `aud` ties it to this server.
 USER_SCOPES = ("openid", "email")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 # The local port a coding agent listens on for the end of the Cognito login. It must match

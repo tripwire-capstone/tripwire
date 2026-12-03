@@ -97,18 +97,10 @@ resource "aws_cognito_user" "laminar" {
   }
 }
 # MCP: coding agents (Claude Code and others) log users in to the Tripwire MCP server with this
-# pool. The scope marks a token as meant for the MCP server; a Laminar UI login doesn't carry it,
-# so it can't be used there.
-resource "aws_cognito_resource_server" "mcp" {
-  identifier   = "tripwire-mcp"
-  name         = "${var.name}-mcp"
-  user_pool_id = aws_cognito_user_pool.main.id
-
-  scope {
-    scope_name        = "read"
-    scope_description = "Read signals, clusters and events through the MCP server"
-  }
-}
+# pool, through the app client below. No custom scope: the agents send the MCP URL as `resource`
+# (RFC 8707), Cognito puts it in the token's `aud`, and the server checks that and the app client.
+# A custom scope would have to belong to a resource server named with that exact URL, or Cognito
+# refuses the login (invalid_target).
 
 locals {
   # The local port coding agents listen on for the end of the login. CALLBACK_PORT in
@@ -132,8 +124,9 @@ resource "aws_cognito_user_pool_client" "mcp" {
 
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
-  allowed_oauth_scopes                 = ["openid", "email", "${aws_cognito_resource_server.mcp.identifier}/read"]
-  supported_identity_providers         = ["COGNITO"]
+  # openid and email let the server look up who the user is
+  allowed_oauth_scopes         = ["openid", "email"]
+  supported_identity_providers = ["COGNITO"]
 
   # The agents listen on a fixed local port for the end of the login: Claude Code
   # (claude mcp add ... --callback-port) and Codex (callback_port and callback_url in its

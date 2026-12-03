@@ -33,7 +33,7 @@ def test_codex_config_gets_the_server_with_its_login_settings(tmp_path):
     config = tomllib.loads((tmp_path / "config.toml").read_text())
     server = config["mcp_servers"]["tripwire"]
     assert server["url"] == SETTINGS["MCP_URL"]
-    assert server["scopes"] == ["openid", "email", "tripwire-mcp/read"]
+    assert server["scopes"] == ["openid", "email"]   # no custom scope: Cognito would refuse it with `resource`
     assert server["oauth"] == {"client_id": "mcp-client", "callback_port": 53682,
                                "callback_url": "http://localhost:53682/callback/abc123"}
 

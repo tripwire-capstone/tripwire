@@ -187,3 +187,20 @@ over SSM), send traces at a few rates (a synthetic trace generator for Laminar, 
 for the runner and clusterer, which cost OpenAI calls), then set each size to its peak plus headroom. Sizes
 are variables in `infra/stack/variables.tf` (`task_sizes`, `tripwire_task_sizes`, `data_instance_type`); RDS
 is set in `rds.tf`.
+
+## MCP login: no custom scope (Dec 3, 2026: `fix-mcp-resource-scope`)
+
+Claude Code's login to the MCP server on AWS failed at Cognito with `invalid_target` ("custom scopes requested
+for resource-binding must be assigned to the resource being requested"). Agents send the MCP URL as `resource`
+(RFC 8707; the MCP spec requires it), and Cognito then grants only custom scopes from the resource server whose
+identifier is that exact URL. Ours was named `tripwire-mcp`.
+
+| Change | Where | Why |
+|---|---|---|
+| `aws_cognito_resource_server.mcp` deleted; the MCP client allows only `openid` and `email` | `stack/cognito.tf` | The `tripwire-mcp/read` scope made Cognito refuse the login. It added nothing the client ID check didn't: every login through the MCP client got it |
+| The server requires `aud` = `MCP_PUBLIC_URL` instead of the scope | `signals/backend/tripwire/mcp_server/auth.py` | Cognito copies `resource` into `aud`, which ties the token to this server |
+
+**On deploy:** the plan destroys `aws_cognito_resource_server.mcp` (holds no data) and updates
+`aws_cognito_user_pool_client.mcp` in place (same client ID). Ship it together with the image that has the
+server change. **Rejected:** renaming the resource server to the MCP URL, which ties the scope name to the domain
+and needs the server's setting to match Terraform character for character. Details: `signals/backend/MCP.md`.
