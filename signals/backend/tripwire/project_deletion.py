@@ -7,9 +7,14 @@ tries to finish at once. If Laminar can't be reached or stops half way (it purge
 removing the project, and a repeat finishes the purge), the project stays marked and the poller
 tries again every loop until Laminar confirms. Tripwire never forgets a project whose traces may
 still exist.
+
+A deletion that fails for any other reason (say a table whose link doesn't cascade) is logged and
+left marked, so the poller keeps polling the other projects instead of crashing on it every loop.
 """
 
 import logging
+
+import psycopg
 
 from .laminar_admin import LaminarAdminError
 
@@ -48,4 +53,11 @@ def finish(conn, project_id, laminar):
 def finish_pending(conn, laminar):
     """Every marked project's deletion, tried once. For the poller's loop."""
     for (project_id,) in conn.execute("SELECT id FROM projects WHERE deleting_since IS NOT NULL ORDER BY id").fetchall():
-        finish(conn, project_id, laminar)
+        try:
+            finish(conn, project_id, laminar)
+        except psycopg.OperationalError:
+            raise   # Postgres is unreachable: the poller's loop waits and retries
+        except Exception:
+            # finish's DELETE runs in its own transaction, rolled back here, so the connection is
+            # still usable for the next project
+            log.exception("project %s: couldn't finish deleting it; trying again next loop", project_id)
