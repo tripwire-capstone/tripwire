@@ -5,7 +5,7 @@ import {
   Alert, Anchor, Badge, Box, Button, CloseButton, Drawer, Group, Menu, Pagination, SegmentedControl, Stack, Table, Text,
   TextInput, Tooltip,
 } from '@mantine/core';
-import { IconAlertCircle, IconSearch } from '@tabler/icons-react';
+import { IconAlertCircle, IconAlertTriangle, IconSearch } from '@tabler/icons-react';
 import { useConversationSpans, useConversations, useEvent, useTrace, useTraceCounts, useTraceSpans, useTraces } from '../api';
 import PageHeader from '../components/PageHeader';
 import TimeRangePicker from '../components/TimeRangePicker';
@@ -13,7 +13,7 @@ import EventPanel from '../components/EventPanel';
 import { TraceCountChart } from '../components/Charts';
 import TraceView, { ConversationView } from '../components/TraceView';
 import { formatCost, formatTime, formatRelative, plural, shortId } from '../components/format';
-import { tripwireUrl } from '../components/links';
+import { projectSetupUrl, tripwireUrl } from '../components/links';
 import { rangeFromParams, shortLabel } from '../components/timeRange';
 import { SEVERITY_COLOR, cssColor } from '../theme';
 
@@ -135,6 +135,7 @@ function TraceList({ params, update, range, now, q, page }) {
   return (
     <>
       {error && <Alert color="red" title="Couldn't load traces">{error.message}</Alert>}
+      {data?.llmCallOnTop > 0 && <MissingObserveNotice count={data.llmCallOnTop} total={data.total} />}
       <TraceChart range={range} filters={filters} />
       {/* Wide enough that Input and Output keep ~250px each; narrower windows scroll sideways. */}
       <Table.ScrollContainer minWidth={1300}>
@@ -297,7 +298,16 @@ function Cell({ column, trace, now, onConversation, onUser }) {
           </Tooltip>
         </Group>
       );
-    case 'input': return <Clipped text={trace.inputPreview} />;
+    case 'input':
+      return trace.llmCallOnTop ? (
+        <Stack gap={4}>
+          <Tooltip label="This trace has no @observe step, so Tripwire can't see the agent's reply" withArrow>
+            <Badge size="sm" variant="light" color="yellow" tt="none" w="fit-content"
+              leftSection={<IconAlertTriangle size={12} stroke={ICON.stroke} />}>No @observe</Badge>
+          </Tooltip>
+          <Clipped text={trace.inputPreview} lines={1} />
+        </Stack>
+      ) : <Clipped text={trace.inputPreview} />;
     case 'output': return <Clipped text={trace.outputPreview} />;
     case 'events': return <EventDots events={trace.events} />;
     case 'name': return <Clipped text={trace.name} lines={1} mono />;
@@ -355,6 +365,43 @@ function TraceChart({ range, filters }) {
   const counts = useTraceCounts(range, minutes, { signals, user_id, session_id, q });
   if (counts.error) return <Alert color="red" title="Couldn't load the chart">{counts.error.message}</Alert>;
   return <TraceCountChart counts={counts.data ?? []} range={range} minutes={minutes} />;
+}
+
+// Trace shapes Tripwire can't judge well. The setup page has the agent prompt that wraps each turn in
+// its own step (one trace per back-and-forth, with a session ID).
+function FixSetupLink() {
+  return <Anchor component={Link} to={projectSetupUrl()} size="sm" fw={600}>Fix your setup →</Anchor>;
+}
+
+// Above the list: how many of the listed traces start with an LLM call (counted by the API, filters included).
+function MissingObserveNotice({ count, total }) {
+  const all = count === total;
+  return (
+    <Alert color="yellow" variant="light" icon={<IconAlertTriangle {...ICON} />}
+      title={all ? 'These traces are missing the @observe step' : 'Some traces are missing the @observe step'}>
+      <Text size="sm" mb={6}>
+        {all ? 'They start' : `${count} of ${plural(total, 'trace')} ${count === 1 ? 'starts' : 'start'}`} with an LLM call instead of your app's own
+        step. Tripwire can't see the agent's reply in these traces, so their results may be wrong.
+      </Text>
+      <FixSetupLink />
+    </Alert>
+  );
+}
+
+// Inside an open trace: what's wrong with its shape, read from the trace itself.
+function TraceShapeNotice({ shape }) {
+  if (!shape?.llmCallOnTop && !shape?.wholeConversation) return null;
+  const [title, body] = shape.wholeConversation
+    ? ['This trace holds a whole conversation',
+      "Tripwire checks one back-and-forth per trace, so it misses the user's later messages here."]
+    : ['This trace is missing the @observe step',
+      "It starts with an LLM call instead of your app's own step, so Tripwire can't see the agent's reply."];
+  return (
+    <Alert color="yellow" variant="light" icon={<IconAlertTriangle {...ICON} />} title={title}>
+      <Text size="sm" mb={6}>{body}</Text>
+      <FixSetupLink />
+    </Alert>
+  );
 }
 
 function ErrorMark() {
@@ -465,7 +512,13 @@ function TraceDrawer({ opened, trace, error, now, onClose, onConversation, onEve
 }
 
 function OpenTrace({ trace }) {
-  return <TraceView trace={useTraceSpans(trace)} />;
+  const spans = useTraceSpans(trace);
+  return (
+    <Stack gap="md">
+      <TraceShapeNotice shape={spans.data?.shape} />
+      <TraceView trace={spans} />
+    </Stack>
+  );
 }
 
 function LookedUpConversation({ sessionId, range, ...drawer }) {

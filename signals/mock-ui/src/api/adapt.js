@@ -420,6 +420,23 @@ function splitInput(value) {
   };
 }
 
+// How many messages in a span's input the user typed. A user message holding only tool results (how
+// Anthropic's API returns them) isn't one: the user didn't type it.
+function typedUserMessages(value) {
+  const messages = messagesIn(value) ?? [];
+  return messages.filter((m) => m.role === "user" && !(
+    Array.isArray(m.content) && m.content.length > 0 && m.content.every((part) => part?.type === "tool_result")
+  )).length;
+}
+
+// Does this trace hold more than one back-and-forth? Each LLM call's input repeats the chat so far. Within
+// one back-and-forth only the agent's messages and tool results get added between calls, so a later call
+// with more user messages than the first means the user spoke again inside the same trace.
+function holdsWholeConversation(spans) {
+  const counts = spans.filter((s) => s.span_type === "LLM").map((s) => typedUserMessages(s.input));
+  return counts.length > 1 && Math.max(...counts) > counts[0];
+}
+
 function systemPrompt(spans) {
   for (const s of spans) {
     const system = s.span_type === "LLM" ? messagesIn(s.input)?.find((m) => m.role === "system") : null;
@@ -448,11 +465,16 @@ export function traceRowFromApi(t) {
     // Every event on the trace, worst severity first: the Events column's dots and the panel's list.
     events: t.events.map((e) => ({ id: e.id, signalId: e.signal_id, signal: e.signal_name, severity: e.severity })),
     evidenceSpanIds: t.evidence_span_ids, // every span any of its events cites
+    llmCallOnTop: t.llm_call_on_top, // no @observe step: the judge can't see this trace's reply
     laminarUrl: t.laminar_url,
   };
 }
 
-export const tracePageFromApi = (page) => ({ total: page.total, traces: page.traces.map(traceRowFromApi) });
+export const tracePageFromApi = (page) => ({
+  total: page.total,
+  llmCallOnTop: page.llm_call_on_top, // how many of the matching traces have no @observe step
+  traces: page.traces.map(traceRowFromApi),
+});
 
 // A row of the Traces page grouped by conversation (GET /api/conversations).
 export const conversationPageFromApi = (page) => ({
@@ -547,6 +569,12 @@ export function traceFromApi(t) {
   return {
     traceId: t.laminar_trace_id,
     spans,
+    // Trace shapes the judge can't read well (the Traces page warns about them): the top step is an LLM
+    // call (no @observe step), or the trace holds a whole conversation.
+    shape: {
+      llmCallOnTop: root.parent_span_id === null && root.span_type === "LLM",
+      wholeConversation: holdsWholeConversation(t.spans),
+    },
     chat: {
       system: systemPrompt(t.spans),
       user: userText(root.input),

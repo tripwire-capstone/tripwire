@@ -1289,11 +1289,13 @@ class TraceListItem(BaseModel):
     signals: list[TraceSignalOut]  # empty when no signal fired (or none ran yet)
     events: list[TraceEventOut]   # every event on the trace, worst severity first, then newest
     evidence_span_ids: list[str]  # every span any of its events cites: flagged when the trace is opened
+    llm_call_on_top: bool         # the top step is an LLM call (no @observe step): see LLM_CALL_ON_TOP
     laminar_url: str | None
 
 
 class TracePage(BaseModel):
     total: int                    # traces matching the filters, before paging
+    llm_call_on_top: int          # how many of them have an LLM call as their top step
     traces: list[TraceListItem]
 
 
@@ -1331,9 +1333,17 @@ coalesce((
     WHERE e.trace_id = t.id), '[]') AS events
 """
 
+# A trace whose top step is an LLM call: the app didn't wrap the turn in its own step (@observe), so
+# Laminar made each LLM call its own trace. The judge reads a top step's input as the user's message
+# and skips its output, so it never sees the reply. Read from the stored input preview, without asking
+# Laminar: an LLM call's input is a list of chat messages ([{"role": ...}] or [{"content": ...}]), while
+# an app's own step takes the user's message. Traces without a preview count as fine.
+LLM_CALL_ON_TOP = r"""coalesce(t.input_preview ~ '^\[\s*\{\s*"(role|content)"\s*:', false)"""
+
 TRACE_COLUMNS = f"""
 SELECT t.id, t.laminar_trace_id::text AS laminar_trace_id, t.name, t.user_id, t.session_id, t.status,
        t.started_at, t.ended_at, t.input_preview, t.output_preview, {TRACE_SIGNALS}, {TRACE_EVENTS},
+       {LLM_CALL_ON_TOP} AS llm_call_on_top,
        (SELECT coalesce(array_agg(DISTINCT span ORDER BY span), '{{}}')
         FROM signal_events e, unnest(e.span_ids) span WHERE e.trace_id = t.id) AS evidence_span_ids
 """
@@ -1374,12 +1384,14 @@ def list_traces(since: datetime | None = None, until: datetime | None = None,
     params = {"project": project.id, "status": status, "signals": signals,
               "user_id": user_id or None, "session_id": session_id or None, **search(q),
               **time_range(since, until)}
-    total = conn.execute("SELECT count(*) " + TRACES_FROM, params).fetchone()[0]
+    total, llm_call_on_top = conn.execute(
+        f"SELECT count(*), count(*) FILTER (WHERE {LLM_CALL_ON_TOP}) " + TRACES_FROM, params).fetchone()
     page = rows(conn, TRACE_COLUMNS + TRACES_FROM +
                 " ORDER BY t.ended_at DESC, t.id DESC LIMIT %(limit)s OFFSET %(offset)s",
                 {**params, "limit": limit, "offset": offset})
     link = laminar_links(project)
-    return TracePage(total=total, traces=[trace_item(r, link) for r in page])
+    return TracePage(total=total, llm_call_on_top=llm_call_on_top,
+                     traces=[trace_item(r, link) for r in page])
 
 
 class TraceCount(BaseModel):
