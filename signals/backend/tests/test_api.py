@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
@@ -12,6 +13,7 @@ from tripwire.judge.laminar import LaminarUnavailable
 from tripwire.llm.prices import as_of as prices_as_of
 from tripwire.judge.types import Finding, JudgeError, JudgeResult, Usage
 from tripwire.poller.laminar import LaminarError
+from tripwire.poller.preview import preview
 
 VALID = {
     "name": "Made-up facts",
@@ -992,6 +994,23 @@ def test_traces_list_newest_first_with_previews_and_laminar_links(client, conn):
     assert (first["name"], first["user_id"], first["session_id"]) == ("park_chat", "visitor-1", "convo-1")
     assert (first["input_preview"], first["output_preview"], first["signals"]) == ("Can I camp?", "Yes.", [])
     assert first["laminar_url"].endswith(first["laminar_trace_id"])
+
+
+def test_traces_list_marks_traces_whose_top_step_is_an_llm_call(client, conn):
+    # The poller stores an LLM call's input (a list of chat messages) as one line of JSON. Cut-off JSON
+    # that wouldn't decode is stored as Laminar sent it, which has no spaces.
+    llm_call = add_trace(conn, input_preview=preview(json.dumps(
+        [{"role": "system", "content": "You are support."}, {"role": "user", "content": "Cancel order 12"}])))
+    cut_off = add_trace(conn, input_preview='[{"content":"You are a support agent for a park, and you')
+    own_step = add_trace(conn, input_preview="Cancel order 12")
+    json_input = add_trace(conn, input_preview='{"question": "Cancel order 12"}')
+    no_preview = add_trace(conn)
+    body = listed(client)
+    on_top = {t["id"]: t["llm_call_on_top"] for t in body["traces"]}
+    assert on_top == {llm_call: True, cut_off: True, own_step: False, json_input: False, no_preview: False}
+    assert body["llm_call_on_top"] == 2
+    assert listed(client, q="support agent")["llm_call_on_top"] == 1   # counted with the list's filters
+    assert client.get(f"/api/traces/{llm_call}").json()["llm_call_on_top"] is True
 
 
 def test_traces_list_shows_signals_that_fired_with_their_worst_severity(client, conn):
