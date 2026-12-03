@@ -50,7 +50,7 @@ test("zoneProblem suggests a subdomain and mentions leftover records", () => {
   const message = zoneProblem("example.com", CLOUDFLARE_SERVERS);
   assert.match(message, /example\.com is already its own DNS zone/);
   assert.match(message, /ada\.ns\.cloudflare\.com, bob\.ns\.cloudflare\.com/);
-  assert.match(message, /laminar\.example\.com/);
+  assert.match(message, /tripwire\.example\.com/);
   assert.match(message, /left from an earlier Tripwire deployment/);
 });
 

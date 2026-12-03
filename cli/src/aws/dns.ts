@@ -63,7 +63,7 @@ export function checkAddress(records: PublicRecords, ownNameServers: string[] | 
 export function zoneProblem(hostname: string, nameServers: string[]): string {
   return (
     `${hostname} is already its own DNS zone (name servers ${nameServers.join(", ")}).\n` +
-    `Use a subdomain such as laminar.${hostname}. If these are left from an earlier Tripwire ` +
+    `Use a subdomain such as tripwire.${hostname}. If these are left from an earlier Tripwire ` +
     "deployment, delete them at your DNS provider."
   );
 }

@@ -6,8 +6,8 @@ test("normalizeHostname trims, lowercases and drops a trailing dot", () => {
   assert.equal(normalizeHostname("  Laminar.Example.COM. "), "laminar.example.com");
 });
 
-test("suggestHostname puts laminar in front of the zone", () => {
-  assert.equal(suggestHostname("example.com."), "laminar.example.com");
+test("suggestHostname puts tripwire in front of the zone", () => {
+  assert.equal(suggestHostname("example.com."), "tripwire.example.com");
 });
 
 test("isInZone accepts the zone itself and names under it, not look-alikes", () => {
@@ -32,5 +32,5 @@ test("hostnameProblem explains each kind of bad answer", () => {
 test("hostnameProblem requires the address to be in the zone, and suggests one", () => {
   const problem = hostnameProblem("laminar.other.org", "example.com") ?? "";
   assert.match(problem, /must end in example\.com/);
-  assert.match(problem, /laminar\.example\.com/);
+  assert.match(problem, /tripwire\.example\.com/);
 });

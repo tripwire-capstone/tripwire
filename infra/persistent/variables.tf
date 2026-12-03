@@ -1,10 +1,10 @@
 variable "domain" {
-  description = "Host name Laminar is served at, e.g. laminar.example.com. The certificate covers exactly this name."
+  description = "Host name Tripwire (and Laminar under it) is served at, e.g. tripwire.example.com. The certificate covers exactly this name."
   type        = string
 
   validation {
     condition     = can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", var.domain))
-    error_message = "domain must be a lowercase host name like laminar.example.com, with no scheme or path."
+    error_message = "domain must be a lowercase host name like tripwire.example.com, with no scheme or path."
   }
 }
 
