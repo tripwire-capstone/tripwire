@@ -4,6 +4,8 @@ Auth is on when all three Cognito settings are given and off when none are. Givi
 them is refused, so a typo in one name can't silently leave the server open.
 """
 
+import base64
+import hashlib
 import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -16,6 +18,16 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 # The local port a coding agent listens on for the end of the Cognito login. It must match the MCP
 # app client's callback URL in infra/stack/cognito.tf (http://localhost:53682/callback).
 CALLBACK_PORT = 53682
+
+
+def codex_callback_url(mcp_url: str) -> str:
+    """The login callback Codex must use, and that the MCP app client in cognito.tf allows: Codex
+    ends its callback in an ID computed from the MCP URL (the first 9 bytes of its SHA-256,
+    base64url without padding; callback_id_from_server_url in Codex's
+    codex-rs/rmcp-client/src/oauth_callback.rs). Left alone Codex uses 127.0.0.1, which Cognito
+    doesn't accept for http, so the install script sets this one in Codex's config."""
+    callback_id = base64.urlsafe_b64encode(hashlib.sha256(mcp_url.encode()).digest()[:9]).decode().rstrip("=")
+    return f"http://localhost:{CALLBACK_PORT}/callback/{callback_id}"
 
 
 class SettingsError(Exception):

@@ -101,25 +101,31 @@ def poll_sign_in(request: Request, device_code: str = Form(...), conn=Depends(ge
         return lines(STATUS="failed", MESSAGE="The project has no agent key yet: create one on its setup page.")
     base = public_url(request)
     log.info("the install script collected the settings of project %s", project.laminar_project_id)
-    return lines(STATUS="approved", TRIPWIRE_PROJECT=project.laminar_project_id, MCP_URL=f"{base}/api/mcp",
-                 **_mcp_login(),
+    return lines(STATUS="approved", TRIPWIRE_PROJECT=project.laminar_project_id,
+                 **_mcp(f"{base}/api/mcp"),
                  LMNR_PROJECT_API_KEY=agent.ingest_key, LMNR_BASE_URL=agent.base_url,
                  LMNR_HTTP_PORT=agent.http_port, LMNR_GRPC_PORT=agent.grpc_port)
 
 
-def _mcp_login() -> dict:
-    """What a coding agent needs to log in to the MCP server through Cognito: the MCP app client's ID
-    and the local port Cognito sends the browser back to. Cognito can't register clients on the fly,
-    so without these Claude Code fails with "does not support dynamic client registration". Empty
-    when login is off (local). The client ID isn't a secret: it's a public client, and logging in
-    still takes the person's own password."""
+def _mcp(request_url: str) -> dict:
+    """The MCP server's address, and what a coding agent needs to log in to it through Cognito: the
+    MCP app client's ID, the local port Cognito sends the browser back to, and Codex's callback.
+    Cognito can't register clients on the fly, so without these Claude Code fails with "does not
+    support dynamic client registration". The client ID isn't a secret: it's a public client, and
+    logging in still takes the person's own password.
+
+    With login on, the address is MCP_PUBLIC_URL: the one the login document names and that
+    cognito.tf computes Codex's allowed callback from. With login off (local) it's the address the
+    request came in on (e.g. through the Vite dev server), and nothing else is sent."""
     try:
-        cognito = mcp_settings.load().cognito
+        settings = mcp_settings.load()
     except mcp_settings.SettingsError:
-        return {}
-    if cognito is None:
-        return {}
-    return {"MCP_CLIENT_ID": cognito.client_id, "MCP_CALLBACK_PORT": mcp_settings.CALLBACK_PORT}
+        return {"MCP_URL": request_url}
+    if settings.cognito is None:
+        return {"MCP_URL": request_url}
+    return {"MCP_URL": settings.public_url, "MCP_CLIENT_ID": settings.cognito.client_id,
+            "MCP_CALLBACK_PORT": mcp_settings.CALLBACK_PORT,
+            "MCP_CODEX_CALLBACK_URL": mcp_settings.codex_callback_url(settings.public_url)}
 
 
 # ------------------------------------------------------------------ the browser's side
