@@ -136,11 +136,15 @@ Each step below has its calls in the reference file, under the same number.
    project's package manager.
 
 3. **Initialize once, at the entry point, before the LLM client is created or imported.** Pass the
-   base URL and ports from the settings: the defaults point at Laminar's hosted service.
+   base URL and ports from the settings: the defaults point at Laminar's hosted service. Make sure
+   the LLM call that writes the reply is one Laminar records: the judge reads the reply from it.
+   The reference file lists calls it doesn't record (OpenAI's `responses.parse`, for one).
 
 4. **One trace per turn, with a clean input and output.** Wrap the turn function so its span's
-   input is the user's message alone and its output is the reply text alone. The judge reads them
-   as the conversation, so not a dict of arguments, the history or a request object going in, and
+   input is the user's message alone and its output is the reply text alone. The judge reads the
+   input as the user's message, and the output as the reply when it shows this turn as context for
+   later ones (the current turn's reply comes from the LLM call, step 3); the Traces list shows
+   both. So not a dict of arguments, the history or a request object going in, and
    not HTML, a sources list, a UI object or a response with extra fields coming out. When the
    function returns more than the reply (what a UI displays), or returns nothing because the reply
    is streamed, don't record the return value: record the reply text yourself, before returning.

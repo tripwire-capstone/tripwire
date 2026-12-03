@@ -160,10 +160,11 @@ variable "alert_email" {
 variable "tripwire_image" {
   description = "The published Tripwire image, pinned by digest (ghcr.io/<owner>/tripwire-backend@sha256:...). The migration task always uses it; the services get it through tripwire_services_image."
   type        = string
-  # Built from commit 6f6ea5c (tag :6f6ea5c): main after #65, plus Tripwire's Laminar account sending
-  # its session cookie over http inside the VPC (setup couldn't create a workspace on AWS without it).
-  # When publishing a new image, replace the digest.
-  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:20f553c222215e6261d7366727a4391f7c0ea757f562f653db04935eb98c6ba8"
+  # Built from commit 1bc733e (tag :1bc733e): main after #69 (Claude Code and Codex log in to
+  # Tripwire's MCP server on AWS), plus the setup skill naming calls Laminar doesn't record
+  # (OpenAI's responses.parse, replaced using the SDK's own schema helper). When publishing a new
+  # image, replace the digest.
+  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:ad9aff45948cf602f7c6dad8f15333c3268d77f9fabe20b5806c0fb4e3f31c7c"
 
   validation {
     condition     = var.tripwire_image != null && can(regex("^[a-z0-9.-]+(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$", var.tripwire_image))

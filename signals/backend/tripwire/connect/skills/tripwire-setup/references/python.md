@@ -11,6 +11,29 @@ Microsoft Agent Framework, the Claude Agent SDK, MCP, Temporal, Browser Use, Pla
 Skyvern, Kernel and Daytona. For anything else, wrap the call in a span yourself (step 7) and check
 https://laminar.sh/docs/integrations for a newer integration.
 
+### Calls it doesn't record
+
+Tripwire's judge reads the reply from the LLM call that wrote it, so that call must be recorded.
+Laminar (lmnr 0.9) doesn't record these; change the call, keeping what it returns:
+
+- **OpenAI `client.responses.parse(..., text_format=Model)`.** Use `responses.create`, and parse
+  the text yourself (`chat.completions.parse` *is* recorded):
+
+  ```python
+  from openai.lib._parsing._responses import type_to_text_format_param
+
+  response = client.responses.create(model=model, input=messages,
+                                     text={"format": type_to_text_format_param(Reply)})
+  reply = Reply.model_validate_json(response.output_text)
+  ```
+
+  `type_to_text_format_param` is the function `responses.parse` uses to turn the model into a
+  schema, so the request is the same as before, for any model. Don't build the schema by hand:
+  OpenAI's strict mode rejects a plain `model_json_schema()` once the model has an optional field
+  or a nested model. The import path is private; if an OpenAI release moves it, the import fails
+  loudly. A refusal leaves `output_text` empty and `model_validate_json` raises, as `parse` would
+  have failed one step later.
+
 ## 1–3. Settings, install, initialize
 
 Load `.env` the way the app already does (python-dotenv, the framework's settings), then:
@@ -56,7 +79,7 @@ text yourself, and stop the return value from overwriting it:
          ignore_output=True)
 def handle_turn(message, history, session_id):
     ...
-    Laminar.set_span_output(answer.text)        # what the judge reads
+    Laminar.set_span_output(answer.text)        # the turn's reply, as Tripwire shows it
     return render_for_ui(answer)                # what the user sees, unchanged
 ```
 
