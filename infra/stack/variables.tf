@@ -160,11 +160,12 @@ variable "alert_email" {
 variable "tripwire_image" {
   description = "The published Tripwire image, pinned by digest (ghcr.io/<owner>/tripwire-backend@sha256:...). The migration task always uses it; the services get it through tripwire_services_image."
   type        = string
-  # Built from commit ff5038c (tag :ff5038c): #70 (the setup skill naming calls Laminar doesn't
+  # Built from commit 38a762c (tag :38a762c): #70 (the setup skill naming calls Laminar doesn't
   # record), the MCP server checking the token's aud instead of a custom scope, and deleting a
   # project with clustering costs no longer crashing the poller (migration
-  # 20261203120000_llm_usage_cascade.sql). When publishing a new image, replace the digest.
-  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:69463e8de666be80d13d555acbc02c9d25da560fdb9291549298d22d9edfb767"
+  # 20261203120000_llm_usage_cascade.sql; each project's deletion in its own savepoint, a stuck
+  # one's traceback logged once). When publishing a new image, replace the digest.
+  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:43168d082141828de7c9f208cb66b740159673209eda1728e8b3a4bd3175291d"
 
   validation {
     condition     = var.tripwire_image != null && can(regex("^[a-z0-9.-]+(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$", var.tripwire_image))
