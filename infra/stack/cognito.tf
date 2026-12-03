@@ -111,6 +111,10 @@ resource "aws_cognito_resource_server" "mcp" {
 }
 
 locals {
+  # The local port coding agents listen on for the end of the login. CALLBACK_PORT in
+  # signals/backend/tripwire/mcp_server/settings.py must match.
+  mcp_callback_port = 53682
+
   # Codex's login callback ends in an ID computed from the MCP URL: the first 9 bytes of its
   # SHA-256, base64url without padding (callback_id_from_server_url in Codex's
   # codex-rs/rmcp-client/src/oauth_callback.rs). 9 bytes are exactly the first 12 base64
@@ -131,12 +135,12 @@ resource "aws_cognito_user_pool_client" "mcp" {
   allowed_oauth_scopes                 = ["openid", "email", "${aws_cognito_resource_server.mcp.identifier}/read"]
   supported_identity_providers         = ["COGNITO"]
 
-  # The agent listens on this fixed local port for the end of the login: Claude Code
-  # (claude mcp add ... --callback-port 53682) and Codex (callback_port and callback_url in its
-  # config.toml, written by the install script). CALLBACK_PORT in mcp_server/settings.py must match.
+  # The agents listen on a fixed local port for the end of the login: Claude Code
+  # (claude mcp add ... --callback-port) and Codex (callback_port and callback_url in its
+  # config.toml, written by the install script)
   callback_urls = [
-    "http://localhost:53682/callback",
-    "http://localhost:53682/callback/${local.codex_callback_id}",
+    "http://localhost:${local.mcp_callback_port}/callback",
+    "http://localhost:${local.mcp_callback_port}/callback/${local.codex_callback_id}",
   ]
 
   # Access tokens last an hour; the agent renews them with the refresh token, so users log in

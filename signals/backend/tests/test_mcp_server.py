@@ -20,7 +20,7 @@ from tripwire.mcp_server.server import build, transport_security, with_mcp
 from tripwire.mcp_server.settings import Cognito, SettingsError, codex_callback_url, load
 
 COGNITO_ENV = {"MCP_COGNITO_REGION": "us-east-1", "MCP_COGNITO_USER_POOL_ID": "us-east-1_Pool",
-               "MCP_COGNITO_CLIENT_ID": "mcp-client"}
+               "MCP_COGNITO_CLIENT_ID": "mcp-client", "MCP_PUBLIC_URL": "http://localhost:8080/api/mcp"}
 COGNITO = Cognito("us-east-1", "us-east-1_Pool", "mcp-client")
 
 CLUSTER = {
@@ -56,6 +56,12 @@ def test_codex_callback_url_matches_what_codex_sends():
     # computes the same ID with base64sha256
     assert codex_callback_url("https://laminar.tripwireonline.net/tripwire/api/mcp") == \
         "http://localhost:53682/callback/ckpCn2P1UR74"
+
+
+def test_auth_without_a_public_url_refuses_to_start():
+    env = {name: value for name, value in COGNITO_ENV.items() if name != "MCP_PUBLIC_URL"}
+    with pytest.raises(SettingsError, match="MCP_PUBLIC_URL"):
+        load(env)
 
 
 def test_some_cognito_settings_refuse_to_start():
