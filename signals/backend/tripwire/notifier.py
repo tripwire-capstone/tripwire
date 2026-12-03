@@ -2,7 +2,7 @@
 
 Alerts:
   * critical_run: a finished run with at least one critical finding. Shows the finding, with links
-    to it in Tripwire and to the trace in Laminar (when the project's Laminar ID is set).
+    to it in Tripwire.
     "Skip similar events" (mock-ui/SPEC.md): only the first critical event in a cluster alerts. The
     notifier waits up to CLUSTER_WAIT_SECONDS after the run finishes for the clusterer to place the
     event, then decides:
@@ -43,7 +43,6 @@ import psycopg
 from psycopg.rows import dict_row
 
 from . import crypto
-from .laminar_links import laminar_links
 from .slack import SlackResult, post_slack
 
 log = logging.getLogger(__name__)
@@ -72,7 +71,7 @@ SELECT r.id AS run_id, s.id AS signal_id, s.name AS signal_name,
        first.id AS event_id, first.payload, first.description, v.output_schema,
        (SELECT count(*) FROM signal_events AS c
         WHERE c.run_id = r.id AND c.severity = 'critical') AS critical_count,
-       t.laminar_trace_id, p.laminar_ui_url, p.laminar_project_id,
+       p.laminar_project_id,
        p.id AS project_id, p.slack_webhook_url_encrypted,
        (SELECT m.cluster_id FROM cluster_members AS m WHERE m.event_id = first.id LIMIT 1) AS cluster_id,
        (SELECT es.status FROM event_summaries AS es WHERE es.event_id = first.id) AS summary_status,
@@ -84,7 +83,6 @@ SELECT r.id AS run_id, s.id AS signal_id, s.name AS signal_name,
        EXISTS (SELECT 1 FROM slack_notification_attempts AS a
                WHERE a.notification_type = 'critical_run' AND a.record_id = r.id) AS decided
 FROM signal_runs AS r
-JOIN traces AS t ON t.id = r.trace_id
 JOIN signal_versions AS v ON v.id = r.signal_version_id
 JOIN signals AS s ON s.id = v.signal_id
 JOIN projects AS p ON p.id = s.project_id
@@ -241,14 +239,8 @@ def critical_message(row: dict, ui_url: str) -> str:
     text = shorten(finding_text(row["payload"], row["output_schema"], row["description"]))
     if text:
         lines.append(f"> {_escape(text)}")
-    links = [f"<{project_url(ui_url, row['laminar_project_id'])}/signals/{row['signal_id']}"
-             f"?event={row['event_id']}&severity=critical"
-             f"|Open in Tripwire>"]
-    if row["laminar_project_id"] and laminar_links():
-        base = row["laminar_ui_url"].rstrip("/")
-        links.append(f"<{base}/project/{row['laminar_project_id']}/traces/{row['laminar_trace_id']}"
-                     f"|View trace in Laminar>")
-    lines.append(" · ".join(links))
+    lines.append(f"<{project_url(ui_url, row['laminar_project_id'])}/signals/{row['signal_id']}"
+                 f"?event={row['event_id']}&severity=critical|Open in Tripwire>")
     return "\n".join(lines)
 
 
