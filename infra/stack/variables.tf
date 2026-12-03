@@ -160,10 +160,11 @@ variable "alert_email" {
 variable "tripwire_image" {
   description = "The published Tripwire image, pinned by digest (ghcr.io/<owner>/tripwire-backend@sha256:...). The migration task always uses it; the services get it through tripwire_services_image."
   type        = string
-  # Built from commit 31c85ba (tag :31c85ba): #70 (the setup skill naming calls Laminar doesn't
-  # record), plus the MCP server checking the token's aud instead of a custom scope, which Cognito
-  # refused (invalid_target). When publishing a new image, replace the digest.
-  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:072d2f2b9507e8cf0e301d8d9f4f019af5494e5eba94c7f1ab2eb362eab92fc2"
+  # Built from commit ff5038c (tag :ff5038c): #70 (the setup skill naming calls Laminar doesn't
+  # record), the MCP server checking the token's aud instead of a custom scope, and deleting a
+  # project with clustering costs no longer crashing the poller (migration
+  # 20261203120000_llm_usage_cascade.sql). When publishing a new image, replace the digest.
+  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:69463e8de666be80d13d555acbc02c9d25da560fdb9291549298d22d9edfb767"
 
   validation {
     condition     = var.tripwire_image != null && can(regex("^[a-z0-9.-]+(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$", var.tripwire_image))
