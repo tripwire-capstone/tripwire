@@ -8,7 +8,12 @@ routes. People never have a Laminar account; Laminar just stores each project's 
 
 The account signs in with Laminar's passwordless sign-in for self-hosted installs (the same one the
 browser used before), from inside the network. Its session is kept in memory and renewed when
-Laminar stops accepting it. All projects live in one Laminar workspace the account owns, which
+Laminar stops accepting it.
+
+The session cookies are kept here, not in an httpx cookie jar. On AWS Laminar's address is https, so
+its sign-in sets Secure cookies (__Secure-better-auth.session_token), but this account reaches
+Laminar's frontend over plain http inside the VPC: a cookie jar would never send them back, and
+every call after the sign-in would get a 401. The traffic never leaves the private network. All projects live in one Laminar workspace the account owns, which
 Laminar creates with a first project of its own: that one is never used or deleted, because
 Laminar won't delete a workspace's last project.
 
@@ -49,20 +54,34 @@ class LaminarAdmin:
         self.email = email
         self.transport = transport
         self.lock = threading.Lock()
-        self.cookies = httpx.Cookies()
+        self.cookies = {}            # name -> value, sent on every call whatever their Secure flag
         self.workspace_id = None
 
     # ------------------------------------------------------------------ calls
 
     def _send(self, method, path, **kwargs):
+        headers = {"origin": self.origin}
+        if self.cookies:
+            headers["cookie"] = "; ".join(f"{name}={value}" for name, value in self.cookies.items())
         try:
-            with httpx.Client(cookies=self.cookies, timeout=TIMEOUT_SECONDS, transport=self.transport,
-                              headers={"origin": self.origin}) as http:
+            with httpx.Client(timeout=TIMEOUT_SECONDS, transport=self.transport, headers=headers) as http:
                 response = http.request(method, f"{self.base}{path}", **kwargs)
-                self.cookies.update(response.cookies)
-                return response
         except httpx.TransportError as error:
             raise LaminarAdminError(0, f"can't reach Laminar: {error}") from error
+        self._keep_cookies(response)
+        return response
+
+    def _keep_cookies(self, response):
+        """Laminar's Set-Cookie headers: new or refreshed values replace old ones, cleared ones go."""
+        for header in response.headers.get_list("set-cookie"):
+            name, _, rest = header.partition("=")
+            value, _, attributes = rest.partition(";")
+            name, value = name.strip(), value.strip()
+            cleared = not value or "max-age=0" in attributes.lower().replace(" ", "")
+            if cleared:
+                self.cookies.pop(name, None)
+            elif name:
+                self.cookies[name] = value
 
     def _sign_in(self):
         response = self._send("POST", "/api/auth/sign-in/local-email", json={"email": self.email})
@@ -77,7 +96,7 @@ class LaminarAdmin:
                 self._sign_in()
             response = self._send(method, path, **kwargs)
             if response.status_code in (401, 403):
-                self.cookies = httpx.Cookies()
+                self.cookies = {}
                 self._sign_in()
                 response = self._send(method, path, **kwargs)
         if response.status_code >= 400:

@@ -11,7 +11,9 @@ from tripwire.laminar_admin import LaminarAdmin, LaminarAdminError, WORKSPACE_NA
 class FakeLaminar:
     """Laminar's sign-in, workspace, project and key routes, with a session cookie."""
 
-    def __init__(self):
+    def __init__(self, cookie="session", secure=False):
+        self.cookie = cookie       # on AWS: __Secure-better-auth.session_token, with the Secure flag
+        self.secure = secure
         self.requests = []
         self.sessions = set()
         self.workspaces = []
@@ -26,8 +28,10 @@ class FakeLaminar:
         if path == "/api/auth/sign-in/local-email":
             token = f"s{len(self.sessions)}"
             self.sessions.add(token)
-            return httpx.Response(200, json={"ok": True}, headers={"set-cookie": f"session={token}; Path=/"})
-        if request.headers.get("cookie", "").replace("session=", "") not in self.sessions:
+            flags = "; Secure; HttpOnly" if self.secure else ""
+            return httpx.Response(200, json={"ok": True}, headers={"set-cookie": f"{self.cookie}={token}; Path=/{flags}"})
+        sent = dict(part.strip().split("=", 1) for part in request.headers.get("cookie", "").split(";") if "=" in part)
+        if sent.get(self.cookie) not in self.sessions:
             return httpx.Response(401, json={"error": "Unauthorized"})
         body = json.loads(request.content) if request.content else {}
         if path == "/api/workspaces" and request.method == "GET":
@@ -92,6 +96,31 @@ def test_makes_keys_and_deletes_projects(admin):
     assert admin.create_key(project, "tripwire", ingest_only=False) == f"key-for-{project}-False"
     admin.delete_project(project)
     admin.delete_project(project)                # again: a no-op, how a half-done delete finishes
+
+
+def test_sends_laminars_secure_session_cookie_over_http_inside_the_network():
+    # On AWS Laminar's address is https, so its session cookie is Secure, but Tripwire calls its
+    # frontend over http inside the VPC: the cookie must still go back, or every call gets a 401
+    laminar = FakeLaminar(cookie="__Secure-better-auth.session_token", secure=True)
+    admin = LaminarAdmin("http://frontend.tripwire.internal:5667", "https://laminar.example.com", "tripwire@x.local",
+                         transport=httpx.MockTransport(laminar))
+    project = admin.create_project()
+    assert admin.create_key(project, "tripwire", ingest_only=False) == f"key-for-{project}-False"
+    paths = [(m, p) for m, p, _ in laminar.requests]
+    assert paths.count(("POST", "/api/auth/sign-in/local-email")) == 1
+
+
+def test_keeps_refreshed_cookies_and_drops_cleared_ones(admin):
+    response = httpx.Response(200, headers=[
+        ("set-cookie", "a=1; Path=/; Secure"),
+        ("set-cookie", "b=2; Path=/"),
+    ])
+    admin._keep_cookies(response)
+    admin._keep_cookies(httpx.Response(200, headers=[
+        ("set-cookie", "a=3; Path=/; Secure"),
+        ("set-cookie", "b=; Path=/; Max-Age=0"),
+    ]))
+    assert admin.cookies == {"a": "3"}
 
 
 def test_says_when_laminar_cant_be_reached(admin, laminar):
