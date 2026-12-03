@@ -29,9 +29,8 @@ in-process (`httpx.ASGITransport`), so there's no second service and no network 
 | `list_problem_clusters` | `days` (1–90, default 7), `limit` (1–50, default 10), `project` | clusters with the most warning or critical events in the range, across every signal, each with its ID |
 | `get_cluster` | `cluster_id`, `examples` (1–10, default 3), `project` | the cluster's counts, conversations, first and last seen; a summary and likely cause per event (up to 20, most typical first); example events with severity, fields, the judge's analysis and the Laminar link |
 
-`project` is the project's id: from `list_projects`, or `TRIPWIRE_PROJECT` in a folder connected by
-the install script (`tripwire/connect/`). Leave it out only when you can see a single project:
-the tools then use that one, and with several they ask which.
+`project` is the project's id, from `list_projects`. Leave it out only when you can see a single
+project: the tools then use that one, and with several they ask which.
 
 Answers are Markdown. Errors (unknown cluster or project, an id that isn't one, bad arguments, API
 failure) come back as tool errors with a sentence the agent can pass on.
@@ -92,7 +91,7 @@ It reaches AWS like any backend change: publish a new image, pin it in `tripwire
 
 Claude Code needs the MCP app client's ID to log in: Cognito can't register clients on the fly,
 and without the ID Claude Code fails with "does not support dynamic client registration". The
-install script handles it: on AWS the sign-in answer (`connect/sign_in.py`) includes `MCP_CLIENT_ID`
+install script handles it: on AWS `/api/connect/mcp` (`connect/files.py`) answers with `MCP_CLIENT_ID`
 and `MCP_CALLBACK_PORT`, and the script passes them to `claude mcp add`. The client ID isn't a
 secret: it's a public client, and logging in still takes the person's own password. To add it by
 hand instead (the ID is in `terraform output mcp_cognito_settings`):
@@ -170,7 +169,7 @@ So on AWS:
 
 - `cognito.tf` allows `http://localhost:53682/callback/<id>` on the MCP app client, computing `<id>`
   from `local.mcp_url` with `base64sha256`.
-- The sign-in answer includes that callback as `MCP_CODEX_CALLBACK_URL`
+- `/api/connect/mcp` includes that callback as `MCP_CODEX_CALLBACK_URL`
   (`codex_callback_url()` in `mcp_server/settings.py`, from `MCP_PUBLIC_URL`: the same string
   Terraform hashes, `local.mcp_url`).
 - The install script writes this to `~/.codex/config.toml` (or `$CODEX_HOME`) instead of running

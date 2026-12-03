@@ -31,14 +31,14 @@ LOGIN_DOCUMENT_PREFIX = "/.well-known/oauth-protected-resource"
 
 INSTRUCTIONS = """Tripwire watches an AI agent's conversations with "signals" (an LLM judge looking for one
 kind of problem) and groups similar findings into clusters. Every tool works on one project: pass its
-id as `project` (from list_projects, which finds a project by name, or TRIPWIRE_PROJECT in a
-connected folder's .env). Start with list_problem_clusters to see the biggest problems, then
+id as `project` (from list_projects, which finds a project by name; ask the user which project if
+they can see several). Start with list_problem_clusters to see the biggest problems, then
 get_cluster for what goes wrong in one cluster, its likely causes and example events with links to
 their traces in Laminar."""
 
 
-PROJECT_HELP = ("The project's id: from list_projects, or TRIPWIRE_PROJECT in a connected folder's "
-                ".env. Can be left out only when you can see a single project.")
+PROJECT_HELP = ("The project's id, from list_projects. Can be left out only when you can see a "
+                "single project.")
 
 
 def caller(settings: Settings) -> str | None:

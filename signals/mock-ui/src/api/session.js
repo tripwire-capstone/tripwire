@@ -74,13 +74,6 @@ export const connectWithKeys = (laminarKey, ingestKey) =>
 export const loadAgent = (projectId) => client.getAgent(projectId === LOCAL ? null : projectId).then(agentFromApi);
 export const createAgentKey = (projectId) => client.makeAgentKey(projectId).then(agentFromApi);
 
-// The install script's sign-in: { userCode, status: pending|approved|denied|expired, expiresAt }.
-const signInFromApi = (d) => ({ userCode: d.user_code, status: d.status, expiresAt: d.expires_at });
-export const loadSignIn = (code) => client.getSignIn(code).then(signInFromApi);
-export const approveSignIn = (code, projectId) =>
-  client.approveSignIn(code, projectId === LOCAL ? null : projectId).then(signInFromApi);
-export const denySignIn = (code) => client.denySignIn(code).then(signInFromApi);
-
 // The pretend login of local development.
 export const devLogin = (email, password) => client.devLogin(email, password);
 export const devLogout = () => client.devLogout();

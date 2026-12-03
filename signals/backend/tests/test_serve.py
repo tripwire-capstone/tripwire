@@ -144,3 +144,16 @@ def test_serve_reaches_mcp_under_the_prefix(ui_dir):
                                headers={"Accept": "application/json, text/event-stream"})
         assert response.status_code == 200
         assert client.get("/tripwire/api/health").json() == {"ok": True}
+
+
+def test_on_aws_the_install_script_gets_the_deploys_mcp_address(ui_dir, monkeypatch):
+    # What the script prints as "MCP server:" and registers: MCP_PUBLIC_URL, not localhost
+    for name, value in {**MCP_ENV, "TRIPWIRE_PUBLIC_URL": "https://laminar.example.com/tripwire/"}.items():
+        monkeypatch.setenv(name, value)
+    with TestClient(build_app(ui_dir, "/tripwire", with_mcp_app(MCP_ENV)),
+                    base_url="https://laminar.example.com") as client:
+        script = client.get("/tripwire/api/connect/install").text
+        mcp = dict(line.split("=", 1) for line in client.get("/tripwire/api/connect/mcp").text.splitlines())
+    assert 'TRIPWIRE_URL="https://laminar.example.com/tripwire"' in script
+    assert mcp["MCP_URL"] == "https://laminar.example.com/tripwire/api/mcp"
+    assert mcp["MCP_CLIENT_ID"] == "mcp-client"

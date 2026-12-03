@@ -34,12 +34,14 @@ point, before the LLM client is imported or created:
 ```ts
 import { Laminar } from "@lmnr-ai/lmnr";
 
-Laminar.initialize({
-  projectApiKey: process.env.LMNR_PROJECT_API_KEY,
-  baseUrl: process.env.LMNR_BASE_URL,
-  httpPort: Number(process.env.LMNR_HTTP_PORT),
-  grpcPort: Number(process.env.LMNR_GRPC_PORT),
-});
+if (process.env.LMNR_PROJECT_API_KEY) {   // no settings yet: run untraced
+  Laminar.initialize({
+    projectApiKey: process.env.LMNR_PROJECT_API_KEY,
+    baseUrl: process.env.LMNR_BASE_URL,
+    httpPort: Number(process.env.LMNR_HTTP_PORT ?? 443),
+    grpcPort: Number(process.env.LMNR_GRPC_PORT ?? 8443),
+  });
+}
 ```
 
 ### ESM or bundled: `instrumentModules`
@@ -222,7 +224,7 @@ import { LaminarClient } from "@lmnr-ai/lmnr";
 
 const client = new LaminarClient({
   baseUrl: process.env.LMNR_BASE_URL,
-  port: Number(process.env.LMNR_HTTP_PORT),
+  port: Number(process.env.LMNR_HTTP_PORT ?? 443),
   projectApiKey: process.env.LMNR_PROJECT_API_KEY,
 });
 await client.tags.tag(traceId, "thumbs_down");

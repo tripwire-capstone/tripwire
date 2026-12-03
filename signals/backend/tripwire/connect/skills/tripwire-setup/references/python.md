@@ -46,13 +46,16 @@ pip install lmnr        # or: uv add lmnr / poetry add lmnr
 import os
 from lmnr import Laminar
 
-Laminar.initialize(
-    project_api_key=os.environ["LMNR_PROJECT_API_KEY"],
-    base_url=os.environ["LMNR_BASE_URL"],
-    http_port=int(os.environ["LMNR_HTTP_PORT"]),
-    grpc_port=int(os.environ["LMNR_GRPC_PORT"]),
-)
+if os.environ.get("LMNR_PROJECT_API_KEY"):   # no settings yet: run untraced
+    Laminar.initialize(
+        project_api_key=os.environ["LMNR_PROJECT_API_KEY"],
+        base_url=os.environ["LMNR_BASE_URL"],
+        http_port=int(os.environ.get("LMNR_HTTP_PORT", 443)),
+        grpc_port=int(os.environ.get("LMNR_GRPC_PORT", 8443)),
+    )
 ```
+
+Without `initialize`, `@observe` and the span calls still run the code and record nothing.
 
 Put it at the entry point (the module the app starts from), before any module that imports the LLM
 client or framework is imported, even if that means moving those imports below it.
@@ -193,7 +196,7 @@ from lmnr import LaminarClient
 client = LaminarClient(
     base_url=os.environ["LMNR_BASE_URL"],
     project_api_key=os.environ["LMNR_PROJECT_API_KEY"],
-    port=int(os.environ["LMNR_HTTP_PORT"]),
+    port=int(os.environ.get("LMNR_HTTP_PORT", 443)),
 )
 client.tags.tag(trace_id, "thumbs_down")
 ```

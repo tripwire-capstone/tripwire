@@ -3,17 +3,17 @@
 
     curl -fsSL https://<deploy>/tripwire/api/connect/install | bash
 
-    1. the script signs in: the person approves its code in the browser, for a project (sign_in.py)
-    2. it writes the project's Laminar settings and ingest-only key to ./.env
-    3. it installs the skills (files.py, skills/) into Claude Code, Codex and Cursor, and registers
-       Tripwire's MCP server (tripwire/mcp_server/, at /api/mcp) with them
-    4. /tripwire-setup in the coding agent adds tracing, then asks whether the SDK recorded a turn
-       properly (sdk_check.py)
+    1. the person copies the project's settings from its setup page in Tripwire into .env
+       themselves: nothing here hands out a key
+    2. the script installs the skills (files.py, skills/) into Claude Code, Codex and Cursor, and
+       registers Tripwire's MCP server (tripwire/mcp_server/, at /api/mcp) with them, once per
+       computer
+    3. /tripwire-setup in the coding agent adds tracing, and tells the person what to look for
+       in Laminar after their first message
 
 Every /api/connect/* route is public: a terminal or a coding agent can't get past Cognito, so the
-load balancer lets /tripwire/api/connect/* through (infra/stack/tripwire.tf). Only the browser's side
-of the sign-in (/api/sign-ins/*) needs a login. Answers for the script are KEY=VALUE lines, so it
-needs no JSON tools.
+load balancer lets /tripwire/api/connect/* through (infra/stack/tripwire.tf). None of it is
+secret. Answers for the script are KEY=VALUE lines, so it needs no JSON tools.
 
 Settings (env):
     TRIPWIRE_PUBLIC_URL   Tripwire's own address as people reach it (AWS: https://<domain>/tripwire/);
