@@ -420,21 +420,36 @@ function splitInput(value) {
   };
 }
 
-// How many messages in a span's input the user typed. A user message holding only tool results (how
-// Anthropic's API returns them) isn't one: the user didn't type it.
-function typedUserMessages(value) {
-  const messages = messagesIn(value) ?? [];
-  return messages.filter((m) => m.role === "user" && !(
-    Array.isArray(m.content) && m.content.length > 0 && m.content.every((part) => part?.type === "tool_result")
-  )).length;
-}
+// A message the user typed. A user message holding only tool results (how Anthropic's API returns them)
+// isn't one.
+const typedByUser = (m) => m.role === "user" && !(
+  Array.isArray(m.content) && m.content.length > 0 && m.content.every((part) => part?.type === "tool_result")
+);
 
-// Does this trace hold more than one back-and-forth? Each LLM call's input repeats the chat so far. Within
-// one back-and-forth only the agent's messages and tool results get added between calls, so a later call
-// with more user messages than the first means the user spoke again inside the same trace.
-function holdsWholeConversation(spans) {
-  const counts = spans.filter((s) => s.span_type === "LLM").map((s) => typedUserMessages(s.input));
-  return counts.length > 1 && Math.max(...counts) > counts[0];
+// A message's identity for comparing two calls' inputs: its role and what it says.
+const messageKey = (m) => JSON.stringify([m.role, m.content ?? null]);
+
+// Does this trace hold more than one back-and-forth? When it does, a later chat call repeats an earlier
+// call's messages and then adds a message the user typed: the user spoke again inside the same trace.
+// Within one back-and-forth only the agent's messages and tool results get added between calls.
+// - Calls whose input isn't chat messages are skipped: Laminar records embedding calls as LLM calls
+//   with input [{"content": ...}] and no role.
+// - Instructions (system, developer) are left out of the comparison: apps often change them each turn,
+//   for example to add retrieved context.
+// - An earlier call must be repeated in full, so a small first call (such as rewriting the question)
+//   followed by a main call that carries the chat history isn't a match.
+export function holdsWholeConversation(spans) {
+  const chats = spans
+    .filter((s) => s.span_type === "LLM")
+    .map((s) => messagesIn(s.input))
+    .filter(Boolean)
+    .map((messages) => messages.filter((m) => m.role !== "system" && m.role !== "developer"));
+  // The earlier call must hold something the user typed, or a call with only instructions would match
+  // every later call.
+  return chats.some((earlier, i) => earlier.some(typedByUser) && chats.slice(i + 1).some((later) =>
+    later.length > earlier.length
+    && earlier.every((m, k) => messageKey(m) === messageKey(later[k]))
+    && later.slice(earlier.length).some(typedByUser)));
 }
 
 function systemPrompt(spans) {
@@ -569,12 +584,10 @@ export function traceFromApi(t) {
   return {
     traceId: t.laminar_trace_id,
     spans,
-    // Trace shapes the judge can't read well (the Traces page warns about them): the top step is an LLM
-    // call (no @observe step), or the trace holds a whole conversation.
-    shape: {
-      llmCallOnTop: root.parent_span_id === null && root.span_type === "LLM",
-      wholeConversation: holdsWholeConversation(t.spans),
-    },
+    // The trace holds a whole conversation, a shape the judge can't read well (the Traces page warns about
+    // it). The other one, no @observe step, comes from the API with the trace's row (llmCallOnTop), so the
+    // list and an opened trace always agree.
+    wholeConversation: holdsWholeConversation(t.spans),
     chat: {
       system: systemPrompt(t.spans),
       user: userText(root.input),
