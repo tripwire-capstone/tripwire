@@ -259,6 +259,58 @@ def test_a_deletion_that_fails_doesnt_stop_the_others(owner, conn, laminar):
     assert sorted(laminar.deleted) == sorted([blocked, other])
 
 
+def test_a_failed_deletion_on_the_pollers_kind_of_connection_keeps_the_rest_of_the_poll(owner, conn, laminar,
+                                                                                         monkeypatch):
+    # The poller's connection isn't autocommit: the poll is one transaction, committed at the end. A
+    # failure before finish's own savepoint (here in place of its first SELECT) must not abort it.
+    made = new_workspace(owner)
+    new_project(owner, made["workspace_id"], "blocked")
+    other = new_project(owner, made["workspace_id"], "other")
+    conn.execute("UPDATE projects SET deleting_since = now() WHERE name IN ('blocked', 'other')")
+    conn.execute("CREATE TABLE poll_writes (note text)")
+    (blocked_row_id,) = conn.execute("SELECT id FROM projects WHERE name = 'blocked'").fetchone()
+    real_finish = project_deletion.finish
+
+    def finish(conn, project_id, laminar):
+        if project_id == blocked_row_id:
+            conn.execute("SELECT 1 / 0")
+        return real_finish(conn, project_id, laminar)
+    monkeypatch.setattr(project_deletion, "finish", finish)
+    monkeypatch.setattr(project_deletion, "_failures_logged", set())
+
+    conn.autocommit = False
+    try:
+        conn.execute("INSERT INTO poll_writes VALUES ('written by the poll')")   # like poll_all's writes
+        project_deletion.finish_pending(conn, laminar)
+        conn.commit()
+    finally:
+        conn.rollback()
+        conn.autocommit = True
+    assert conn.execute("SELECT note FROM poll_writes").fetchall() == [("written by the poll",)]
+    assert [name for (name,) in conn.execute("SELECT name FROM projects ORDER BY name")] == ["blocked", "support"]
+    assert laminar.deleted == [other]
+
+
+def test_a_stuck_deletion_logs_its_traceback_once_then_one_line(owner, conn, laminar, monkeypatch, caplog):
+    made = new_workspace(owner)
+    new_project(owner, made["workspace_id"], "blocked")
+    conn.execute("CREATE TABLE stuck (project_id bigint NOT NULL REFERENCES projects (id))")
+    conn.execute("INSERT INTO stuck SELECT id FROM projects WHERE name = 'blocked'")
+    conn.execute("UPDATE projects SET deleting_since = now() WHERE name = 'blocked'")
+    monkeypatch.setattr(project_deletion, "_failures_logged", set())
+
+    with caplog.at_level("ERROR", logger="project_deletion"):
+        for _ in range(3):
+            project_deletion.finish_pending(conn, laminar)
+    assert [record.exc_info is not None for record in caplog.records] == [True, False, False]
+    assert "still couldn't finish deleting it" in caplog.records[1].getMessage()
+
+    conn.execute("DELETE FROM stuck")
+    project_deletion.finish_pending(conn, laminar)
+    assert conn.execute("SELECT count(*) FROM projects WHERE name = 'blocked'").fetchone() == (0,)
+    assert project_deletion._failures_logged == set()
+
+
 def test_every_link_down_from_projects_cascades(conn):
     # project_deletion.py deletes a project's row and relies on every table under it following. A
     # new table linked without ON DELETE CASCADE (or SET NULL) would make projects undeletable again.

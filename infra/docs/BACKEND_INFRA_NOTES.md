@@ -200,9 +200,7 @@ identifier is that exact URL. Ours was named `tripwire-mcp`.
 | `aws_cognito_resource_server.mcp` deleted; the MCP client allows only `openid` and `email` | `stack/cognito.tf` | The `tripwire-mcp/read` scope made Cognito refuse the login. It added nothing the client ID check didn't: every login through the MCP client got it |
 | The server requires `aud` = `MCP_PUBLIC_URL` instead of the scope | `signals/backend/tripwire/mcp_server/auth.py` | Cognito copies `resource` into `aud`, which ties the token to this server |
 
-**On deploy:** the plan destroys `aws_cognito_resource_server.mcp` (holds no data) and updates
-`aws_cognito_user_pool_client.mcp` in place (same client ID). Ship it together with the image that has the
-server change. **Rejected:** keeping a scope named with the MCP URL (`https://…/tripwire/api/mcp/read`), which
+This first step deleted the resource server; the next section brings it back named with the URL. **Rejected:** keeping a scope named with the MCP URL (`https://…/tripwire/api/mcp/read`), which
 the server, the login document, the install script and every agent's config would all have to repeat exactly.
 Details: `signals/backend/MCP.md`.
 
@@ -217,6 +215,9 @@ tested it end to end with Cognito and Claude Code, token renewal included.
 |---|---|---|
 | `aws_cognito_resource_server.mcp` added back with `identifier = local.mcp_url` and one scope, `unused`, that no client is allowed | `stack/cognito.tf` | Cognito then accepts the token step and puts the URL in `aud`. `local.mcp_url` is also `MCP_PUBLIC_URL`, so the two can't differ. The scope is never asked for (that would bring back `invalid_target`) |
 
-**On deploy:** the plan creates `aws_cognito_resource_server.mcp` and changes nothing else in Cognito. No server
-change is needed: it already checks `aud`. If a domain change ever changes the MCP URL, Terraform replaces the
+**On deploy** (both steps together, from `main` before this branch): the plan **replaces** (`-/+`)
+`aws_cognito_resource_server.mcp`, since its `identifier` changes from `tripwire-mcp` to the MCP URL, and updates
+`aws_cognito_user_pool_client.mcp` in place (same client ID). Neither holds data. (The Dec 3 AWS deployment had
+already run the first step, so its plan only created the resource server.) Ship it with an image whose server
+checks `aud`. If a domain change ever changes the MCP URL, Terraform replaces the
 resource server (holds no data).

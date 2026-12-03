@@ -50,14 +50,29 @@ def finish(conn, project_id, laminar):
     return True
 
 
+# Projects whose deletion failed and was logged with its traceback. Later failures get one line, so a
+# deletion that stays stuck doesn't log a traceback every loop. Emptied when the poller restarts.
+_failures_logged: set[int] = set()
+
+
 def finish_pending(conn, laminar):
-    """Every marked project's deletion, tried once. For the poller's loop."""
+    """Every marked project's deletion, tried once. For the poller's loop.
+
+    The poller's connection isn't autocommit: the whole poll is one transaction, committed at the
+    end. So each project's attempt runs in a savepoint (conn.transaction()). A failure anywhere in it
+    rolls back only that project's part, and the other projects and the poll's own writes carry on.
+    """
     for (project_id,) in conn.execute("SELECT id FROM projects WHERE deleting_since IS NOT NULL ORDER BY id").fetchall():
         try:
-            finish(conn, project_id, laminar)
+            with conn.transaction():
+                finish(conn, project_id, laminar)
+            _failures_logged.discard(project_id)
         except psycopg.OperationalError:
             raise   # Postgres is unreachable: the poller's loop waits and retries
-        except Exception:
-            # finish's DELETE runs in its own transaction, rolled back here, so the connection is
-            # still usable for the next project
-            log.exception("project %s: couldn't finish deleting it; trying again next loop", project_id)
+        except Exception as error:
+            if project_id in _failures_logged:
+                log.error("project %s: still couldn't finish deleting it (%s); trying again next loop",
+                          project_id, error)
+            else:
+                _failures_logged.add(project_id)
+                log.exception("project %s: couldn't finish deleting it; trying again next loop", project_id)
