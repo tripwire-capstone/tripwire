@@ -145,6 +145,9 @@ write_codex_mcp() {
   done
   case "$MCP_CALLBACK_PORT" in ''|*[!0-9]*) return 1 ;; esac
   mkdir -p "$(dirname "$config")"
+  # If `codex mcp remove` didn't take the old entry out, a second copy would make the whole file
+  # invalid TOML and break Codex
+  if [ -f "$config" ] && grep -q '^[[:space:]]*\[mcp_servers\.tripwire[].]' "$config"; then return 1; fi
   if [ -s "$config" ] && [ -n "$(tail -c 1 "$config")" ]; then printf '\n' >> "$config"; fi
   cat >> "$config" <<TOML
 
@@ -181,7 +184,7 @@ if command -v codex >/dev/null || [ -d "$HOME/.codex" ]; then
       if write_codex_mcp; then
         todo="$todo|Codex: log in to Tripwire's MCP server once: codex mcp login tripwire"
       else
-        todo="$todo|Codex: couldn't add Tripwire's MCP server; see MCP.md (Codex on AWS) to add it yourself"
+        todo="$todo|Codex: couldn't add Tripwire's MCP server (an old tripwire entry is still in ${CODEX_HOME:-~/.codex}/config.toml?); see MCP.md (Codex on AWS) to add it yourself"
       fi
     else
       codex mcp add tripwire --url "$MCP_URL" >/dev/null 2>&1 \

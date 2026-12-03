@@ -15,8 +15,8 @@ READ_SCOPE = "tripwire-mcp/read"
 # Let the server look up who the user is (auth.py): workspaces are shared by email.
 USER_SCOPES = ("openid", "email")
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
-# The local port a coding agent listens on for the end of the Cognito login. It must match the MCP
-# app client's callback URL in infra/stack/cognito.tf (http://localhost:53682/callback).
+# The local port a coding agent listens on for the end of the Cognito login. It must match
+# local.mcp_callback_port in infra/stack/cognito.tf.
 CALLBACK_PORT = 53682
 
 
@@ -68,7 +68,12 @@ def load(env=os.environ) -> Settings:
         raise SettingsError(f"auth needs all of {', '.join(COGNITO_SETTINGS)}; missing {', '.join(missing)}")
     cognito = Cognito(*(given[name] for name in COGNITO_SETTINGS)) if present else None
 
-    public_url = env.get("MCP_PUBLIC_URL", "").strip() or "http://localhost:8080/api/mcp"
+    given_url = env.get("MCP_PUBLIC_URL", "").strip()
+    if cognito and not given_url:
+        # The login document and the install script hand this address out (and Codex's callback is
+        # computed from it), so with login on a wrong default would break logins without an error
+        raise SettingsError("auth needs MCP_PUBLIC_URL: the address clients connect to")
+    public_url = given_url or "http://localhost:8080/api/mcp"
     if urlsplit(public_url).scheme not in ("http", "https") or not urlsplit(public_url).netloc:
         raise SettingsError(f"MCP_PUBLIC_URL must be a full http(s) URL, got {public_url!r}")
     return Settings(public_url=public_url, cognito=cognito)

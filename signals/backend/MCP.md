@@ -194,11 +194,13 @@ Not tested: this comes from Cursor's forum, since its docs had moved.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `MCP_PUBLIC_URL` | `http://localhost:8080/api/mcp` | the address clients connect to; named in the login document |
+| `MCP_PUBLIC_URL` | `http://localhost:8080/api/mcp` (required with auth on) | the address clients connect to; named in the login document and handed to the install script |
 | `MCP_COGNITO_REGION`, `MCP_COGNITO_USER_POOL_ID`, `MCP_COGNITO_CLIENT_ID` | empty | all three: auth on; none: auth off; only some: the API refuses to start |
 
-To try the Cognito login locally against a deployed pool, put the three values from
-`terraform output mcp_cognito_settings` in `.env` and restart the API.
+With auth on, `MCP_PUBLIC_URL` is required too: the login document and the install script hand it
+out, and Codex's callback is computed from it. To try the Cognito login locally against a deployed
+pool, put the three values from `terraform output mcp_cognito_settings` in `.env`, with
+`MCP_PUBLIC_URL=http://localhost:8080/api/mcp`, and restart the API.
 
 ## Code
 

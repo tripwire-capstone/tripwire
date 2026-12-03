@@ -70,6 +70,19 @@ def test_with_mcp_login_on_the_settings_say_how_to_log_in(owner, monkeypatch):
     assert settings["MCP_CODEX_CALLBACK_URL"].startswith("http://localhost:53682/callback/")
 
 
+def test_partial_mcp_settings_fall_back_to_the_request_address(owner, monkeypatch):
+    # Login on without MCP_PUBLIC_URL is refused when the API starts; the sign-in answer never hands
+    # out the localhost default as if it were the deployment's address
+    monkeypatch.setenv("MCP_COGNITO_REGION", "us-east-1")
+    monkeypatch.setenv("MCP_COGNITO_USER_POOL_ID", "us-east-1_pool")
+    monkeypatch.setenv("MCP_COGNITO_CLIENT_ID", "mcp-client")
+    started = start(owner)
+    owner.post(f"/api/sign-ins/{started['USER_CODE']}/approve", headers=on(owner.project))
+    settings = poll(owner, started["DEVICE_CODE"])
+    assert settings["MCP_URL"] == "http://testserver/api/mcp"
+    assert "MCP_CLIENT_ID" not in settings
+
+
 def test_codes_can_be_typed_loosely(owner):
     started = start(owner)
     loose = started["USER_CODE"].replace("-", "").lower()
