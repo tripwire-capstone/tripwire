@@ -43,7 +43,7 @@ import type { Block } from "../types/progress.js";
 import type { Plan, Restore, StackName } from "../types/terraform.js";
 import type { TripwireStart } from "../types/tripwire.js";
 
-// Laminar about $135, Tripwire's four services about $37 (Fargate, us-east-1)
+// Laminar about $135, Tripwire's five services about $45 (Fargate, us-east-1)
 const LITE_PRICE = "about $172/mo in us-east-1, plus usage and OpenAI calls";
 
 function showModes(): void {
@@ -224,7 +224,8 @@ export const setupSteps = (config: TripwireConfig, tripwireUrl: string): string 
     `1. Open ${tripwireUrl} and log in. First time: use the temporary password AWS`,
     `   emailed to ${config.laminarUsers[0] ?? "the address you gave tripwire init"}.`,
     "2. Name your workspace and project. Tripwire creates them in Laminar, with their keys.",
-    "3. Copy the setup prompt into your coding agent so it sends traces.",
+    "3. Connect your agent: run the install command from the setup page in its folder,",
+    "   or copy the setup prompt into your coding agent.",
     "4. Create your first signal from a template. Turning it on asks for your OpenAI key.",
     "Invite teammates from Tripwire's Members page.",
   ].join("\n");

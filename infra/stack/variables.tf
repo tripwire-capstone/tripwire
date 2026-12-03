@@ -160,9 +160,10 @@ variable "alert_email" {
 variable "tripwire_image" {
   description = "The published Tripwire image, pinned by digest (ghcr.io/<owner>/tripwire-backend@sha256:...). The migration task always uses it; the services get it through tripwire_services_image."
   type        = string
-  # Built from commit 3ef3b78 (tag :3ef3b78): Settings, MCP, the Slack notifier, signal templates,
-  # summarizer v5 + threshold 0.24, summaries 4 at a time. When publishing a new image, replace the digest.
-  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:3801d75c8641ad7da79c2739c622de331634b79953437e8f357467a9d028bb84"
+  # Built from commit fe3ee7e (tag :fe3ee7e, main after #64). New since :3ef3b78: workspaces and
+  # members, multiple projects, the connect install script, the Traces page, the per-signal judge
+  # model, LLM usage. When publishing a new image, replace the digest.
+  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:874a11c0b7ac2eda66a03c9b3fbf25ae9855dc55f735e1ba512ab23e00bc19b9"
 
   validation {
     condition     = var.tripwire_image != null && can(regex("^[a-z0-9.-]+(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$", var.tripwire_image))
@@ -171,7 +172,7 @@ variable "tripwire_image" {
 }
 
 variable "tripwire_services_image" {
-  description = "Image the four Tripwire services run. Empty = the services aren't created yet (first deploy, before the migration). The CLI sets it to tripwire_image once the migration task has succeeded, so services never run against an old schema."
+  description = "Image the five Tripwire services run. Empty = the services aren't created yet (first deploy, before the migration). The CLI sets it to tripwire_image once the migration task has succeeded, so services never run against an old schema."
   type        = string
   default     = ""
 
