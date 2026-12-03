@@ -136,7 +136,7 @@ text yourself:
 ```ts
 await observe({ name: "handle_turn", input: message, sessionId, ignoreOutput: true }, async () => {
   ...
-  Laminar.setSpanOutput(answer.text);   // what the judge reads
+  Laminar.setSpanOutput(answer.text);   // the turn's reply, as Tripwire shows it
   return renderForUi(answer);           // what the user sees, unchanged
 });
 ```

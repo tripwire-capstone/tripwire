@@ -16,16 +16,23 @@ https://laminar.sh/docs/integrations for a newer integration.
 Tripwire's judge reads the reply from the LLM call that wrote it, so that call must be recorded.
 Laminar (lmnr 0.9) doesn't record these; change the call, keeping what it returns:
 
-- **OpenAI `client.responses.parse(..., text_format=Model)`.** Use `responses.create` with the
-  model's JSON schema, and parse the text yourself (`chat.completions.parse` *is* recorded):
+- **OpenAI `client.responses.parse(..., text_format=Model)`.** Use `responses.create`, and parse
+  the text yourself (`chat.completions.parse` *is* recorded):
 
   ```python
-  REPLY_FORMAT = {"type": "json_schema", "name": "Reply", "strict": True,
-                  "schema": {**Reply.model_json_schema(), "additionalProperties": False}}
+  from openai.lib._parsing._responses import type_to_text_format_param
 
-  response = client.responses.create(model=model, input=messages, text={"format": REPLY_FORMAT})
+  response = client.responses.create(model=model, input=messages,
+                                     text={"format": type_to_text_format_param(Reply)})
   reply = Reply.model_validate_json(response.output_text)
   ```
+
+  `type_to_text_format_param` is the function `responses.parse` uses to turn the model into a
+  schema, so the request is the same as before, for any model. Don't build the schema by hand:
+  OpenAI's strict mode rejects a plain `model_json_schema()` once the model has an optional field
+  or a nested model. The import path is private; if an OpenAI release moves it, the import fails
+  loudly. A refusal leaves `output_text` empty and `model_validate_json` raises, as `parse` would
+  have failed one step later.
 
 ## 1–3. Settings, install, initialize
 
