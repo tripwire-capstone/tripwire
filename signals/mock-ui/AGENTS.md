@@ -35,10 +35,25 @@ Before touching a signals page or `src/api/`, also read `SIGNALS_API.md` (how th
 - Reuse components from `src/components/` and the hooks in `src/api/`. Don't copy data into a page.
 - Don't edit `src/components/`, `src/api/`, `src/theme.js`, `src/App.jsx`, `vite.config.js`, `package.json` or this file in a page PR.
   If a page needs a shared change, stop and say what you need; it goes in its own small PR first.
-- Each page lives in `src/pages/<Page>.jsx`. Only edit the page you were asked to build. Replace its placeholder entirely.
+- Each page lives in `src/pages/<Page>.jsx` (`.tsx` once converted). Only edit the page you were asked to build. Replace its placeholder entirely.
 - The existing pages are the visual reference (the `/style` sample page was removed with the fake data).
 - Words: "Tripwire" is only the product name in the header. Everywhere else in the UI: **signal** (a detector),
   **event** or **signal event** (one turn where it fired), **cluster** (a group of similar events).
   Code names (`tripwire*` helpers, `tripwireId`, file names) stay as they are for now; only UI text and routes say signal.
 - Dark mode only. Don't add new npm packages without asking.
 - Run `npm run build` before saying a page is done; it must build without errors.
+- **TypeScript (moving over one file at a time).** `npm run build` type-checks `.ts`/`.tsx` files first
+  (`tsc --noEmit`); `.js`/`.jsx` files aren't checked yet. Write new files as `.ts`/`.tsx`.
+  - To convert a file: rename it (`.js` → `.ts`, `.jsx` → `.tsx`), add types, and fix what `npm run build`
+    reports. Don't change what the code does in the same PR.
+  - Order: helpers in `src/components/` (`format.js`, `links.js`, `timeRange.js`, ...), then `src/api/`
+    (types for the API's response shapes), then components, then pages. `main.jsx` goes last: update the
+    `<script>` tag in `index.html` with it.
+  - The shared-file rule above still applies: converting `src/api/` or `src/components/` is its own PR, not
+    part of a page PR.
+  - Before renaming a file, check that no open branch edits it; a rename on both sides makes a hard merge.
+  - When a PR renames a file, update its path in this file, `SIGNALS_API.md`, `HIDDEN_CONTROLS.md`,
+    `README.md` and `SPEC.md`.
+  - Files that `node --test` runs (tests and what they import): write imports with the extension
+    (`./adapt.ts`, not `./adapt`); tsc won't catch a missing one, but Node fails on it. No `enum` (the build
+    blocks it). A `.ts` test file needs `@types/node` for `node:test`; that's a new package, so ask first.
