@@ -2,7 +2,7 @@
 
 Laminar has SDKs for Python and TypeScript only, but its server takes standard OpenTelemetry
 traces (OTLP) from any language, and reads a few `lmnr.*` span attributes for what the SDKs would
-set. Tripwire reads those same attributes, so they're what makes its check pass. The calls for each
+set. Tripwire reads those same attributes, so they're what its judge sees. The calls for each
 Phase 3 step in `SKILL.md` are below, under the same numbers.
 
 Use the language's own OpenTelemetry SDK (Go `go.opentelemetry.io/otel`, Java
@@ -14,9 +14,9 @@ to it (`SKILL.md`, Phase 1).
 
 | Attribute | On | Value | Read by |
 |---|---|---|---|
-| `lmnr.span.input` | the turn's span (and any step) | JSON text: the user's message as a JSON string, e.g. `"\"How do I...\""` | Tripwire's `user_message` check and its judge |
-| `lmnr.span.output` | the turn's span (and any step) | JSON text: the reply as a JSON string | `assistant_reply` and the judge |
-| `lmnr.association.properties.session_id` | the turn's span | the conversation's ID | `session_id`, and how Tripwire links turns. Laminar also reads the standard `session.id`, **Tripwire doesn't**: use this name. |
+| `lmnr.span.input` | the turn's span (and any step) | JSON text: the user's message as a JSON string, e.g. `"\"How do I...\""` | Tripwire's judge |
+| `lmnr.span.output` | the turn's span (and any step) | JSON text: the reply as a JSON string | the judge |
+| `lmnr.association.properties.session_id` | the turn's span | the conversation's ID | how Tripwire links turns. Laminar also reads the standard `session.id`, **Tripwire doesn't**: use this name. |
 | `lmnr.association.properties.user_id` | the turn's span | the user's ID | Laminar |
 | `lmnr.association.properties.tags` | the turn's span | string array | Laminar, filters |
 | `lmnr.association.properties.metadata.<key>` | the turn's span | one attribute per key; JSON text for anything but a plain value | Laminar |
@@ -30,13 +30,17 @@ or a boolean.
 
 Install the language's OpenTelemetry SDK and its OTLP trace exporter with the project's package
 manager. Configure one exporter, from the `LMNR_*` settings (read them from the environment; never
-paste the key into code):
+paste the key into code). The ports are only set when they aren't the defaults: use 8443 for
+`LMNR_GRPC_PORT` and 443 for `LMNR_HTTP_PORT` when they're missing.
 
 - **gRPC (recommended):** endpoint `$LMNR_BASE_URL:$LMNR_GRPC_PORT`, with gRPC metadata
   `authorization: Bearer $LMNR_PROJECT_API_KEY`. The key must be lowercase `authorization`, and it
   must go in gRPC metadata: plain HTTP headers on a gRPC exporter aren't read.
 - **HTTP (protobuf or JSON):** endpoint `$LMNR_BASE_URL:$LMNR_HTTP_PORT/v1/traces` (spell out the
   path: HTTP exporters don't add it), header `Authorization: Bearer $LMNR_PROJECT_API_KEY`.
+
+When `LMNR_PROJECT_API_KEY` or `LMNR_BASE_URL` isn't set, skip setting up the tracer provider: OpenTelemetry's
+default records nothing, and the app runs untraced instead of failing.
 
 Most OpenTelemetry SDKs read the standard variables, so this can be done without code by deriving
 them from the `LMNR_*` settings where the app's environment is set up:
@@ -53,7 +57,7 @@ is created.
 
 ### The LLM calls
 
-Tripwire's `llm_calls` check needs at least one LLM span per turn. Laminar marks a span as LLM
+Each turn needs at least one LLM span. Laminar marks a span as LLM
 when it carries OpenTelemetry's GenAI attributes, so in order of preference:
 
 1. The LLM client or framework already emits GenAI spans (some do, behind a setting), or the
@@ -83,7 +87,7 @@ context along.
 A span per tool call with `gen_ai.operation.name` = `execute_tool` (or `lmnr.span.type` = `TOOL`),
 its arguments in `lmnr.span.input` and its result in `lmnr.span.output`, both JSON-encoded. When a
 tool's result goes back to the model, put it in the next LLM span's `gen_ai.input.messages` as a
-message with role `tool`: that's how Tripwire's `tool_results` check sees it.
+message with role `tool`: that's how Tripwire's judge sees it.
 
 ## 7. Nested work
 

@@ -6,7 +6,7 @@ import {
 import { IconCheck, IconCopy, IconLock } from '@tabler/icons-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { createAgentKey, loadAgent } from '../api';
-import { agentPrompt, installCommand } from '../components/agentPrompt';
+import { agentPrompt, envBlock, installCommand } from '../components/agentPrompt';
 import { homeUrl, newTripwireUrl, projectSetupUrl } from '../components/links';
 import { useCurrentProject } from '../components/Project';
 import { useSession } from '../components/Session';
@@ -16,8 +16,8 @@ const ICON_SIZE = 18;
 const ICON_STROKE = 1.6;
 
 // How to connect a project's agent: shown right after the project is created, and later from the
-// project picker. A prompt to paste into a coding agent, or the install command to run in the
-// agent's folder (the script and /tripwire-setup explain the rest in the terminal).
+// project picker. The settings to copy into the agent's .env, the install command (once per
+// computer: skills and MCP server), and a prompt for the coding agent. Nothing writes .env for you.
 export default function ProjectSetup() {
   const session = useSession();
   const navigate = useNavigate();
@@ -56,7 +56,7 @@ export default function ProjectSetup() {
           <div>
             <Title order={2}>Set up {name}</Title>
             <Text c="dimmed" mt={4}>
-              Copy the setup prompt into your coding agent, or run the command below in your agent&apos;s folder.
+              Follow the steps below to start sending traces to Tripwire:
             </Text>
           </div>
           {projects.length > 1 && (
@@ -68,7 +68,7 @@ export default function ProjectSetup() {
           {agent && !hasKey && (
             <Alert color="yellow" variant="light" title="No agent key yet">
               {loggedIn
-                ? 'The prompt needs an ingest-only key: it can send traces but not read them.'
+                ? 'The settings need an ingest-only key: it can send traces but not read them.'
                 : 'Set LMNR_INGEST_API_KEY in the backend\'s .env to show one here.'}
               {loggedIn && (
                 <Group mt="sm">
@@ -79,14 +79,23 @@ export default function ProjectSetup() {
           )}
           {agent && (
             <>
-              <CopyBox label="setup prompt" text={agentPrompt({ projectName: name, agent })}
-                footer={hasKey && (
-                  <Group gap={6} wrap="nowrap">
-                    <IconLock size={14} stroke={ICON_STROKE} />
-                    <Text size="xs" c="dimmed">Your agent key is included. Don&apos;t share this prompt publicly.</Text>
-                  </Group>
-                )} />
-              <CopyBox label="install command" text={installCommand()} mono />
+              <Step n={1} title="Add these settings to your agent's .env">
+                <CopyBox label="settings" text={envBlock(agent)} mono
+                  footer={hasKey && (
+                    <Group gap={6} wrap="nowrap">
+                      <IconLock size={14} stroke={ICON_STROKE} />
+                      <Text size="xs" c="dimmed">
+                        Your project&apos;s ingest key is included. Don&apos;t share these publicly.
+                      </Text>
+                    </Group>
+                  )} />
+              </Step>
+              <Step n={2} title="Install Tripwire's MCP server">
+                <CopyBox label="install command" text={installCommand()} mono />
+              </Step>
+              <Step n={3} title="Ask your coding agent to set up the SDK:">
+                <CopyBox label="setup prompt" text={agentPrompt({ projectName: name })} />
+              </Step>
             </>
           )}
           <Group justify="space-between">
@@ -102,6 +111,15 @@ export default function ProjectSetup() {
 // The projects the person can see, as "Workspace / project".
 function projectOptions(data) {
   return (data.workspaces ?? []).flatMap((w) => w.projects.map((p) => ({ value: p.id, label: `${w.name} / ${p.name}` })));
+}
+
+function Step({ n, title, children }) {
+  return (
+    <Stack gap="xs">
+      <Text fw={600} size="sm">{n}. {title}</Text>
+      {children}
+    </Stack>
+  );
 }
 
 function CopyBox({ label, text, mono, footer }) {

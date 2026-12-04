@@ -50,7 +50,7 @@ class TripwireAPI:
         if not mine:
             raise ToolError("No projects found.")
         raise ToolError("You can see several projects: say which with `project` (list_projects lists "
-                        "them, and a connected folder's .env has it as TRIPWIRE_PROJECT).")
+                        "them; ask the user which one).")
 
     async def _get(self, path: str, params: dict, not_found: str | None = None,
                    project: str | None = None, user: str | None = None) -> dict:

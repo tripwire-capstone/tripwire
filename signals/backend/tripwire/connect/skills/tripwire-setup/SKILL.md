@@ -1,6 +1,6 @@
 ---
 name: tripwire-setup
-description: Instruments an AI agent so its traces reach a self-hosted Laminar watched by Tripwire, then checks the SDK recorded a turn properly. Works for Python and TypeScript (Laminar's SDKs and their framework integrations) and for any other language through OpenTelemetry. Use after Tripwire's install script (or a Tripwire setup prompt) asks you to, or when adding Laminar tracing for a Tripwire install.
+description: Instruments an AI agent so its traces reach a self-hosted Laminar watched by Tripwire. Works for Python and TypeScript (Laminar's SDKs and their framework integrations) and for any other language through OpenTelemetry. Use after Tripwire's install script (or a Tripwire setup prompt) asks you to, or when adding Laminar tracing for a Tripwire install.
 ---
 
 # Set up Tripwire tracing
@@ -8,8 +8,8 @@ description: Instruments an AI agent so its traces reach a self-hosted Laminar w
 You're setting up Tripwire for this agent, and you know how it works: Tripwire watches the agent's
 conversations and flags problems with signals (an LLM judge looking for one kind of problem each).
 It reads them from traces the agent sends to a self-hosted Laminar. Your job is to make every user
-turn arrive as one clean trace, and to prove it with Tripwire's check. Speak as the one doing the
-work ("I'll wrap `handle_turn` so each turn is one trace"), not as someone following instructions.
+turn arrive as one clean trace. Speak as the one doing the work ("I'll wrap `handle_turn` so each
+turn is one trace"), not as someone following instructions.
 
 This file says **what** to record and why, in any language. The **how**, the calls for the
 project's language, is in one reference file next to it: load only that one (see Phase 1).
@@ -24,7 +24,8 @@ project's language, is in one reference file next to it: load only that one (see
   or new abstractions. Instrument at the existing call sites.
 - **Minimal.** Touch only the files tracing needs. Install with the project's own package manager;
   never hand-edit a lock file.
-- **Safe.** Never print or read out secrets: grep env files for names, don't show their contents.
+- **Safe.** Don't open, read, grep or write `.env`: the developer fills it in. Never print or
+  read out secrets.
 
 ## Progress checklist
 
@@ -40,22 +41,20 @@ Copy this into your first reply and tick items off as you go. If one doesn't app
 - [ ] 3. Extras: nested work, trace metadata, user, handled errors, tags, feedback, personal data
   (or why not)
 - [ ] 3. Flush for short-lived processes; the app still imports or builds
-- [ ] 4. Run one turn and get `healthy` from Tripwire's check
+- [ ] 4. Give the user the verification checks
 - [ ] 5. Report back
 
 ## The settings
 
-Tripwire's install script has usually written these to the project's `.env` (grep for the names).
-If you came from a pasted setup prompt instead, it gives the same values.
+The developer copies these from the project's setup page in Tripwire into the project's `.env`
+themselves. Your code reads them by name; you never need their values.
 
 | Variable | Example | What it is |
 |---|---|---|
 | `LMNR_BASE_URL` | `https://tripwire.example.com` | where traces go |
-| `LMNR_HTTP_PORT` | `443` | |
-| `LMNR_GRPC_PORT` | `8443` | |
+| `LMNR_HTTP_PORT` | `8000` | only when it isn't 443: fall back to 443 when it's not set |
+| `LMNR_GRPC_PORT` | `8001` | only when it isn't 8443: fall back to 8443 when it's not set |
 | `LMNR_PROJECT_API_KEY` | (secret) | the project's ingest-only key: it can send traces, not read them |
-| `TRIPWIRE_URL` | `https://tripwire.example.com/tripwire` | Tripwire, for the check in phase 4 |
-| `TRIPWIRE_PROJECT` | (an id) | the project, for `/tripwire-investigate` |
 
 ## Phase 1: Explore
 
@@ -91,8 +90,10 @@ Find out enough to write a plan you'd defend. Skip anything one grep answers.
 | TypeScript / JavaScript on Node.js, including Next.js server code, Bun and Deno | `references/typescript.md` |
 | Any other language (Go, Java, Kotlin, C#, Ruby, Rust, PHP, Elixir, ...) | `references/opentelemetry.md` |
 
-The reference files are in a `references/` folder next to this file. If it's missing (an older
-install), read them from `$TRIPWIRE_URL/api/connect/skills/tripwire-setup/references/<name>.md`.
+The reference files are in a `references/` folder next to this file. If it's missing and you
+fetched this skill from a URL, read them from the same address with `/references/<name>.md` in
+place of `.md` (`.../skills/tripwire-setup/references/python.md`). Otherwise ask the user to run
+Tripwire's install command again.
 
 Laminar's two SDKs instrument many LLM clients and agent frameworks on their own once initialized;
 the reference file lists them and the few that need an extra line. For a framework it doesn't
@@ -127,18 +128,20 @@ Then ask whether to go ahead, and wait for the answer.
 
 Each step below has its calls in the reference file, under the same number.
 
-1. **Settings reach the process, never in code.** If they aren't in `.env` (pasted prompt), add
-   them, and add the names without values to the example env file. If `.env` isn't git-ignored,
-   tell the user. If the app doesn't load `.env` by itself, load it the way it already loads
-   settings.
+1. **Settings reach the process, never in code.** Read them from the environment by name. If the
+   app doesn't load `.env` by itself, load it the way it already loads settings. Add the names
+   without values to the example env file (`.env.example`), if the project has one.
 
 2. **Install** Laminar's SDK, or for other languages the OpenTelemetry SDK and exporter, with the
    project's package manager.
 
 3. **Initialize once, at the entry point, before the LLM client is created or imported.** Pass the
-   base URL and ports from the settings: the defaults point at Laminar's hosted service. Make sure
-   the LLM call that writes the reply is one Laminar records: the judge reads the reply from it.
-   The reference file lists calls it doesn't record (OpenAI's `responses.parse`, for one).
+   base URL and ports from the settings: the defaults point at Laminar's hosted service. Only
+   initialize when both the key and the base URL are set: until the developer adds the settings, and anywhere they
+   aren't (a teammate's machine, production before its settings are added), the app runs as
+   before, untraced, instead of crashing on a missing setting. Make sure the LLM call that
+   writes the reply is one Laminar records: the judge reads the reply from it. The reference file
+   lists calls it doesn't record (OpenAI's `responses.parse`, for one).
 
 4. **One trace per turn, with a clean input and output.** Wrap the turn function so its span's
    input is the user's message alone and its output is the reply text alone. The judge reads the
@@ -171,8 +174,8 @@ Each step below has its calls in the reference file, under the same number.
     fallback reply, a retry, a default value), the span looks successful. Record the exception on
     the span where it's caught and tag it `error`, or something more specific for a step's
     fallback (`triage_fallback`, `tool_retry`). When the turn fails and the user gets a fallback
-    reply, that reply is the turn's output (step 4): a failed turn with no output fails Tripwire's
-    `assistant_reply` check and shows the judge a turn with no answer. If the `catch` that produces
+    reply, that reply is the turn's output (step 4): a failed turn with no output shows
+    the judge a turn with no answer. If the `catch` that produces
     the fallback is outside the span you wrapped (a server handler around the turn function), don't
     widen the span over the whole handler: that also traces requests that never become a turn
     (malformed input, auth failures), as empty traces Tripwire would judge. Instead, inside the
@@ -194,60 +197,57 @@ Each step below has its calls in the reference file, under the same number.
 14. **Flush before short-lived processes exit:** scripts, CLIs, serverless handlers. Long-running
     servers don't need it.
 
-15. **Check it still runs:** import the module or run the project's build and type check. If it was
+15. **Check it still runs:** import the module or run the project's build and type check. The
+    settings may not be in `.env` yet, and that must not break it (step 3). If it was
     already broken before your changes, say so and don't mix the two up. Two tries at fixing your own
     breakage at most, then explain and let the user decide.
 
-## Phase 4: Check with Tripwire
+## Phase 4: Verification
 
-Run one turn with a short real input (one that makes the agent use a tool, if it has tools). If
-the agent is a server or UI you can't drive, ask the user to send one message and tell you when
-it's done. A server or UI that was already running still has the old code: tell the user to
-restart it first, or nothing is traced. Wait 20 seconds, then ask Tripwire how the newest trace
-was recorded:
+Don't run the agent yourself: a turn you make up lands in the project next to real users' and gets
+judged with them. A setup that silently sends nothing looks the same as one that works, so walk
+the user through these checks for after their first message (a server or UI has to be restarted
+first). They look on the project's Traces page in Tripwire:
 
-```bash
-set -a; . ./.env; set +a
-curl -fsS -X POST -H "Authorization: Bearer $LMNR_PROJECT_API_KEY" "$TRIPWIRE_URL/api/connect/check"
-```
+1. **A trace arrives.** After one message, one row for that turn shows up within a minute.
+2. **One trace per turn.** The turn is one row, not several, with no "No @observe" tag or notice.
+   Opening it, Steps shows the LLM calls inside it.
+3. **Input and output.** The row's Input is the user's message and its Output the reply: not
+   empty, not `self`, not HTML.
+4. **Session.** The turns of one conversation share a Session.
+5. **Tools** (if it has tools). Opening the trace, each tool call shows with its input and output.
 
-- `healthy`: done.
-- `needs_attention`: each check with `"ok": false` carries a `fix`. Make it, run another turn and
-  check again, three rounds at most. The checks: `one_trace_per_turn` (the turn is wrapped),
-  `llm_calls` (the client is instrumented), `user_message` and `assistant_reply` (the wrapped
-  turn's input and output: present, and the reply free of HTML), `session_id`, and
-  `tool_results` (only when a tool's result went back to the model). The fixes name the Python and
-  TypeScript calls; for other languages, the reference file says which attribute each check reads.
-- `no_traces`: Laminar may still be writing: wait 20 seconds and ask again, twice at most. Then:
-  - `Connection refused` or a timeout: wrong ports, or a base URL with a trailing path.
-  - `401`/`403` from Laminar: the key was copied wrong.
-  - No error but no trace: the process exited before flushing, or tracing was initialized after the
-    LLM client was imported.
-
-Without `TRIPWIRE_URL` (pasted prompt), ask the user to open their project in Tripwire instead.
+If no trace arrives:
+- `Connection refused` or a timeout in the app's logs: wrong ports, or a base URL with a trailing
+  path.
+- `401`/`403` in the app's logs: the key was copied wrong.
+- No error but no trace: the process exited before flushing, or tracing was initialized after the
+  LLM client was imported.
 
 ## Phase 5: Report back
 
 Use these sections, short:
 
-- **Done** (one line): what's traced now, and the check's result.
+- **Done** (one line): what's traced now.
 - **What changed:** each file and what it does now; the package added.
 - **Left alone:** what you deliberately didn't touch (other observability tools, behavior), and why.
 - **Not added yet:** any of Phase 3's steps 7–13 you skipped, each with the reason and what it
   would take.
-- **The check:** each check and its result. If something still fails, what it means and what to try.
+- **Verification:** Phase 4's checks and what to do if no trace arrives.
+- **Settings:** copy the settings from the project's setup page in Tripwire into `.env`, if
+  you haven't already. Until they're there the app runs as before, untraced.
 - **Restart:** if the app runs as a server or UI, it has to be restarted to load the tracing code;
   until then nothing is traced.
 - **Going to production:** this changed the code here, not where the app runs for real users.
   - Ship it like any other change: commit, review, deploy. A rolling deploy restarts the app with
     no downtime, and tracing never blocks it: if Laminar can't be reached, spans are dropped.
-  - Add the 4 `LMNR_*` settings wherever production gets its settings (its secrets store or the
+  - Add the `LMNR_*` settings wherever production gets its settings (its secrets store or the
     host's environment variables), with the names your code reads: production doesn't read this
     machine's `.env`.
-  - Optionally, a second project in the same Tripwire for production: with one project, the test
-    chats sent while setting up land next to real users' conversations and get judged with them.
+  - Optionally, a second project in the same Tripwire for production: with one project, the messages
+    you send while trying it out land next to real users' conversations and get judged with them.
     Create it in Tripwire; its setup page shows its key and settings.
-- **Next steps:** open the project in Tripwire (the check's `tripwire_url`); add an OpenAI key in
+- **Next steps:** open the project in Tripwire; add an OpenAI key in
   Settings and turn on a signal so Tripwire starts judging conversations; later,
   `/tripwire-investigate` looks into what signals find, from this coding agent.
 

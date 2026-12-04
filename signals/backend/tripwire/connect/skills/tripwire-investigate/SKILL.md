@@ -19,9 +19,8 @@ script, has three tools:
 call: clusters and events don't cross projects. Which one, in this order:
 
 1. The project the user named ("the support bot"): find it with `list_projects` by name.
-2. Otherwise, the folder's `.env` `TRIPWIRE_PROJECT` (grep for the name; don't print the file).
-3. Otherwise, call `list_projects`: a single project is the one; with several, show them and ask
-   which. Never guess.
+2. Otherwise, call `list_projects`: a single project is the one; with several, show them and ask
+   which. Never guess. Don't look in `.env` for it.
 
 If the user named a project that `list_projects` doesn't show, say so: it isn't one of their
 workspaces' projects. If the tools aren't there, the MCP server isn't registered or isn't logged in:

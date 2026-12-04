@@ -384,8 +384,7 @@ resource "aws_lb_listener_rule" "tripwire_mcp" {
 
 # Connecting an agent's code (signals/backend/tripwire/connect/): the install script runs in a
 # terminal and the setup skill in a coding agent, and neither can get past the browser login, so
-# their paths skip it too. The sign-in it starts is approved on a page that does need the login
-# (/tripwire/device), and the SDK check needs a project's agent key: the API checks both itself.
+# their paths skip it too.
 resource "aws_lb_listener_rule" "tripwire_connect" {
   listener_arn = aws_lb_listener.https.arn
   priority     = 22 # before MCP (23) and Tripwire's Cognito rule (25)

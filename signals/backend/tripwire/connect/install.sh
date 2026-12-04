@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
-# Connects the project in the current folder to Tripwire:
+# Sets up this computer's coding agents for Tripwire, once:
 #
 #   curl -fsSL __TRIPWIRE_URL__/api/connect/install | bash
 #
-#   1. signs you in: approve the code it shows in your browser, for the project to connect
-#   2. writes that project's Laminar settings and ingest-only key to ./.env
-#   3. installs Tripwire's skills (tripwire-setup, tripwire-investigate) into the coding agents it
-#      finds (Claude Code, Codex, Cursor) and registers Tripwire's MCP server with them
+# It installs Tripwire's skills (tripwire-setup, tripwire-investigate) into the coding agents it
+# finds (Claude Code, Codex, Cursor) and registers Tripwire's MCP server with them.
 #
-# It doesn't change your code: run /tripwire-setup in your coding agent for that.
+# It doesn't sign in, hand out a key or touch .env: copy the project's settings from its setup
+# page in Tripwire into .env yourself. It doesn't change your code: /tripwire-setup does that.
 
 set -euo pipefail
 
 TRIPWIRE_URL="__TRIPWIRE_URL__"
 SKILLS="tripwire-setup tripwire-investigate"
-ENV_FILE=".env"
 
 # Colors only in a terminal, and never when NO_COLOR is set (https://no-color.org).
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -36,67 +34,21 @@ read_answer() {
   local key value
   while IFS='=' read -r key value; do
     case "$key" in
-      STATUS|DEVICE_CODE|USER_CODE|VERIFY_URL|INTERVAL|EXPIRES_IN|MESSAGE|TRIPWIRE_PROJECT|MCP_URL|MCP_CLIENT_ID|MCP_CALLBACK_PORT|MCP_CODEX_CALLBACK_URL| \
-      LMNR_PROJECT_API_KEY|LMNR_BASE_URL|LMNR_HTTP_PORT|LMNR_GRPC_PORT) printf -v "$key" '%s' "$value" ;;
+      MCP_URL|MCP_CLIENT_ID|MCP_CALLBACK_PORT|MCP_CODEX_CALLBACK_URL) printf -v "$key" '%s' "$value" ;;
     esac
   done
 }
 
-# ------------------------------------------------------------------ 1. sign in
+# ------------------------------------------------------------------ how to reach the MCP server
 
-read_answer < <(curl -fsS -X POST "$TRIPWIRE_URL/api/connect/sign-in") || fail "can't reach Tripwire at $TRIPWIRE_URL."
-[ -n "${DEVICE_CODE:-}" ] || fail "Tripwire didn't start a sign-in."
+MCP_URL=""
+read_answer < <(curl -fsS "$TRIPWIRE_URL/api/connect/mcp") || fail "can't reach Tripwire at $TRIPWIRE_URL."
+[ -n "$MCP_URL" ] || fail "Tripwire didn't say where its MCP server is."
 
 say ""
-heading "Connecting this folder to Tripwire"
-detail "Approve this code in your browser, for the project to connect:  $BOLD$USER_CODE$RESET"
-detail "$VERIFY_URL"
-say ""
-if command -v open >/dev/null; then open "$VERIFY_URL" >/dev/null 2>&1 || true
-elif command -v xdg-open >/dev/null; then xdg-open "$VERIFY_URL" >/dev/null 2>&1 || true
-fi
+heading "Setting up your coding agents for Tripwire"
 
-waited=0
-STATUS=pending
-while [ "$STATUS" = pending ]; do
-  [ "$waited" -lt "$EXPIRES_IN" ] || fail "the code expired. Run the script again."
-  sleep "$INTERVAL"
-  waited=$((waited + INTERVAL))
-  STATUS=""
-  read_answer < <(curl -fsS -X POST --data-urlencode "device_code=$DEVICE_CODE" "$TRIPWIRE_URL/api/connect/sign-in/poll" || true)
-  [ -n "$STATUS" ] || STATUS=pending   # a dropped request: ask again
-done
-case "$STATUS" in
-  approved) ok "Signed in to Tripwire."; say "" ;;
-  denied) fail "the code was denied in the browser." ;;
-  *) fail "${MESSAGE:-the sign-in stopped ($STATUS).} Run the script again." ;;
-esac
-
-# ------------------------------------------------------------------ 2. the project's settings in .env
-
-set_env() {   # set_env NAME VALUE: replace the line if it's there, else add it
-  local tmp
-  touch "$ENV_FILE"
-  tmp="$(mktemp)"
-  grep -v "^$1=" "$ENV_FILE" > "$tmp" || true
-  printf '%s=%s\n' "$1" "$2" >> "$tmp"
-  cat "$tmp" > "$ENV_FILE"
-  rm -f "$tmp"
-}
-set_env LMNR_PROJECT_API_KEY "$LMNR_PROJECT_API_KEY"
-set_env LMNR_BASE_URL "$LMNR_BASE_URL"
-set_env LMNR_HTTP_PORT "$LMNR_HTTP_PORT"
-set_env LMNR_GRPC_PORT "$LMNR_GRPC_PORT"
-set_env TRIPWIRE_URL "$TRIPWIRE_URL"
-set_env TRIPWIRE_PROJECT "$TRIPWIRE_PROJECT"
-ok "Project settings written to ./$ENV_FILE"
-say ""
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && ! git check-ignore -q "$ENV_FILE"; then
-  warn "$ENV_FILE isn't git-ignored, and it holds a key. Add it to .gitignore."
-  say ""
-fi
-
-# ------------------------------------------------------------------ 3. skills and MCP for coding agents
+# ------------------------------------------------------------------ skills and MCP for coding agents
 
 skills_dir="$(mktemp -d)"
 trap 'rm -rf "$skills_dir"' EXIT
@@ -208,21 +160,14 @@ if [ -n "$found" ]; then
   agents="${found# }"
   ok "Tripwire is set up."
   detail "Agents:      ${agents%,}"
-  detail "Settings:    written to ./$ENV_FILE (LMNR_*, TRIPWIRE_*)"
+  detail "Skills:      $SKILLS"
   detail "MCP server:  $MCP_URL"
   say ""
   if [ -n "$todo" ]; then
     old_ifs="$IFS"; IFS='|'
     for step in ${todo#|}; do warn "$step"; done
     IFS="$old_ifs"
-    say ""
   fi
-  say "${BOLD}Next steps:${RESET}"
-  detail "Paste this into your AI coding agent:"
-  say ""
-  say "    Set up Tripwire tracing in this project using the tripwire-setup skill."
-  say ""
-  detail "Then watch traces arrive at $TRIPWIRE_URL/p/$TRIPWIRE_PROJECT/"
 else
   warn "No coding agent found (Claude Code, Codex or Cursor)."
   detail "Skills:      $TRIPWIRE_URL/api/connect/skills/<name>.md ($SKILLS)"
