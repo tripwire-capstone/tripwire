@@ -1,0 +1,23 @@
+{
+  // Type-checks only; Vite does the build. JS files are allowed but not checked, so files can move to
+  // .ts/.tsx one at a time. For files Node runs (`node --test`): write imports with their extension
+  // (`./adapt.ts`, not `./adapt`); tsc won't catch a missing one, but Node fails on it.
+  // allowImportingTsExtensions allows `.ts` in imports; erasableSyntaxOnly blocks enums, which Node can't run.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src"]
+}

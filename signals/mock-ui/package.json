@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -22,10 +22,13 @@
     "recharts": "2.15.3"
   },
   "devDependencies": {
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
     "@vitejs/plugin-react": "4.3.4",
     "postcss": "8.4.49",
     "postcss-preset-mantine": "1.17.0",
     "postcss-simple-vars": "7.0.1",
+    "typescript": "6.0.3",
     "vite": "6.0.7"
   }
 }
