@@ -1338,13 +1338,15 @@ coalesce((
 # and skips its output, so it never sees the reply. Read from the stored previews, without asking
 # Laminar. Both must look like an LLM call's:
 # - input: a list of chat messages, [{"role": ...}] or [{"content": ...}] (Laminar may sort the keys);
-# - output: a list of messages ([{"role"/"content": ...}]) or of OpenAI choices
-#   ([{"finish_reason"/"index"/"message": ...}]).
+# - output: a list of messages ([{"role"/"content": ...}]), of OpenAI choices
+#   ([{"finish_reason"/"index"/"message": ...}]), or of OpenAI Responses API output items, which start
+#   with their ID ([{"id": "msg_...", ...}], "fc_" for a tool call, "rs_" for reasoning).
 # The output matters: an app's own @observe step may take the whole chat history as its input, but it
 # returns the reply (text, or an object of the app's own), not a list of messages. Traces without
 # previews count as fine. The Traces page uses this one rule for the list and for an opened trace.
 LLM_CALL_ON_TOP = r"""coalesce(t.input_preview ~ '^\[\s*\{\s*"(role|content)"\s*:'
-    AND t.output_preview ~ '^\[\s*\{\s*"(role|content|finish_reason|index|message)"\s*:', false)"""
+    AND t.output_preview ~ '^\[\s*\{\s*("(role|content|finish_reason|index|message)"\s*:|"id"\s*:\s*"[a-z]+_)',
+    false)"""
 
 TRACE_COLUMNS = f"""
 SELECT t.id, t.laminar_trace_id::text AS laminar_trace_id, t.name, t.user_id, t.session_id, t.status,

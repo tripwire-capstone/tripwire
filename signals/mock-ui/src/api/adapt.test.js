@@ -24,6 +24,9 @@ const toolResult = { role: 'tool', tool_call_id: 't1', content: 'ok' };
 const anthropicToolResult = { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'ok' }] };
 // Laminar records an embedding call as an LLM call whose input has no role.
 const embedding = (id, text) => span(id, 'root', 'LLM', [{ content: text }], null);
+// OpenAI's Responses API: tool calls and their results are input items without a role.
+const functionCall = { type: 'function_call', call_id: 'c1', name: 'cancel', arguments: '{}' };
+const functionResult = { type: 'function_call_output', call_id: 'c1', output: 'ok' };
 
 const oneTurn = {
   'an OpenAI tool loop': [root(), llm('l1', [system, ask]), llm('l2', [system, ask, toolCall, toolResult])],
@@ -35,6 +38,8 @@ const oneTurn = {
     embedding('e', 'Keep order 12?'),
     llm('l', [developer, ask, reply, askAgain])],
   'a call with only instructions, then a chat call': [root(), llm('l1', [system]), llm('l2', [system, ask])],
+  'a Responses API tool loop': [root(), llm('l1', [developer, ask]),
+    llm('l2', [developer, ask, functionCall, functionResult])],
   'a single LLM call': [root(), llm('l', [system, ask])],
   'an LLM call as the top step': [span('l', null, 'LLM', [system, ask], [{ role: 'assistant', content: 'Done.' }])],
 };
@@ -46,6 +51,8 @@ const wholeConversation = {
     llm('l2', [{ role: 'system', content: 'Context: orders' }, ask, reply, askAgain])],
   'embedding calls between the turns': [root(), embedding('e1', 'Cancel order 12'), llm('l1', [developer, ask]),
     embedding('e2', 'Keep it'), llm('l2', [developer, ask, reply, askAgain])],
+  'a Responses API agent with a tool call in the first turn': [root(), llm('l1', [ask]),
+    llm('l2', [ask, functionCall, functionResult]), llm('l3', [ask, functionCall, functionResult, reply, askAgain])],
 };
 
 for (const [name, spans] of Object.entries(oneTurn)) {
@@ -59,6 +66,22 @@ for (const [name, spans] of Object.entries(wholeConversation)) {
     assert.equal(holdsWholeConversation(spans), true);
   });
 }
+
+test('a long agent trace is checked quickly (each call repeats the chat so far)', () => {
+  // One back-and-forth with 300 tool calls, each result 2 KB: comparing every pair of calls took seconds.
+  const spans = [root()];
+  let chat = [system, ask];
+  for (let i = 0; i < 300; i++) {
+    spans.push(llm(`l${i}`, chat));
+    chat = [...chat, { role: 'assistant', content: null, tool_calls: [{ id: `t${i}`, function: { name: 'run', arguments: '{}' } }] },
+      { role: 'tool', tool_call_id: `t${i}`, content: 'x'.repeat(2000) + i }];
+  }
+  const started = performance.now();
+  assert.equal(holdsWholeConversation(spans), false);
+  assert.ok(performance.now() - started < 2000, `took ${Math.round(performance.now() - started)} ms`);
+  // The same trace where the user speaks again at the end is still spotted.
+  assert.equal(holdsWholeConversation([...spans, llm('last', [...chat, reply, askAgain])]), true);
+});
 
 test('traceFromApi passes the rule on to the page', () => {
   const trace = (spans) => traceFromApi({ laminar_trace_id: 'x', spans, earlier_turns: [] });

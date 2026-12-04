@@ -1007,20 +1007,31 @@ def test_traces_list_marks_traces_whose_top_step_is_an_llm_call(client, conn):
         [{"finish_reason": "stop", "index": 0, "message": {"role": "assistant", "content": "Done."}}]))
     cut_off = add_trace(conn, input_preview='[{"content":"You are a support agent for a park, and you',
                         output_preview='[{"content":"Done.","role":"assistant"}]')
+    # OpenAI's Responses API: output items lead with their ID (as Laminar recorded a real call).
+    responses_reply = add_trace(conn, input_preview=as_preview(chat), output_preview=as_preview(
+        [{"id": "msg_0cb8a397eafd6eae", "content": [{"annotations": [], "text": "Done.", "type": "output_text"}],
+          "role": "assistant", "status": "completed", "type": "message"}]))
+    responses_tool_call = add_trace(conn, input_preview=as_preview(chat), output_preview=as_preview(
+        [{"id": "fc_68e1f2", "arguments": '{"order": 12}', "call_id": "call_1", "name": "cancel_order",
+          "type": "function_call"}]))
     # An app's own @observe step that takes the whole chat history: it returns the reply, not messages.
     history_step = add_trace(conn, input_preview=as_preview(chat), output_preview="Done.")
     history_step_dict = add_trace(conn, input_preview=as_preview(chat),
                                   output_preview='{"answer": "Done.", "sources": []}')
+    # ... or its own records, whose IDs aren't OpenAI's ("msg_...")
+    history_step_records = add_trace(conn, input_preview=as_preview(chat),
+                                     output_preview=as_preview([{"id": "12", "status": "cancelled"}]))
     own_step = add_trace(conn, input_preview="Cancel order 12", output_preview="Done.")
     json_input = add_trace(conn, input_preview='{"question": "Cancel order 12"}')
     no_output = add_trace(conn, input_preview=as_preview(chat))     # the LLM call failed: no output
     no_preview = add_trace(conn)
     body = listed(client)
     on_top = {t["id"]: t["llm_call_on_top"] for t in body["traces"]}
-    assert on_top == {llm_call: True, openai_choices: True, cut_off: True, history_step: False,
-                      history_step_dict: False, own_step: False, json_input: False, no_output: False,
+    assert on_top == {llm_call: True, openai_choices: True, cut_off: True, responses_reply: True,
+                      responses_tool_call: True, history_step: False, history_step_dict: False,
+                      history_step_records: False, own_step: False, json_input: False, no_output: False,
                       no_preview: False}
-    assert body["llm_call_on_top"] == 3
+    assert body["llm_call_on_top"] == 5
     assert listed(client, q="support agent")["llm_call_on_top"] == 1   # counted with the list's filters
     assert client.get(f"/api/traces/{llm_call}").json()["llm_call_on_top"] is True
 
