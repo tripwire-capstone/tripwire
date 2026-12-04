@@ -70,7 +70,7 @@ export const deleteProject = (projectId, confirmName) =>
 export const connectWithKeys = (laminarKey, ingestKey) =>
   client.connectProject(laminarKey, ingestKey).then((body) => body.laminar_project_id);
 
-// A project's agent setup prompt values, and a new agent key for it (made by Tripwire in Laminar).
+// A project's agent settings, and a new agent key for it (made by Tripwire in Laminar).
 export const loadAgent = (projectId) => client.getAgent(projectId === LOCAL ? null : projectId).then(agentFromApi);
 export const createAgentKey = (projectId) => client.makeAgentKey(projectId).then(agentFromApi);
 

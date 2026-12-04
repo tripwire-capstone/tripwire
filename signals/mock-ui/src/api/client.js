@@ -113,7 +113,7 @@ export const devLogout = () => request("DELETE", "/dev-login");
 export const getSetup = () => request("GET", "/setup");
 export const connectProject = (laminarKey, ingestKey) =>
   request("POST", "/setup", { laminar_api_key: laminarKey, ingest_api_key: ingestKey });
-// A project's agent setup prompt values, and a new agent key for it (made by Tripwire in Laminar).
+// A project's agent settings, and a new agent key for it (made by Tripwire in Laminar).
 export const getAgent = (project) => request("GET", "/setup/agent", undefined, project);
 export const makeAgentKey = (project) => request("POST", "/setup/agent-key", undefined, project);
 // Workspaces and projects (Tripwire's own). `project` is a project's Laminar id.

@@ -34,7 +34,8 @@ point, before the LLM client is imported or created:
 ```ts
 import { Laminar } from "@lmnr-ai/lmnr";
 
-if (process.env.LMNR_PROJECT_API_KEY) {   // no settings yet: run untraced
+// Both, or a half-copied .env would send to Laminar's cloud: run untraced until then
+if (process.env.LMNR_PROJECT_API_KEY && process.env.LMNR_BASE_URL) {
   Laminar.initialize({
     projectApiKey: process.env.LMNR_PROJECT_API_KEY,
     baseUrl: process.env.LMNR_BASE_URL,

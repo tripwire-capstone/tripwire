@@ -137,7 +137,7 @@ Each step below has its calls in the reference file, under the same number.
 
 3. **Initialize once, at the entry point, before the LLM client is created or imported.** Pass the
    base URL and ports from the settings: the defaults point at Laminar's hosted service. Only
-   initialize when the key is set: until the developer adds the settings, and anywhere they
+   initialize when both the key and the base URL are set: until the developer adds the settings, and anywhere they
    aren't (a teammate's machine, production before its settings are added), the app runs as
    before, untraced, instead of crashing on a missing setting. Make sure the LLM call that
    writes the reply is one Laminar records: the judge reads the reply from it. The reference file
@@ -207,19 +207,20 @@ Each step below has its calls in the reference file, under the same number.
 Don't run the agent yourself: a turn you make up lands in the project next to real users' and gets
 judged with them. A setup that silently sends nothing looks the same as one that works, so walk
 the user through these checks for after their first message (a server or UI has to be restarted
-first). They look in Laminar, opened from the project in Tripwire:
+first). They look on the project's Traces page in Tripwire:
 
-1. **A trace arrives.** After one message, one trace for that turn shows up within seconds.
-2. **One trace per turn.** The turn is one trace, not several, with the LLM calls nested inside.
-3. **Input and output.** The trace's input is the user's message and its output the reply: not
+1. **A trace arrives.** After one message, one row for that turn shows up within a minute.
+2. **One trace per turn.** The turn is one row, not several, with no "No @observe" tag or notice.
+   Opening it, Steps shows the LLM calls inside it.
+3. **Input and output.** The row's Input is the user's message and its Output the reply: not
    empty, not `self`, not HTML.
-4. **Session.** The turns of one conversation share a session.
-5. **Tools** (if it has tools). Each tool call is a TOOL span with its input and output.
+4. **Session.** The turns of one conversation share a Session.
+5. **Tools** (if it has tools). Opening the trace, each tool call shows with its input and output.
 
 If no trace arrives:
 - `Connection refused` or a timeout in the app's logs: wrong ports, or a base URL with a trailing
   path.
-- `401`/`403` from Laminar: the key was copied wrong.
+- `401`/`403` in the app's logs: the key was copied wrong.
 - No error but no trace: the process exited before flushing, or tracing was initialized after the
   LLM client was imported.
 

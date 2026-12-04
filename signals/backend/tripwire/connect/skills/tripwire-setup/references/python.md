@@ -46,7 +46,8 @@ pip install lmnr        # or: uv add lmnr / poetry add lmnr
 import os
 from lmnr import Laminar
 
-if os.environ.get("LMNR_PROJECT_API_KEY"):   # no settings yet: run untraced
+# Both, or the app would crash on a half-copied .env: run untraced until then
+if os.environ.get("LMNR_PROJECT_API_KEY") and os.environ.get("LMNR_BASE_URL"):
     Laminar.initialize(
         project_api_key=os.environ["LMNR_PROJECT_API_KEY"],
         base_url=os.environ["LMNR_BASE_URL"],

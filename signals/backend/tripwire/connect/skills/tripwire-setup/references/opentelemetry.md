@@ -39,7 +39,7 @@ paste the key into code). The ports are only set when they aren't the defaults: 
 - **HTTP (protobuf or JSON):** endpoint `$LMNR_BASE_URL:$LMNR_HTTP_PORT/v1/traces` (spell out the
   path: HTTP exporters don't add it), header `Authorization: Bearer $LMNR_PROJECT_API_KEY`.
 
-When `LMNR_PROJECT_API_KEY` isn't set, skip setting up the tracer provider: OpenTelemetry's
+When `LMNR_PROJECT_API_KEY` or `LMNR_BASE_URL` isn't set, skip setting up the tracer provider: OpenTelemetry's
 default records nothing, and the app runs untraced instead of failing.
 
 Most OpenTelemetry SDKs read the standard variables, so this can be done without code by deriving

@@ -123,7 +123,7 @@ locals {
   # Codex's login callback ends in an ID computed from the MCP URL: the first 9 bytes of its
   # SHA-256, base64url without padding (callback_id_from_server_url in Codex's
   # codex-rs/rmcp-client/src/oauth_callback.rs). 9 bytes are exactly the first 12 base64
-  # characters. The API computes the same value for the install script (connect/sign_in.py).
+  # characters. The API computes the same value for the install script.
   codex_callback_id = replace(replace(substr(base64sha256(local.mcp_url), 0, 12), "+", "-"), "/", "_")
 }
 
