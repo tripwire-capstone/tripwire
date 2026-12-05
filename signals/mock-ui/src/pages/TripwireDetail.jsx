@@ -98,7 +98,7 @@ export default function TripwireDetail() {
   // A popup, since the Save button is at the bottom of a long form and this page's notice is at the top.
   function saved(signal) {
     notifications.show({
-      color: 'teal',
+      color: 'green',
       message: signal.versionNumber === tripwire.versionNumber
         ? `Saved. Nothing in the definition changed, so ${signal.name} stays on version ${signal.versionNumber}.`
         : `Saved: ${signal.name} is now on version ${signal.versionNumber}.`,

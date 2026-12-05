@@ -415,7 +415,7 @@ function TripwireFormFields({ templates: tripwireTemplates, models, initialValue
     }
     if (!onSubmit) {
       setNotice({
-        color: "teal",
+        color: "green",
         text: editing
           ? `Changes to “${name.trim()}” are ready. Demo only: no changes were saved.`
           : `“${name.trim()}” is ready. Demo only: no signal was saved or started.`,
@@ -427,7 +427,7 @@ function TripwireFormFields({ templates: tripwireTemplates, models, initialValue
       await onSubmit(currentValues());
       // Editing: the page shows a "Saved" popup, and these values are the saved ones now.
       if (editing) setSaved(JSON.stringify(currentValues()));
-      else setNotice({ color: "teal", text: "Signal created." });
+      else setNotice({ color: "green", text: "Signal created." });
     } catch (error) {
       setNotice({
         color: "red",
@@ -844,7 +844,7 @@ function TripwireFormFields({ templates: tripwireTemplates, models, initialValue
                       <Alert color="red" title="Test failed" role="alert">{liveResult.error}</Alert>
                     )}
                     {liveResult && !liveResult.error && (
-                      <Alert color="teal" title={liveResult.findings.length
+                      <Alert color="blue" title={liveResult.findings.length
                         ? `${liveResult.findings.length} finding${liveResult.findings.length === 1 ? "" : "s"}`
                         : "No findings for this trace"} role="status">
                         <Stack gap="sm">

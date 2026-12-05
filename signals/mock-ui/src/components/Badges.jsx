@@ -1,5 +1,5 @@
 import { Badge } from '@mantine/core';
-import { SEVERITY_COLOR, KIND_COLOR, NOTIFICATION_LABEL } from '../theme';
+import { SEVERITY_COLOR, KIND_COLOR, NOTIFICATION_LABEL, STATUS_OK_COLOR } from '../theme';
 
 // Small labels used on several screens. Colors come from theme.js conventions.
 
@@ -12,6 +12,6 @@ export function KindBadge({ kind, size = 'sm' }) {
 }
 
 export function StatusBadge({ status }) {
-  return <Badge color={status === 'active' ? 'teal' : 'gray'} variant="light">{status}</Badge>;
+  return <Badge color={status === 'active' ? STATUS_OK_COLOR : 'gray'} variant="light">{status}</Badge>;
 }
 

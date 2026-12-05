@@ -48,7 +48,7 @@ const SECTIONS = [
 ].filter((section) => section.shown);
 
 const SOURCE_BADGE = {
-  saved: { label: 'Saved', color: 'teal', tip: 'Saved on this page.' },
+  saved: { label: 'Saved', color: 'green', tip: 'Saved on this page.' },
 };
 
 export default function Settings() {
@@ -322,7 +322,7 @@ function SlackStatusBadge({ info }) {
   if (info.unreadable) return <Badge color="red" variant="light">Can&apos;t be read</Badge>;
   return (
     <Tooltip label={`Connected ${formatTime(info.connectedAt)}`}>
-      <Badge color="teal" variant="light">Connected</Badge>
+      <Badge color="green" variant="light">Connected</Badge>
     </Tooltip>
   );
 }

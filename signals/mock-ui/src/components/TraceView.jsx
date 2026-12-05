@@ -108,7 +108,7 @@ function TranscriptView({ chat }) {
                 <Bubble muted>{turn.assistant}</Bubble>
               </Stack>
             ))}
-            <Divider label={<Text size="xs" c="teal.4">This trace · judged by the signal</Text>} labelPosition="center" />
+            <Divider label={<Text size="xs" fw={600}>This trace · judged by the signal</Text>} labelPosition="center" />
           </Stack>
         )}
         <Bubble user flagged={chat.userFlagged}>{chat.user}</Bubble>
@@ -310,7 +310,7 @@ function SpanRow({ span, total, selected, onClick }) {
   const width = total ? Math.max(((span.end - span.start) / total) * 100, 2) : 100;
   return (
     <UnstyledButton onClick={onClick} px="sm" py={6} w="100%"
-      style={{ background: selected ? 'var(--mantine-color-teal-light)' : failed ? 'var(--mantine-color-red-light)' : undefined,
+      style={{ background: selected ? 'var(--mantine-primary-color-light)' : failed ? 'var(--mantine-color-red-light)' : undefined,
         display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 7.5rem 6rem', gap: 'var(--mantine-spacing-sm)',
         alignItems: 'center', borderTop: `1px solid ${cssColor('dark.4')}` }}>
       <Group gap={6} wrap="nowrap" pl={span.depth * 16} style={{ minWidth: 0 }}>

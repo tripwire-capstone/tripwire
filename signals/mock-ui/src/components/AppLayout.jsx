@@ -4,8 +4,8 @@ import {
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconChevronDown, IconExternalLink, IconHome,
-  IconLogout, IconMessages, IconPlus, IconRocket, IconSettings, IconTerminal2, IconUsers,
+  IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconChevronDown, IconHome,
+  IconLogout, IconMessages, IconPlus, IconRocket, IconSettings, IconUsers,
 } from '@tabler/icons-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { canCreateWorkspace, canManage, devLogout, useSettings } from '../api';
@@ -13,7 +13,6 @@ import { CreateProjectDialog, CreateWorkspaceDialog } from './CreateDialogs';
 import { useCurrentProject } from './Project';
 import { useSession } from './Session';
 import { homeUrl, membersUrl, projectSetupUrl, projectUrl, settingsUrl, tracesUrl, tripwireListUrl } from './links';
-import { devUrl } from './links'; // dev view
 
 const ICON_SIZE = 18;
 const ICON_STROKE = 1.6;
@@ -138,17 +137,6 @@ function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
   );
 }
 
-// Development only: Laminar's own pages for the project, in a new tab. People never use Laminar, so
-// it's hidden behind the real login (the API also leaves the address out there).
-function LaminarLink({ url, session }) {
-  const realLogin = session.data?.auth === 'cognito' && !session.data?.dev;
-  if (!url || realLogin) return null;
-  return (
-    <MantineNavLink component="a" href={url} target="_blank" rel="noreferrer"
-      label="Laminar's free tier features" leftSection={<IconExternalLink size={ICON_SIZE} stroke={ICON_STROKE} />} />
-  );
-}
-
 // The frame around every page of a project: header (product name and project picker), sidebar, and
 // the "not connected yet" banner.
 // Notifications (bell, page, sidebar link) come back with alerts: FEATURES.notifications, HIDDEN_CONTROLS.md.
@@ -181,10 +169,9 @@ export default function AppLayout() {
         {/* Members needs logins, which exist only on AWS */}
         {loggedIn && <SidebarLink to={membersUrl()} label="Members" icon={IconUsers} onClick={close} />}
         {/* Settings sits at the bottom, as in Laminar's sidebar */}
-        <div style={{ marginTop: 'auto' }}><LaminarLink url={settings.data?.laminar.projectUrl} session={session} /></div>
+        <div style={{ marginTop: 'auto' }} />
         <SidebarLink to={settingsUrl()} label="Settings" icon={IconSettings} onClick={close} />
-        {/* dev view: a dim link at the bottom of the sidebar, for the team. Remove with pages/Dev.jsx. */}
-        <SidebarLink to={devUrl()} label="Developer" icon={IconTerminal2} dimmed onClick={close} />
+        {/* The Developer page has no link: open it at <project>/dev (devUrl in links.js). */}
       </AppShell.Navbar>
 
       <AppShell.Main>

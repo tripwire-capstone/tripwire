@@ -79,7 +79,7 @@ function VersionRow({ version, previous, newest, last, now, open, onToggle }) {
     <Group align="stretch" gap="md" wrap="nowrap">
       {/* The timeline: the version's pill, and a line down to the next one */}
       <Stack align="center" gap={0} w={64} style={{ flexShrink: 0 }}>
-        <Badge variant="dot" color={newest ? 'teal' : 'gray'} size="lg" radius="xl" tt="none" mt={2}
+        <Badge variant="dot" color={newest ? 'ink' : 'gray'} size="lg" radius="xl" tt="none" mt={2}
           style={{ overflow: 'visible' }} styles={{ label: { overflow: 'visible' } }}>
           v{version.number}
         </Badge>

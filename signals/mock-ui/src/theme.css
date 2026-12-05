@@ -1,0 +1,34 @@
+/* Page surfaces per color scheme (theme.js has the colors Mantine uses for everything else).
+   Light mode comes in a later change; until then the app is dark only. */
+
+[data-mantine-color-scheme="dark"] {
+  --tw-page: #141518;      /* page behind cards and tables */
+  --tw-nav: #17181b;       /* header and sidebar */
+  --tw-on-accent: #141518; /* text and icons on filled accent controls (near-white) */
+}
+
+[data-mantine-color-scheme="light"] {
+  --tw-on-accent: #ffffff; /* on near-black controls */
+}
+
+[data-mantine-color-scheme="dark"] body,
+[data-mantine-color-scheme="dark"] .mantine-AppShell-main {
+  background: var(--tw-page);
+}
+
+[data-mantine-color-scheme="dark"] .mantine-AppShell-header,
+[data-mantine-color-scheme="dark"] .mantine-AppShell-navbar {
+  background: var(--tw-nav);
+}
+
+/* Cards on the page are set apart by their shade, not an outline (dark mode only; drawers and modals
+   keep their borders). An inline border color (e.g. the red "Delete project" box) still wins. */
+[data-mantine-color-scheme="dark"] .mantine-AppShell-main .mantine-Paper-root[data-with-border] {
+  border-color: transparent;
+}
+
+/* A switched-on Switch: the thumb sits on the near-white track, so it takes the on-accent color. */
+.mantine-Switch-input:checked + * > .mantine-Switch-thumb {
+  --switch-thumb-bg: var(--tw-on-accent);
+  --switch-thumb-bd: var(--tw-on-accent);
+}
