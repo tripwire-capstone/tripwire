@@ -17,6 +17,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap" />
+    <!-- Light or dark before the page draws (no flash of the other mode): the toggle's saved choice, else
+         the computer's setting. Same storage key as Mantine's color scheme manager. -->
+    <script>
+      try {
+        var saved = localStorage.getItem('mantine-color-scheme-value');
+        var mode = saved === 'light' || saved === 'dark' ? saved
+          : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-mantine-color-scheme', mode);
+      } catch (e) {}
+    </script>
     <title>Tripwire</title>
   </head>
   <body>

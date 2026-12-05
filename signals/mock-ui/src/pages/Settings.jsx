@@ -65,7 +65,7 @@ export default function Settings() {
           <Text size="sm" c="dimmed" px="sm" mb={4}>Project settings</Text>
           {SECTIONS.map((x) => (
             <UnstyledButton key={x.id} onClick={() => open(x.id)} px="sm" py={6}
-              style={{ borderRadius: 'var(--mantine-radius-md)', background: x.id === section.id ? 'var(--mantine-color-dark-5)' : undefined }}>
+              style={{ borderRadius: 'var(--mantine-radius-md)', background: x.id === section.id ? 'var(--tw-selected)' : undefined }}>
               <Group gap="sm" wrap="nowrap">
                 <x.icon size={ICON_SIZE} stroke={ICON_STROKE} />
                 <Text size="sm" fw={x.id === section.id ? 600 : 400}>{x.label}</Text>

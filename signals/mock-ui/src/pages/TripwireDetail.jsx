@@ -278,7 +278,7 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
             )}
             {pageRows.map((e) => (
               <Table.Tr key={e.id} onClick={() => update({ event: String(e.id), pageNumber: String(page) })} style={{ cursor: 'pointer' }}
-                bg={String(e.id) === openEventId ? 'var(--mantine-color-dark-5)' : undefined}>
+                bg={String(e.id) === openEventId ? 'var(--tw-selected)' : undefined}>
                 {columns.map((c) => <Table.Td key={c.key} style={c.payload ? { maxWidth: 460 } : undefined}>{eventCell(c, e, now)}</Table.Td>)}
               </Table.Tr>
             ))}
@@ -359,7 +359,7 @@ function ClusterStrip({ clusters, colorOf, colored, selectedId, onSelect }) {
       {rest.length > 0 && (
         <Menu position="bottom-end" width={360} withinPortal>
           <Menu.Target>
-            <UnstyledButton px={12} py={5} style={{ flexShrink: 0, borderRadius: 'var(--mantine-radius-md)', background: 'var(--mantine-color-dark-6)' }}>
+            <UnstyledButton px={12} py={5} style={{ flexShrink: 0, borderRadius: 'var(--mantine-radius-md)', background: 'var(--tw-raised)' }}>
               <Text size="sm" fw={500}>+{rest.length} more</Text>
             </UnstyledButton>
           </Menu.Target>
@@ -458,7 +458,7 @@ function RunsTab({ tripwire, params, update, now, onRefresh }) {
 function runCell(column, r) {
   switch (column.key) {
     case 'status':
-      if (r.status === 'failed') return <Tooltip label={r.error ?? 'Failed'} multiline w={320}><Text size="sm" c="red.5">✕ Failed</Text></Tooltip>;
+      if (r.status === 'failed') return <Tooltip label={r.error ?? 'Failed'} multiline w={320}><Text size="sm" c="red">✕ Failed</Text></Tooltip>;
       if (r.status === 'completed') return <Text size="sm" c="dimmed">✓ Completed</Text>;
       return <Text size="sm" c="dimmed">⋯ {r.status === 'running' ? 'Running' : 'Pending'}</Text>;
     case 'source': return <Text size="sm">{r.source === 'backfill' ? 'Backfill' : 'Trigger'}</Text>;
@@ -494,7 +494,7 @@ function SettingsTab({ tripwire, params, update, onSaved }) {
       <Stack gap={2} w={180} style={{ flexShrink: 0 }}>
         {SECTIONS.map((x) => (
           <UnstyledButton key={x.id} onClick={() => update({ section: x.id === 'general' ? null : x.id })} px="sm" py={6}
-            style={{ borderRadius: 'var(--mantine-radius-md)', background: x.id === section.id ? 'var(--mantine-color-dark-5)' : undefined }}>
+            style={{ borderRadius: 'var(--mantine-radius-md)', background: x.id === section.id ? 'var(--tw-selected)' : undefined }}>
             <Text size="sm" fw={x.id === section.id ? 600 : 400}>{x.label}</Text>
           </UnstyledButton>
         ))}

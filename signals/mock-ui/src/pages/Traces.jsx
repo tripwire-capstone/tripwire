@@ -149,7 +149,7 @@ function TraceList({ params, update, range, now, q, page }) {
             )}
             {rows.map((t) => (
               <Table.Tr key={t.id} onClick={() => update({ trace: String(t.id), event: null, conversation: null })} style={{ cursor: 'pointer' }}
-                bg={String(t.id) === openId ? 'var(--mantine-color-dark-5)' : undefined}>
+                bg={String(t.id) === openId ? 'var(--tw-selected)' : undefined}>
                 {COLUMNS.map((c) => (
                   <Table.Td key={c.key}>
                     <Cell column={c.key} trace={t} now={now} onConversation={showConversation}
@@ -217,7 +217,7 @@ function ConversationList({ params, update, range, now, q, page }) {
             )}
             {rows.map((c) => (
               <Table.Tr key={c.sessionId} onClick={() => update({ conversation: c.sessionId })} style={{ cursor: 'pointer' }}
-                bg={c.sessionId === openId ? 'var(--mantine-color-dark-5)' : undefined}>
+                bg={c.sessionId === openId ? 'var(--tw-selected)' : undefined}>
                 <Table.Td>
                   <Tooltip label={formatTime(c.lastActivity)} withArrow>
                     <Text size="sm" style={{ whiteSpace: 'nowrap' }}>{formatRelative(c.lastActivity, now)}</Text>

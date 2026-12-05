@@ -61,7 +61,7 @@ export const NOTIFICATION_LABEL = { 'new-cluster': 'New cluster', 'critical-even
 // Which cluster gets which color: components/clusterColors.ts. Clusters past the 8 are "Other clusters".
 export const CLUSTER_COLORS = Array.from({ length: 8 }, (_, i) => `var(--tw-cluster-${i + 1})`);
 export const OTHER_CLUSTERS_COLOR = 'var(--tw-cluster-other)';
-export const UNCLUSTERED_COLOR = 'dark.3';
+export const UNCLUSTERED_COLOR = 'var(--tw-quiet)';
 // The i-th series of a chart that isn't about clusters (e.g. Home's per-signal lines).
 export const clusterColor = (i) => CLUSTER_COLORS[i % CLUSTER_COLORS.length];
 // 'violet.7' -> 'var(--mantine-color-violet-7)', for plain CSS (backgrounds, borders).
@@ -74,4 +74,4 @@ export const STATUS_OK_COLOR = 'green';   // Active, Saved, Connected, success n
 export const DATA_COLOR = 'blue.6';        // one-series data: "found an event" bars, sparklines, "signal fired"
 
 // Run outcomes on the Runs chart.
-export const RUN_COLORS = { event: DATA_COLOR, noEvent: 'dark.3', failed: 'red.7' };
+export const RUN_COLORS = { event: DATA_COLOR, noEvent: 'var(--tw-quiet)', failed: 'red.7' };

@@ -182,7 +182,7 @@ export function TraceCountChart({ counts, range, minutes }) {
       <Group justify="space-between" gap="md" mb="xs">
         <Text size="xs" c="dimmed">One bar per {barSize(minutes).replace(/^1 /, '')} · {plural(total, 'trace')}</Text>
         <Group gap="md">
-          <Group gap={4}><Box w={10} h={10} bg="dark.3" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">No signal fired</Text></Group>
+          <Group gap={4}><Box w={10} h={10} bg="var(--tw-quiet)" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">No signal fired</Text></Group>
           <Group gap={4}><Box w={10} h={10} bg={DATA_COLOR} style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">Signal fired</Text></Group>
         </Group>
       </Group>
@@ -193,13 +193,13 @@ export function TraceCountChart({ counts, range, minutes }) {
         <Box h={CHART_H} pos="relative">
           {ticks.map((v, i) => (
             <Box key={v} pos="absolute" left={0} right={0}
-              style={{ top: `${(i / 2) * 100}%`, borderTop: '1px dashed var(--mantine-color-dark-4)' }} />
+              style={{ top: `${(i / 2) * 100}%`, borderTop: '1px dashed var(--mantine-color-default-border)' }} />
           ))}
           <Group gap={n > 40 ? 1 : 3} align="flex-end" h="100%" wrap="nowrap" pos="relative">
             {buckets.map((b, i) => (
               <Stack key={b.start} gap={0} justify="flex-end" h="100%" style={{ flex: 1, minWidth: 0 }}
-                bg={hover === i ? 'dark.5' : undefined} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-                <Box bg="dark.3" h={`${((b.all - b.flagged) / top) * 100}%`} style={{ borderRadius: b.flagged ? '3px 3px 0 0' : 3 }} />
+                bg={hover === i ? 'var(--tw-selected)' : undefined} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                <Box bg="var(--tw-quiet)" h={`${((b.all - b.flagged) / top) * 100}%`} style={{ borderRadius: b.flagged ? '3px 3px 0 0' : 3 }} />
                 <Box bg={DATA_COLOR} h={`${(b.flagged / top) * 100}%`} style={{ borderRadius: b.all === b.flagged ? '3px 3px 0 0' : 0 }} />
               </Stack>
             ))}

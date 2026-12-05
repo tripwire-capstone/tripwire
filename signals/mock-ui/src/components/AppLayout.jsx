@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import {
-  Alert, Anchor, AppShell, Burger, Group, Menu, Text, UnstyledButton, NavLink as MantineNavLink,
+  ActionIcon, Alert, Anchor, AppShell, Burger, Group, Menu, Text, Tooltip, UnstyledButton, NavLink as MantineNavLink,
+  useComputedColorScheme, useMantineColorScheme,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconChevronDown, IconHome,
-  IconLogout, IconMessages, IconPlus, IconRocket, IconSettings, IconUsers,
+  IconLogout, IconMessages, IconMoon, IconPlus, IconRocket, IconSettings, IconSun, IconUsers,
 } from '@tabler/icons-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { canCreateWorkspace, canManage, devLogout, useSettings } from '../api';
@@ -138,6 +139,21 @@ function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
   );
 }
 
+// Light/dark switch in the header. Until it's clicked the app follows the computer's setting; a click
+// picks one, which this browser remembers (and from then on no longer follows the computer).
+function ColorSchemeToggle() {
+  const { setColorScheme } = useMantineColorScheme();
+  const scheme = useComputedColorScheme('dark');
+  const next = scheme === 'dark' ? 'light' : 'dark';
+  return (
+    <Tooltip label={`Switch to ${next} mode`}>
+      <ActionIcon variant="subtle" color="gray" size="lg" onClick={() => setColorScheme(next)} aria-label={`Switch to ${next} mode`}>
+        {scheme === 'dark' ? <IconSun size={ICON_SIZE} stroke={ICON_STROKE} /> : <IconMoon size={ICON_SIZE} stroke={ICON_STROKE} />}
+      </ActionIcon>
+    </Tooltip>
+  );
+}
+
 // The frame around every page of a project: header (product name and project picker), sidebar, and
 // the "not connected yet" banner.
 // Notifications (bell, page, sidebar link) come back with alerts: FEATURES.notifications, HIDDEN_CONTROLS.md.
@@ -160,6 +176,7 @@ export default function AppLayout() {
             <Text c="dimmed">/</Text>
             <ProjectPicker onCreateProject={setCreatingIn} onCreateWorkspace={() => setCreatingWorkspace(true)} />
           </Group>
+          <ColorSchemeToggle />
         </Group>
       </AppShell.Header>
 

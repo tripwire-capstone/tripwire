@@ -163,7 +163,7 @@ function RankedList({ rows }) {
         <UnstyledButton key={r.key} component={Link} to={r.to} aria-label={`${r.label}: ${r.display ?? r.value}`}>
           <Group gap="sm" wrap="nowrap">
             <Box style={{ flex: 1, minWidth: 0, position: 'relative', borderRadius: 'var(--mantine-radius-sm)', overflow: 'hidden' }}>
-              <Box style={{ position: 'absolute', inset: 0, width: `${(r.value / max) * 100}%`, background: 'var(--mantine-color-dark-5)' }} />
+              <Box style={{ position: 'absolute', inset: 0, width: `${(r.value / max) * 100}%`, background: 'var(--tw-selected)' }} />
               <Box px="xs" py={6} style={{ position: 'relative' }}>
                 <Text size="sm" truncate="end">{r.label}</Text>
                 {r.sub && <Text size="xs" c="dimmed" truncate="end">{r.sub}</Text>}
