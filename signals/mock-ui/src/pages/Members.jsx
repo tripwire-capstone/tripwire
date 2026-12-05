@@ -39,7 +39,7 @@ export default function Members() {
     try {
       await promise;
       members.reload();
-      setNotice({ color: 'teal', text: message });
+      setNotice({ color: 'green', text: message });
     } catch (failure) {
       setNotice({ color: 'red', text: failure.message });
     }
@@ -101,7 +101,7 @@ export default function Members() {
         onInvited={(email) => {
           setInviting(false);
           members.reload();
-          setNotice({ color: 'teal', text: `Invited ${email}. AWS emails them a temporary password.` });
+          setNotice({ color: 'green', text: `Invited ${email}. AWS emails them a temporary password.` });
         }} />
       <Modal opened={Boolean(removing)} onClose={() => setRemoving(null)} title="Remove from workspace" centered>
         <Stack gap="md">
@@ -132,7 +132,7 @@ function canChange(member, data) {
 // Only the owner makes or unmakes admins, so only they get the menu.
 function RoleCell({ member, data, onChange }) {
   const editable = data.myRole === 'owner' && canChange(member, data);
-  if (!editable) return <Badge variant="light" color={member.role === 'owner' ? 'orange' : 'gray'}>{member.role}</Badge>;
+  if (!editable) return <Badge variant="light" color="gray">{member.role}</Badge>;
   return (
     <Select size="xs" w={120} value={member.role} allowDeselect={false} aria-label={`Role of ${member.email}`}
       data={[{ value: 'admin', label: 'admin' }, { value: 'member', label: 'member' }]}

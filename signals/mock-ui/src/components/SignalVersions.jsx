@@ -79,11 +79,11 @@ function VersionRow({ version, previous, newest, last, now, open, onToggle }) {
     <Group align="stretch" gap="md" wrap="nowrap">
       {/* The timeline: the version's pill, and a line down to the next one */}
       <Stack align="center" gap={0} w={64} style={{ flexShrink: 0 }}>
-        <Badge variant="dot" color={newest ? 'teal' : 'gray'} size="lg" radius="xl" tt="none" mt={2}
+        <Badge variant="dot" color={newest ? 'ink' : 'gray'} size="lg" radius="xl" tt="none" mt={2}
           style={{ overflow: 'visible' }} styles={{ label: { overflow: 'visible' } }}>
           v{version.number}
         </Badge>
-        {!last && <Box style={{ flex: 1, width: 1, background: cssColor('dark.4') }} />}
+        {!last && <Box style={{ flex: 1, width: 1, background: 'var(--mantine-color-default-border)' }} />}
       </Stack>
       <Stack gap="sm" pb="lg" style={{ flex: 1, minWidth: 0 }}>
         <UnstyledButton onClick={onToggle} aria-expanded={open}>
@@ -139,33 +139,33 @@ function Changes({ version, previous }) {
 }
 
 const BOX = {
-  background: cssColor('dark.6'),
-  border: `1px solid ${cssColor('dark.4')}`,
+  background: 'var(--tw-raised)',
+  border: '1px solid var(--mantine-color-default-border)',
   borderRadius: 'var(--mantine-radius-md)',
 };
 
 const LINE_STYLE = {
-  removed: { background: 'var(--mantine-color-red-light)', color: cssColor('red.4') },
-  added: { background: 'var(--mantine-color-teal-light)', color: cssColor('teal.4') },
+  removed: { background: 'var(--mantine-color-red-light)', color: 'var(--mantine-color-red-light-color)' },
+  added: { background: 'var(--mantine-color-green-light)', color: 'var(--mantine-color-green-light-color)' },
   same: {},
 };
 // The changed words: the line's color, stronger (mixed from the theme's colors, not hard-coded).
 const WORD_STYLE = {
   removed: { background: `color-mix(in srgb, ${cssColor('red.7')} 45%, transparent)`, borderRadius: 2 },
-  added: { background: `color-mix(in srgb, ${cssColor('teal.7')} 45%, transparent)`, borderRadius: 2 },
+  added: { background: `color-mix(in srgb, ${cssColor('green.7')} 45%, transparent)`, borderRadius: 2 },
 };
 
 function DiffTable({ before, after, leftTitle, rightTitle }) {
   const rows = useMemo(() => sideBySide(before, after), [before, after]);
   const [unfolded, setUnfolded] = useState(() => new Set()); // indexes of folds the user opened
   const cell = { padding: '2px 8px', verticalAlign: 'top' };
-  const header = { ...cell, padding: '6px 8px', color: cssColor('dark.2'), borderBottom: `1px solid ${cssColor('dark.4')}` };
+  const header = { ...cell, padding: '6px 8px', color: 'var(--mantine-color-dimmed)', borderBottom: '1px solid var(--mantine-color-default-border)' };
   const half = (side, divider = {}) => (
     <>
-      <td style={{ ...cell, textAlign: 'right', color: cssColor('dark.3'), ...(side ? LINE_STYLE[side.kind] : {}), ...divider }}>
+      <td style={{ ...cell, textAlign: 'right', color: 'var(--mantine-color-dimmed)', ...(side ? LINE_STYLE[side.kind] : {}), ...divider }}>
         {side?.number}
       </td>
-      <td style={{ ...cell, whiteSpace: 'pre-wrap', wordBreak: 'break-word', ...(side ? LINE_STYLE[side.kind] : { background: cssColor('dark.7') }) }}>
+      <td style={{ ...cell, whiteSpace: 'pre-wrap', wordBreak: 'break-word', ...(side ? LINE_STYLE[side.kind] : { background: 'var(--mantine-color-body)' }) }}>
         {side?.parts.map((part, k) => (
           <span key={k} style={part.changed ? WORD_STYLE[side.kind] : undefined}>{part.text}</span>
         ))}
@@ -175,7 +175,7 @@ function DiffTable({ before, after, leftTitle, rightTitle }) {
   const line = (row, key) => (
     <tr key={key}>
       {half(row.left)}
-      {half(row.right, { borderLeft: `1px solid ${cssColor('dark.4')}` })}
+      {half(row.right, { borderLeft: '1px solid var(--mantine-color-default-border)' })}
     </tr>
   );
   return (
@@ -190,7 +190,7 @@ function DiffTable({ before, after, leftTitle, rightTitle }) {
         <thead>
           <tr>
             <th colSpan={2} style={{ ...header, textAlign: 'left', fontWeight: 400 }}>{leftTitle}</th>
-            <th colSpan={2} style={{ ...header, textAlign: 'left', fontWeight: 400, borderLeft: `1px solid ${cssColor('dark.4')}` }}>
+            <th colSpan={2} style={{ ...header, textAlign: 'left', fontWeight: 400, borderLeft: '1px solid var(--mantine-color-default-border)' }}>
               {rightTitle}
             </th>
           </tr>
@@ -204,7 +204,7 @@ function DiffTable({ before, after, leftTitle, rightTitle }) {
                 <td colSpan={4} style={{ ...cell, padding: '4px 8px' }}>
                   <UnstyledButton
                     onClick={() => setUnfolded((s) => new Set(s).add(i))}
-                    style={{ ...MONO, color: cssColor('dark.2'), fontStyle: 'italic' }}
+                    style={{ ...MONO, color: 'var(--mantine-color-dimmed)', fontStyle: 'italic' }}
                   >
                     … {row.count} unchanged lines
                   </UnstyledButton>

@@ -1,0 +1,72 @@
+/* Surfaces and shared colors per color scheme (theme.js has the colors Mantine uses for everything else).
+   Pages and components use these variables (or Mantine's own, like --mantine-color-default-border and
+   --mantine-color-dimmed) instead of dark.N or hex colors, so they work in both modes. */
+
+[data-mantine-color-scheme="dark"] {
+  --tw-page: #141518;      /* page behind cards and tables */
+  --tw-nav: #17181b;       /* header and sidebar */
+  --tw-raised: #26282d;    /* raised boxes: chips, template cards, chat bubbles */
+  --tw-selected: #2e3036;  /* selected or hovered row, current section */
+  --tw-quiet: #6c707a;     /* quiet marks: "no events" and "not in a cluster" bars */
+  --tw-on-accent: #141518; /* text and icons on filled accent controls (near-white) */
+
+  /* Cluster colors (theme.js CLUSTER_COLORS), then "Other clusters". */
+  --tw-cluster-1: #3b82f6; --tw-cluster-2: #ec4899; --tw-cluster-3: #0ea5e9; --tw-cluster-4: #6366f1;
+  --tw-cluster-5: #06a8c6; --tw-cluster-6: #8b5cf6; --tw-cluster-7: #10a89a; --tw-cluster-8: #d946ef;
+  --tw-cluster-other: #94a3b8;
+}
+
+/* Light mode ("Warm paper"): a cream page, cards with thin borders. html:root outranks Mantine's own
+   :root[data-mantine-color-scheme] rules for the variables it also sets. */
+html:root[data-mantine-color-scheme="light"] {
+  --tw-page: #f8f3ec;
+  --tw-nav: #f2ebe1;
+  --tw-raised: #f5eee4;
+  --tw-selected: #ece2d3;
+  --tw-quiet: #b9b0a4;
+  --tw-border: #e5dacb;
+  --tw-on-accent: #ffffff; /* on near-black controls */
+  --mantine-color-body: #fffdf9;
+  --mantine-color-text: #1d1b1f;
+  --mantine-color-dimmed: #6b6258;
+  --mantine-color-placeholder: #8a8076;
+  --mantine-color-default-border: #e5dacb;
+  --mantine-color-default-hover: #f5eee4;
+  /* Mantine's light-mode text shades for these are too pale on cream (yellow warning text was ~2:1). */
+  --mantine-color-red-light-color: #c42b1c;   --mantine-color-red-text: #c42b1c;
+  --mantine-color-yellow-light-color: #7a5200; --mantine-color-yellow-text: #7a5200;
+  --mantine-color-green-light-color: #2b7a3a; --mantine-color-green-text: #2b7a3a;
+  --mantine-color-gray-light-color: #4a4d55;  --mantine-color-gray-text: #4a4d55;
+  --mantine-color-gray-outline: #6b6258;
+
+  --tw-cluster-1: #2563eb; --tw-cluster-2: #db2777; --tw-cluster-3: #0284c7; --tw-cluster-4: #4f46e5;
+  --tw-cluster-5: #0891b2; --tw-cluster-6: #7c3aed; --tw-cluster-7: #0d9488; --tw-cluster-8: #c026d3;
+  --tw-cluster-other: #64748b;
+}
+
+body,
+.mantine-AppShell-main {
+  background: var(--tw-page);
+}
+
+.mantine-AppShell-header,
+.mantine-AppShell-navbar {
+  background: var(--tw-nav);
+}
+
+/* Cards on the page are set apart by their shade, not an outline (dark mode only; drawers and modals
+   keep their borders). An inline border color (e.g. the red "Delete project" box) still wins. */
+[data-mantine-color-scheme="dark"] .mantine-AppShell-main .mantine-Paper-root[data-with-border] {
+  border-color: transparent;
+}
+
+/* On cream the shade difference is too small, so light-mode cards keep a thin border. */
+[data-mantine-color-scheme="light"] .mantine-AppShell-main .mantine-Paper-root[data-with-border] {
+  border-color: var(--tw-border);
+}
+
+/* A switched-on Switch: the thumb sits on the near-white track, so it takes the on-accent color. */
+.mantine-Switch-input:checked + * > .mantine-Switch-thumb {
+  --switch-thumb-bg: var(--tw-on-accent);
+  --switch-thumb-bd: var(--tw-on-accent);
+}

@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import {
-  Alert, Anchor, AppShell, Burger, Group, Menu, Text, Title, UnstyledButton, NavLink as MantineNavLink,
+  ActionIcon, Alert, Anchor, AppShell, Burger, Group, Menu, Text, Tooltip, UnstyledButton, NavLink as MantineNavLink,
+  useComputedColorScheme, useMantineColorScheme,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconChevronDown, IconExternalLink, IconHome,
-  IconLogout, IconMessages, IconPlus, IconRocket, IconSettings, IconTerminal2, IconUsers,
+  IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconChevronDown, IconHome,
+  IconLogout, IconMessages, IconMoon, IconPlus, IconRocket, IconSettings, IconSun, IconUsers,
 } from '@tabler/icons-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { canCreateWorkspace, canManage, devLogout, useSettings } from '../api';
 import { CreateProjectDialog, CreateWorkspaceDialog } from './CreateDialogs';
+import Logo from './Logo';
 import { useCurrentProject } from './Project';
 import { useSession } from './Session';
 import { homeUrl, membersUrl, projectSetupUrl, projectUrl, settingsUrl, tracesUrl, tripwireListUrl } from './links';
-import { devUrl } from './links'; // dev view
 
 const ICON_SIZE = 18;
 const ICON_STROKE = 1.6;
@@ -138,14 +139,18 @@ function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
   );
 }
 
-// Development only: Laminar's own pages for the project, in a new tab. People never use Laminar, so
-// it's hidden behind the real login (the API also leaves the address out there).
-function LaminarLink({ url, session }) {
-  const realLogin = session.data?.auth === 'cognito' && !session.data?.dev;
-  if (!url || realLogin) return null;
+// Light/dark switch in the header. Until it's clicked the app follows the computer's setting; a click
+// picks one, which this browser remembers (and from then on no longer follows the computer).
+function ColorSchemeToggle() {
+  const { setColorScheme } = useMantineColorScheme();
+  const scheme = useComputedColorScheme('dark');
+  const next = scheme === 'dark' ? 'light' : 'dark';
   return (
-    <MantineNavLink component="a" href={url} target="_blank" rel="noreferrer"
-      label="Laminar's free tier features" leftSection={<IconExternalLink size={ICON_SIZE} stroke={ICON_STROKE} />} />
+    <Tooltip label={`Switch to ${next} mode`}>
+      <ActionIcon variant="subtle" color="gray" size="lg" onClick={() => setColorScheme(next)} aria-label={`Switch to ${next} mode`}>
+        {scheme === 'dark' ? <IconSun size={ICON_SIZE} stroke={ICON_STROKE} /> : <IconMoon size={ICON_SIZE} stroke={ICON_STROKE} />}
+      </ActionIcon>
+    </Tooltip>
   );
 }
 
@@ -162,29 +167,29 @@ export default function AppLayout() {
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
 
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
+    <AppShell header={{ height: 60 }} navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between">
           <Group gap="sm">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
-            <Title order={4}>Tripwire</Title>
+            <Link to={homeUrl()} aria-label="Tripwire home"><Logo height={44} /></Link>
             <Text c="dimmed">/</Text>
             <ProjectPicker onCreateProject={setCreatingIn} onCreateWorkspace={() => setCreatingWorkspace(true)} />
           </Group>
+          <ColorSchemeToggle />
         </Group>
       </AppShell.Header>
 
       <AppShell.Navbar p="sm">
         <SidebarLink to={homeUrl()} label="Home" icon={IconHome} end onClick={close} />
-        <SidebarLink to={tracesUrl()} label="Traces" icon={IconMessages} onClick={close} />
         <SidebarLink to={tripwireListUrl()} label="Signals" icon={IconBroadcast} onClick={close} />
+        <SidebarLink to={tracesUrl()} label="Traces" icon={IconMessages} onClick={close} />
         {/* Members needs logins, which exist only on AWS */}
         {loggedIn && <SidebarLink to={membersUrl()} label="Members" icon={IconUsers} onClick={close} />}
         {/* Settings sits at the bottom, as in Laminar's sidebar */}
-        <div style={{ marginTop: 'auto' }}><LaminarLink url={settings.data?.laminar.projectUrl} session={session} /></div>
+        <div style={{ marginTop: 'auto' }} />
         <SidebarLink to={settingsUrl()} label="Settings" icon={IconSettings} onClick={close} />
-        {/* dev view: a dim link at the bottom of the sidebar, for the team. Remove with pages/Dev.jsx. */}
-        <SidebarLink to={devUrl()} label="Developer" icon={IconTerminal2} dimmed onClick={close} />
+        {/* The Developer page has no link: open it at <project>/dev (devUrl in links.js). */}
       </AppShell.Navbar>
 
       <AppShell.Main>

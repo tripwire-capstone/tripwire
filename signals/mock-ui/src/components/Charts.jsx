@@ -5,10 +5,11 @@ import { Anchor, Box, Paper, Text, Group, Stack, ColorSwatch, Tooltip, UnstyledB
 import { AreaChart, BarChart, LineChart, Sparkline } from '@mantine/charts';
 import { formatTime, plural, toDate } from './format';
 import { bucketIndex, makeBuckets } from './timeRange';
+import { DATA_COLOR } from '../theme';
 
 // Small trend line for tables and cards. `data` is a list of numbers (one per day).
 export function ActivitySparkline({ data, w = 100, h = 28 }) {
-  return <Sparkline w={w} h={h} data={data} curveType="monotone" color="teal" fillOpacity={0.15} />;
+  return <Sparkline w={w} h={h} data={data} curveType="monotone" color={DATA_COLOR} fillOpacity={0.15} />;
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -20,14 +21,19 @@ function tickLabel(iso, minutes, i, compact = false) {
   // Labels are on the local clock (buckets start on local hours and local midnight).
   const local = toDate(iso);
   const [mo, d, hh, mm, dow] = [local.getMonth() + 1, local.getDate(), local.getHours(), local.getMinutes(), local.getDay()];
-  if (minutes >= 1440) return i % (compact ? 14 : 7) === 0 ? `${MONTHS[mo - 1]} ${String(d).padStart(2, '0')}` : '';
-  if (minutes >= 360) return hh === 0 ? `${WEEKDAYS[dow]} ${d}` : '';
+  // Day bars: a date every 7 bars (weekly); 2-day and week bars: every 4 bars. Narrow charts: half as many.
+  if (minutes >= 1440) {
+    const every = (minutes === 1440 ? 7 : 4) * (compact ? 2 : 1);
+    return i % every === 0 ? `${MONTHS[mo - 1]} ${String(d).padStart(2, '0')}` : '';
+  }
+  // 6- and 12-hour bars (custom ranges of 2-3 weeks): each day; narrow charts every other day.
+  if (minutes >= 360) return hh === 0 && (!compact || d % 2 === 1) ? `${WEEKDAYS[dow]} ${d}` : '';
   if (minutes >= 60) {
     if (hh === 0 && mm === 0) return `${WEEKDAYS[dow]} ${d}`;
     return !compact && hh === 12 && mm === 0 ? '12 PM' : '';
   }
-  // Short ranges: a label every hour (or every 15 minutes for 1-minute bars).
-  const every = (minutes <= 1 ? 15 : 60) * (compact ? 2 : 1);
+  // Short ranges: about 4-8 labels: every 15 min (2-min bars), 30 min (5-min), hour (10-min), 3 hours (30-min).
+  const every = (minutes <= 2 ? 15 : minutes <= 5 ? 30 : minutes <= 10 ? 60 : 180) * (compact ? 2 : 1);
   if ((hh * 60 + mm) % every !== 0) return '';
   if (hh === 0 && mm === 0) return `${WEEKDAYS[dow]} ${d}`;
   const h12 = hh % 12 || 12;
@@ -46,8 +52,8 @@ export function TimeBarChart({ data, series, minutes, markers = [], h = 200 }) {
   return (
     <BarChart h={h} data={data} dataKey="bucket" type="stacked" series={series} gridAxis="x" withLegend={false}
       barProps={{ maxBarSize: 24 }}
-      xAxisProps={{ interval: 0, tickLine: false, tickFormatter: (v) => labelOf[v] ?? '', tick: { fontSize: 12, fill: 'var(--mantine-color-dimmed)' } }}
-      yAxisProps={{ allowDecimals: false, tick: { fontSize: 12, fill: 'var(--mantine-color-dimmed)' } }}
+      xAxisProps={{ interval: 0, tickLine: false, tickFormatter: (v) => labelOf[v] ?? '', tick: { fontSize: 13, fill: 'var(--mantine-color-dimmed)' } }}
+      yAxisProps={{ allowDecimals: false, tick: { fontSize: 13, fill: 'var(--mantine-color-dimmed)' } }}
       referenceLines={spacedMarkers(markers, data).map((m) => ({ x: m.at, label: m.label ? `▼ ${m.label}` : undefined, color: 'gray.6', labelPosition: 'insideTopLeft' }))}
       tooltipProps={{ content: ({ label, payload }) => <BucketTooltip label={label} payload={payload} series={series} /> }} />
   );
@@ -60,8 +66,8 @@ export function TimeLineChart({ data, series, minutes, h = 180 }) {
   return (
     <LineChart h={h} data={data} dataKey="bucket" series={series} gridAxis="x" withLegend={false} withDots={false}
       curveType="linear" strokeWidth={1.5}
-      xAxisProps={{ interval: 0, tickLine: false, tickFormatter: (v) => labelOf[v] ?? '', tick: { fontSize: 12, fill: 'var(--mantine-color-dimmed)' } }}
-      yAxisProps={{ allowDecimals: false, tick: { fontSize: 12, fill: 'var(--mantine-color-dimmed)' } }}
+      xAxisProps={{ interval: 0, tickLine: false, tickFormatter: (v) => labelOf[v] ?? '', tick: { fontSize: 13, fill: 'var(--mantine-color-dimmed)' } }}
+      yAxisProps={{ allowDecimals: false, tick: { fontSize: 13, fill: 'var(--mantine-color-dimmed)' } }}
       tooltipProps={{ content: ({ label, payload }) => <BucketTooltip label={label} payload={payload} series={series} /> }} />
   );
 }
@@ -176,8 +182,8 @@ export function TraceCountChart({ counts, range, minutes }) {
       <Group justify="space-between" gap="md" mb="xs">
         <Text size="xs" c="dimmed">One bar per {barSize(minutes).replace(/^1 /, '')} · {plural(total, 'trace')}</Text>
         <Group gap="md">
-          <Group gap={4}><Box w={10} h={10} bg="dark.3" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">No events</Text></Group>
-          <Group gap={4}><Box w={10} h={10} bg="red.7" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">With problems</Text></Group>
+          <Group gap={4}><Box w={10} h={10} bg="var(--tw-quiet)" style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">No signal fired</Text></Group>
+          <Group gap={4}><Box w={10} h={10} bg={DATA_COLOR} style={{ borderRadius: 2 }} /><Text size="xs" c="dimmed">Signal fired</Text></Group>
         </Group>
       </Group>
       <Box style={{ display: 'grid', gridTemplateColumns: '28px 1fr', columnGap: 8 }}>
@@ -187,14 +193,14 @@ export function TraceCountChart({ counts, range, minutes }) {
         <Box h={CHART_H} pos="relative">
           {ticks.map((v, i) => (
             <Box key={v} pos="absolute" left={0} right={0}
-              style={{ top: `${(i / 2) * 100}%`, borderTop: '1px dashed var(--mantine-color-dark-4)' }} />
+              style={{ top: `${(i / 2) * 100}%`, borderTop: '1px dashed var(--mantine-color-default-border)' }} />
           ))}
           <Group gap={n > 40 ? 1 : 3} align="flex-end" h="100%" wrap="nowrap" pos="relative">
             {buckets.map((b, i) => (
               <Stack key={b.start} gap={0} justify="flex-end" h="100%" style={{ flex: 1, minWidth: 0 }}
-                bg={hover === i ? 'dark.5' : undefined} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-                <Box bg="dark.3" h={`${((b.all - b.flagged) / top) * 100}%`} style={{ borderRadius: b.flagged ? '3px 3px 0 0' : 3 }} />
-                <Box bg="red.7" h={`${(b.flagged / top) * 100}%`} style={{ borderRadius: b.all === b.flagged ? '3px 3px 0 0' : 0 }} />
+                bg={hover === i ? 'var(--tw-selected)' : undefined} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+                <Box bg="var(--tw-quiet)" h={`${((b.all - b.flagged) / top) * 100}%`} style={{ borderRadius: b.flagged ? '3px 3px 0 0' : 3 }} />
+                <Box bg={DATA_COLOR} h={`${(b.flagged / top) * 100}%`} style={{ borderRadius: b.all === b.flagged ? '3px 3px 0 0' : 0 }} />
               </Stack>
             ))}
           </Group>
@@ -203,7 +209,7 @@ export function TraceCountChart({ counts, range, minutes }) {
               style={{ top: 8, left: `min(calc(${((hover + 0.5) / n) * 100}% + 12px), calc(100% - 210px))`, width: 200, pointerEvents: 'none', zIndex: 2 }}>
               <Text size="sm" fw={700}>{minutes >= 1440 ? dayOf(hovered.start) : `${dayOf(hovered.start)}, ${timeOf(hovered.start)}`}</Text>
               <Text size="sm">{plural(hovered.all, 'trace')}</Text>
-              <Text size="xs" c="red.4">{hovered.flagged} with problems</Text>
+              <Text size="xs" c="dimmed">{plural(hovered.flagged, 'trace')} where a signal fired</Text>
             </Paper>
           )}
         </Box>

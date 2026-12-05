@@ -40,7 +40,10 @@ Before touching a signals page or `src/api/`, also read `SIGNALS_API.md` (how th
 - Words: "Tripwire" is only the product name in the header. Everywhere else in the UI: **signal** (a detector),
   **event** or **signal event** (one turn where it fired), **cluster** (a group of similar events).
   Code names (`tripwire*` helpers, `tripwireId`, file names) stay as they are for now; only UI text and routes say signal.
-- Dark mode only. Don't add new npm packages without asking.
+- Light and dark mode (the header toggle; it follows the computer's setting until clicked). No `dark.N`, hex or
+  other fixed colors in pages or components: use theme colors (`theme.js`), Mantine's own variables
+  (`--mantine-color-dimmed`, `--mantine-color-default-border`, `--mantine-color-body`) or the ones in `src/theme.css`
+  (`--tw-raised`, `--tw-selected`, `--tw-quiet`), and check both modes. Don't add new npm packages without asking.
 - Run `npm run build` before saying a page is done; it must build without errors.
 - **TypeScript (moving over one file at a time).** `npm run build` type-checks `.ts`/`.tsx` files first
   (`tsc --noEmit`); `.js`/`.jsx` files aren't checked yet. Write new files as `.ts`/`.tsx`.

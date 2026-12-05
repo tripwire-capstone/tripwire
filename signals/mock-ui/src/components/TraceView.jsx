@@ -22,7 +22,7 @@ function Label({ children }) {
 
 const ICON = { size: 18, stroke: 1.6 };
 const SPAN_COLOR = { Trace: 'gray', LLM: 'violet', Tool: 'cyan', Step: 'gray' };
-const SPAN_BAR = { Trace: 'dark.3', LLM: 'violet.7', Tool: 'cyan.7', Step: 'dark.3' };
+const SPAN_BAR = { Trace: 'var(--tw-quiet)', LLM: 'violet.7', Tool: 'cyan.7', Step: 'var(--tw-quiet)' };
 const TRACE_VIEWS = [{ value: 'transcript', label: 'Transcript' }, { value: 'steps', label: 'Steps' }];
 const seconds = (n) => `${n.toFixed(1)} s`;
 
@@ -74,7 +74,7 @@ function TraceSummary({ totals, spans }) {
     <Group justify="space-between">
       <Text size="xs" c="dimmed">{parts.join(' · ')}</Text>
       <Group gap="sm">
-        {totals.errors > 0 && <Group gap={4}><Failed /><Text size="xs" c="red.4">{plural(totals.errors, 'error')}</Text></Group>}
+        {totals.errors > 0 && <Group gap={4}><Failed /><Text size="xs" c="red">{plural(totals.errors, 'error')}</Text></Group>}
         <Group gap={4}><Flag /><Text size="xs" c="dimmed">Evidence</Text></Group>
       </Group>
     </Group>
@@ -108,7 +108,7 @@ function TranscriptView({ chat }) {
                 <Bubble muted>{turn.assistant}</Bubble>
               </Stack>
             ))}
-            <Divider label={<Text size="xs" c="teal.4">This trace · judged by the signal</Text>} labelPosition="center" />
+            <Divider label={<Text size="xs" fw={600}>This trace · judged by the signal</Text>} labelPosition="center" />
           </Stack>
         )}
         <Bubble user flagged={chat.userFlagged}>{chat.user}</Bubble>
@@ -252,14 +252,14 @@ function Markdown({ text }) {
 function Bubble({ user = false, flagged = false, muted = false, children }) {
   return (
     <Group justify={user ? 'flex-end' : 'flex-start'} align="flex-start" gap={6} wrap="nowrap">
-      {!user && <IconRobot {...ICON} color={cssColor('dark.2')} style={{ flexShrink: 0, marginTop: 6 }} />}
-      <Box px="sm" py={8} maw="80%" bg={user ? 'teal.9' : 'dark.5'}
+      {!user && <IconRobot {...ICON} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0, marginTop: 6 }} />}
+      <Box px="sm" py={8} maw="80%" bg={user ? 'var(--mantine-color-blue-light)' : 'var(--tw-raised)'}
         style={{ borderRadius: 'var(--mantine-radius-lg)', opacity: muted ? 0.6 : 1,
           border: `1px solid ${flagged ? cssColor('red.6') : 'transparent'}` }}>
         <Markdown text={children} />
-        {flagged && <Group gap={4} mt={4}><Flag /><Text size="xs" c="red.4">Evidence</Text></Group>}
+        {flagged && <Group gap={4} mt={4}><Flag /><Text size="xs" c="red">Evidence</Text></Group>}
       </Box>
-      {user && <IconUser {...ICON} color={cssColor('dark.2')} style={{ flexShrink: 0, marginTop: 6 }} />}
+      {user && <IconUser {...ICON} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0, marginTop: 6 }} />}
     </Group>
   );
 }
@@ -272,7 +272,7 @@ function ToolCard({ tool }) {
         <Group gap={6} wrap="nowrap">
           {open ? <IconChevronDown {...ICON} /> : <IconChevronRight {...ICON} />}
           <IconTool {...ICON} color={cssColor('cyan.5')} />
-          <Text size="xs" ff="monospace" c={tool.failed ? 'red.4' : undefined}>{tool.name}</Text>
+          <Text size="xs" ff="monospace" c={tool.failed ? 'red' : undefined}>{tool.name}</Text>
           {tool.failed && <Failed />}
           {tool.flagged && <Flag />}
           <Text size="xs" c="dimmed">{seconds(tool.seconds)}</Text>
@@ -282,7 +282,7 @@ function ToolCard({ tool }) {
         <Stack gap={4} mt={6}>
           <Code block style={{ whiteSpace: 'pre-wrap' }}>{tool.args || '(no arguments)'}</Code>
           {tool.failed
-            ? <Code block c="red.4" style={{ whiteSpace: 'pre-wrap' }}>{tool.error || 'The call failed.'}</Code>
+            ? <Code block c="red" style={{ whiteSpace: 'pre-wrap' }}>{tool.error || 'The call failed.'}</Code>
             : <Code block style={{ whiteSpace: 'pre-wrap' }}>→ {tool.result ?? '(no result)'}</Code>}
         </Stack>
       </Collapse>
@@ -310,16 +310,16 @@ function SpanRow({ span, total, selected, onClick }) {
   const width = total ? Math.max(((span.end - span.start) / total) * 100, 2) : 100;
   return (
     <UnstyledButton onClick={onClick} px="sm" py={6} w="100%"
-      style={{ background: selected ? 'var(--mantine-color-teal-light)' : failed ? 'var(--mantine-color-red-light)' : undefined,
+      style={{ background: selected ? 'var(--mantine-primary-color-light)' : failed ? 'var(--mantine-color-red-light)' : undefined,
         display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 7.5rem 6rem', gap: 'var(--mantine-spacing-sm)',
-        alignItems: 'center', borderTop: `1px solid ${cssColor('dark.4')}` }}>
+        alignItems: 'center', borderTop: '1px solid var(--mantine-color-default-border)' }}>
       <Group gap={6} wrap="nowrap" pl={span.depth * 16} style={{ minWidth: 0 }}>
         <Badge size="xs" variant="light" color={SPAN_COLOR[span.type]}>{span.type}</Badge>
-        <Text size="xs" ff="monospace" truncate c={failed ? 'red.4' : undefined}>{span.model || span.name}</Text>
+        <Text size="xs" ff="monospace" truncate c={failed ? 'red' : undefined}>{span.model || span.name}</Text>
         {failed && <Failed />}
         {span.evidence && <Flag />}
       </Group>
-      <Box h={6} bg="dark.5" style={{ position: 'relative', borderRadius: 'var(--mantine-radius-xs)' }}>
+      <Box h={6} bg="var(--tw-selected)" style={{ position: 'relative', borderRadius: 'var(--mantine-radius-xs)' }}>
         <Box h={6} bg={failed ? 'red.7' : SPAN_BAR[span.type]}
           style={{ position: 'absolute', left: `${left}%`, width: `${width}%`, borderRadius: 'var(--mantine-radius-xs)' }} />
       </Box>
@@ -402,7 +402,7 @@ function SpanDetail({ span }) {
         {facts.map(([k, v]) => (
           <Box key={k}>
             <Text size="xs" c="dimmed">{k}</Text>
-            <Text size="sm" c={k === 'Status' && failed ? 'red.4' : undefined}>{v}</Text>
+            <Text size="sm" c={k === 'Status' && failed ? 'red' : undefined}>{v}</Text>
           </Box>
         ))}
       </Group>

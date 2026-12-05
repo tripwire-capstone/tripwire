@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { notifications } from '@mantine/notifications';
 import { useDebouncedValue } from '@mantine/hooks';
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Anchor, Badge, Breadcrumbs, Button, Checkbox, CloseButton, Group, Kbd, Menu, Pagination, Paper,
+  Alert, Anchor, Badge, Box, Button, Checkbox, CloseButton, Group, Kbd, Menu, Pagination, Paper,
   SegmentedControl, Stack, Table, Text, TextInput, Title, Tooltip, UnstyledButton,
 } from '@mantine/core';
 import {
@@ -20,8 +20,9 @@ import SignalVersions from '../components/SignalVersions';
 import { useOpenAIKeyGate } from '../components/OpenAIKeyGate';
 import { formatTime, formatRelative, formatCost, shortId, plural } from '../components/format';
 import { tripwireListUrl } from '../components/links';
-import { rangeFromParams, bucketMinutesFor, makeBuckets, bucketIndex, shortLabel } from '../components/timeRange';
-import { clusterColor, cssColor, UNCLUSTERED_COLOR, RUN_COLORS, CLUSTER_COLORS } from '../theme';
+import { rangeFromParams, bucketMinutesFor, makeBuckets, bucketIndex, shortLabel, addHours } from '../components/timeRange';
+import { clusterColorSlots, COLOR_WINDOW_DAYS } from '../components/clusterColors';
+import { CLUSTER_COLORS, OTHER_CLUSTERS_COLOR, UNCLUSTERED_COLOR, RUN_COLORS } from '../theme';
 
 // A signal's page, modeled on Laminar's Signal page: Events, Runs and Settings tabs with a time range.
 // Address: /signals/<id>?tab=&event=&pastHours=&pageNumber=&severity=...
@@ -32,7 +33,6 @@ const PAGE_SIZE = 25;
 const DEFAULT_HOURS = 72; // a signal's page opens on the past 3 days
 const SEVERITIES = ['critical', 'warning', 'info'];
 const SEARCH_PAUSE_MS = 300; // search runs after a short pause in typing, not on every keystroke
-const OTHER_CLUSTERS_COLOR = 'gray.6';
 
 // "Now" in the pages' time format (UTC, no zone). Read once, and again when Refresh is clicked.
 const currentTime = () => new Date().toISOString().slice(0, 19);
@@ -98,7 +98,7 @@ export default function TripwireDetail() {
   // A popup, since the Save button is at the bottom of a long form and this page's notice is at the top.
   function saved(signal) {
     notifications.show({
-      color: 'teal',
+      color: 'green',
       message: signal.versionNumber === tripwire.versionNumber
         ? `Saved. Nothing in the definition changed, so ${signal.name} stays on version ${signal.versionNumber}.`
         : `Saved: ${signal.name} is now on version ${signal.versionNumber}.`,
@@ -110,23 +110,15 @@ export default function TripwireDetail() {
   return (
     <Stack gap="md">
       {backTo && <Anchor component={Link} to={backTo} size="sm">← Back to Traces</Anchor>}
-      <Stack gap={4}>
-        <Group justify="space-between">
-          <Group gap="xs" align="baseline">
-            <Breadcrumbs separator="/">
-              <Anchor component={Link} to={tripwireListUrl()} c="dimmed" size="lg">Signals</Anchor>
-              <Title order={3}>{tripwire.name}</Title>
-            </Breadcrumbs>
-            <KindBadge kind={tripwire.kind} />
-            <StatusBadge status={tripwire.status} />
-          </Group>
+      <PageHeader crumbs={[{ label: 'Signals', to: tripwireListUrl() }]} title={tripwire.name}
+        badges={<><KindBadge kind={tripwire.kind} /><StatusBadge status={tripwire.status} /></>}
+        actions={(
           <Button variant="light" color="gray" size="xs" loading={toggling} onClick={toggleActive}>
             {tripwire.status === 'active' ? 'Turn off' : 'Turn on'}
           </Button>
-        </Group>
-        {/* The judge model: worth noticing, not a headline (changed in Settings → General). */}
-        <Text size="xs" c="dimmed">Model <Text span inherit ff="monospace">{tripwire.model}</Text></Text>
-      </Stack>
+        )}
+        // The judge model: worth noticing, not a headline (changed in Settings → General).
+        below={<Text size="xs" c="dimmed" mt={4}>Model <Text span inherit ff="monospace">{tripwire.model}</Text></Text>} />
       {notice && <Text role="status" size="sm" c="dimmed">{notice}</Text>}
 
       <Group gap="sm">
@@ -163,11 +155,14 @@ function LoadError({ error }) {
 
 // ---------------------------------------------------------------- Events tab
 
-// Colors by rank: the top clusters (most events in the range) get their own color, the rest share
-// "Other clusters", events in no cluster are gray. The strip and the chart use the same function.
-function clusterColors(clusters) {
-  const top = new Map(clusters.slice(0, CLUSTER_COLORS.length).map((c, i) => [c.id, clusterColor(i)]));
-  return (clusterId) => (clusterId == null ? UNCLUSTERED_COLOR : top.get(clusterId) ?? OTHER_CLUSTERS_COLOR);
+// A cluster's color, the same in the strip, the chart and the "+N more" menu, and the same whatever the
+// time range (clusterColors.ts says who gets one). Clusters without one are "Other clusters".
+function clusterColors(slots) {
+  const colorOf = (clusterId) => {
+    if (clusterId == null) return UNCLUSTERED_COLOR;
+    return slots.has(clusterId) ? CLUSTER_COLORS[slots.get(clusterId)] : OTHER_CLUSTERS_COLOR;
+  };
+  return { colorOf, colored: (clusterId) => slots.has(clusterId) };
 }
 
 function EventsTab({ tripwire, params, update, now, onRefresh }) {
@@ -180,7 +175,13 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
 
   const clustersQuery = useClusters(tripwire.id, range);
   const clusterData = clustersQuery.data ?? { events: 0, clusteredEvents: 0, clusters: [] };
-  const colorOf = clusterColors(clusterData.clusters);
+  // Who gets a color comes from the last 30 days, not the range on screen (one extra request, refreshed
+  // with "now"). The strip waits for it, so it never shows uncolored pills that then turn colored.
+  const colorWindow = useMemo(() => ({ start: addHours(now, -24 * COLOR_WINDOW_DAYS), end: now }), [now]);
+  const windowQuery = useClusters(tripwire.id, colorWindow);
+  const { colorOf, colored } = useMemo(
+    () => clusterColors(clusterColorSlots(windowQuery.data?.clusters ?? [], CLUSTER_COLORS.length)),
+    [windowQuery.data]);
 
   // Table: one page from the database, with every filter applied there.
   const { data, error, loading } = useEvents(tripwire.id, range, {
@@ -196,9 +197,10 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
   const markers = useVersionMarkers(tripwire.id, buckets);
   const keyOf = (id) => {
     if (id == null) return 'none';
-    return clusterData.clusters.slice(0, CLUSTER_COLORS.length).some((c) => c.id === id) ? `c${id}` : 'other';
+    return colored(id) ? `c${id}` : 'other';
   };
-  const named = clusterData.clusters.slice(0, CLUSTER_COLORS.length)
+  // Stacked biggest first (the API lists clusters by events in the range), then the rest, then no cluster.
+  const named = clusterData.clusters.filter((c) => colored(c.id))
     .map((c) => ({ name: `c${c.id}`, label: c.name, color: colorOf(c.id) }));
   const series = clusterId != null
     ? [{ name: 'selected', label: clusterData.clusters.find((c) => c.id === clusterId)?.name ?? 'Cluster', color: colorOf(clusterId) }]
@@ -238,15 +240,17 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
   return (
     <Stack gap="sm">
       <Stack gap={4}>
-        <ClusterStrip clusters={clusterData.clusters} colorOf={colorOf} selectedId={clusterId}
+        {windowQuery.data || windowQuery.error ? (
+        <ClusterStrip clusters={clusterData.clusters} colorOf={colorOf} colored={colored} selectedId={clusterId}
           onSelect={(c) => update({ cluster: c.id === clusterId ? null : String(c.id), event: null })} />
+        ) : <Text size="sm" c="dimmed">Loading clusters…</Text>}
         {clusterData.events > 0 && (
           <Text size="xs" c="dimmed">
             {clusterData.clusteredEvents.toLocaleString()} of {plural(clusterData.events, 'event')} in this range {clusterData.clusteredEvents === 1 ? 'is' : 'are'} in a cluster
           </Text>
         )}
       </Stack>
-      <LoadError error={error ?? counts.error ?? clustersQuery.error} />
+      <LoadError error={error ?? counts.error ?? clustersQuery.error ?? windowQuery.error} />
 
       <Paper withBorder p="md">
         <TimeBarChart data={rows} series={series} minutes={minutes} markers={markers} h={190} />
@@ -274,7 +278,7 @@ function EventsTab({ tripwire, params, update, now, onRefresh }) {
             )}
             {pageRows.map((e) => (
               <Table.Tr key={e.id} onClick={() => update({ event: String(e.id), pageNumber: String(page) })} style={{ cursor: 'pointer' }}
-                bg={String(e.id) === openEventId ? 'var(--mantine-color-dark-5)' : undefined}>
+                bg={String(e.id) === openEventId ? 'var(--tw-selected)' : undefined}>
                 {columns.map((c) => <Table.Td key={c.key} style={c.payload ? { maxWidth: 460 } : undefined}>{eventCell(c, e, now)}</Table.Td>)}
               </Table.Tr>
             ))}
@@ -316,27 +320,60 @@ function eventCell(column, e, now) {
   }
 }
 
-// Colored bars, one per cluster with events in the range, sized by its share of the clustered events
-// (Laminar's cluster strip). Events in no cluster aren't in the strip; the caption below it counts them.
-// Clicking a cluster filters the chart and table to it; clicking it again clears the filter.
-function ClusterStrip({ clusters, colorOf, selectedId, onSelect }) {
+// One pill per colored cluster with events in the range, sized by its share of those events (Laminar's
+// cluster strip); the other clusters fold into a "+N more" menu. Events in no cluster aren't in the strip;
+// the caption below it counts them. Clicking a cluster (pill or menu row) filters the chart and table to it;
+// clicking it again clears the filter. A selected cluster from the menu also gets a pill, so the filter
+// always shows.
+function ClusterStrip({ clusters, colorOf, colored, selectedId, onSelect }) {
   if (clusters.length === 0) {
     return <Text size="sm" c="dimmed">No clusters in this time range.</Text>;
   }
+  const pills = clusters.filter((c) => colored(c.id) || c.id === selectedId);
+  const rest = clusters.filter((c) => !pills.includes(c));
+  const dot = (c) => <Box w={8} h={8} style={{ borderRadius: 8, background: colorOf(c.id), flexShrink: 0 }} />;
   return (
     <Group gap={6} wrap="nowrap" style={{ overflow: 'hidden' }}>
-      {clusters.map((c) => (
-        <Tooltip key={c.id} label={`${c.name} · ${plural(c.count, 'event')}`} withArrow>
-          <UnstyledButton onClick={() => onSelect(c)} aria-pressed={selectedId === c.id}
-            style={{
-              flex: `${c.count} 1 0`, minWidth: 48, padding: '3px 10px', borderRadius: 'var(--mantine-radius-xl)',
-              background: cssColor(colorOf(c.id)), opacity: selectedId != null && selectedId !== c.id ? 0.45 : 1,
-              outline: selectedId === c.id ? '2px solid var(--mantine-color-gray-3)' : 'none',
-            }}>
-            <Text size="sm" c="white" truncate="end">{c.name}</Text>
-          </UnstyledButton>
-        </Tooltip>
-      ))}
+      {pills.map((c) => {
+        const on = selectedId === c.id;
+        const color = colorOf(c.id);
+        return (
+          <Tooltip key={c.id} label={`${c.name} · ${plural(c.count, 'event')}`} withArrow openDelay={150}>
+            <UnstyledButton onClick={() => onSelect(c)} aria-pressed={on}
+              style={{
+                flex: `${c.count} 1 0`, minWidth: 90, padding: '5px 10px', borderRadius: 'var(--mantine-radius-md)',
+                // Tinted, with a solid dot, so the name reads in the normal text color on any cluster color.
+                background: `color-mix(in srgb, ${color} ${on ? 32 : 18}%, transparent)`,
+                boxShadow: on ? `inset 0 0 0 1.5px ${color}` : 'none',
+                opacity: selectedId != null && !on ? 0.5 : 1,
+              }}>
+              <Group gap={6} wrap="nowrap">
+                {dot(c)}
+                <Text size="sm" fw={500} truncate="end">{c.name}</Text>
+                <Text size="xs" c="dimmed" style={{ flexShrink: 0, marginLeft: 'auto' }}>{c.count}</Text>
+              </Group>
+            </UnstyledButton>
+          </Tooltip>
+        );
+      })}
+      {rest.length > 0 && (
+        <Menu position="bottom-end" width={360} withinPortal>
+          <Menu.Target>
+            <UnstyledButton px={12} py={5} style={{ flexShrink: 0, borderRadius: 'var(--mantine-radius-md)', background: 'var(--tw-raised)' }}>
+              <Text size="sm" fw={500}>+{rest.length} more</Text>
+            </UnstyledButton>
+          </Menu.Target>
+          <Menu.Dropdown mah={360} style={{ overflowY: 'auto' }}>
+            <Menu.Label>Other clusters in this range</Menu.Label>
+            {rest.map((c) => (
+              <Menu.Item key={c.id} onClick={() => onSelect(c)} leftSection={dot(c)}
+                rightSection={<Text size="xs" c="dimmed">{c.count}</Text>}>
+                <Text size="sm" lineClamp={2}>{c.name}</Text>
+              </Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
+      )}
     </Group>
   );
 }
@@ -421,7 +458,7 @@ function RunsTab({ tripwire, params, update, now, onRefresh }) {
 function runCell(column, r) {
   switch (column.key) {
     case 'status':
-      if (r.status === 'failed') return <Tooltip label={r.error ?? 'Failed'} multiline w={320}><Text size="sm" c="red.5">✕ Failed</Text></Tooltip>;
+      if (r.status === 'failed') return <Tooltip label={r.error ?? 'Failed'} multiline w={320}><Text size="sm" c="red">✕ Failed</Text></Tooltip>;
       if (r.status === 'completed') return <Text size="sm" c="dimmed">✓ Completed</Text>;
       return <Text size="sm" c="dimmed">⋯ {r.status === 'running' ? 'Running' : 'Pending'}</Text>;
     case 'source': return <Text size="sm">{r.source === 'backfill' ? 'Backfill' : 'Trigger'}</Text>;
@@ -457,7 +494,7 @@ function SettingsTab({ tripwire, params, update, onSaved }) {
       <Stack gap={2} w={180} style={{ flexShrink: 0 }}>
         {SECTIONS.map((x) => (
           <UnstyledButton key={x.id} onClick={() => update({ section: x.id === 'general' ? null : x.id })} px="sm" py={6}
-            style={{ borderRadius: 'var(--mantine-radius-md)', background: x.id === section.id ? 'var(--mantine-color-dark-5)' : undefined }}>
+            style={{ borderRadius: 'var(--mantine-radius-md)', background: x.id === section.id ? 'var(--tw-selected)' : undefined }}>
             <Text size="sm" fw={x.id === section.id ? 600 : 400}>{x.label}</Text>
           </UnstyledButton>
         ))}

@@ -43,9 +43,9 @@ export default function TimeRangePicker({ defaultHours, now }) {
     <Popover opened={opened} onChange={(o) => (o ? setOpened(true) : close())} position="bottom-start" width={280} shadow="md">
       <Popover.Target>
         <UnstyledButton onClick={() => (opened ? close() : setOpened(true))}
-          style={{ border: '1px solid var(--mantine-color-dark-4)', borderRadius: 'var(--mantine-radius-md)', padding: '4px 10px' }}>
+          style={{ border: '1px solid var(--mantine-color-default-border)', borderRadius: 'var(--mantine-radius-md)', padding: '4px 10px' }}>
           <Group gap="xs" wrap="nowrap">
-            <Badge variant="filled" color="dark.4" radius="sm">{range.label}</Badge>
+            <Badge variant="light" color="gray" radius="sm">{range.label}</Badge>
             <Text size="sm" c="dimmed" style={{ whiteSpace: 'nowrap' }}>{formatTime(range.start)} – {formatTime(range.end)} {zoneLabel(range.end)}</Text>
           </Group>
         </UnstyledButton>
@@ -84,7 +84,7 @@ function MenuRow({ active, onClick, children }) {
   return (
     <UnstyledButton onClick={onClick} px="xs" py={6}
       style={{ borderRadius: 'var(--mantine-radius-sm)', fontSize: 'var(--mantine-font-size-sm)',
-        background: active ? 'var(--mantine-color-dark-5)' : undefined }}>
+        background: active ? 'var(--tw-selected)' : undefined }}>
       {children}
     </UnstyledButton>
   );

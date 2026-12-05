@@ -219,7 +219,7 @@ export default function TripwireList() {
                 onClick={() => navigate(tripwireUrl(t.id))}
                 bg={
                   selected.has(t.id)
-                    ? "var(--mantine-color-teal-light)"
+                    ? "var(--mantine-primary-color-light)"
                     : undefined
                 }
                 style={{ cursor: "pointer" }}

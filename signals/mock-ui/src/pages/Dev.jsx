@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Anchor, Button, CopyButton, Group, Paper, Stack, Switch, Table, Text, Title } from '@mantine/core';
+import { Alert, Anchor, Button, CopyButton, Group, Paper, Stack, Switch, Table, Text } from '@mantine/core';
 import { useDevStatus } from '../api';
 import { SeverityBadge } from '../components/Badges';
 import { formatRelative, formatTime, plural, zoneLabel } from '../components/format';
 import { tripwireUrl } from '../components/links';
+import PageHeader from '../components/PageHeader';
 
 // Developer view: is data moving through Tripwire, and if not, where is it stuck and why?
 // For the team, not end users. Reads GET /api/dev/status (backend tripwire/api/dev.py, which also says how
@@ -40,26 +41,24 @@ export default function Dev() {
 
   return (
     <Stack gap="md">
-      {/* Left: what you're looking at and how fresh it is. Right: sharing it. */}
-      <Group justify="space-between" wrap="wrap">
-        <Group gap="sm" wrap="wrap">
-          <Title order={3}>Developer view</Title>
-          <Button variant="default" size="xs" loading={loading && Boolean(data)} onClick={reload}>↻ Refresh</Button>
-          <Switch size="xs" label={`Auto-refresh (${AUTO_REFRESH_SECONDS} s)`} checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} />
+      {/* Title and how fresh it is; on the right, refreshing and sharing it. */}
+      <PageHeader title="Developer view"
+        description={<>
+          Is data moving through Tripwire? A step is stuck when something has waited over 2 minutes and nothing got
+          through it in the last 10 minutes. Errors say why. “Copy as text” gives a snapshot to paste in Slack.
+        </>}
+        actions={<>
           {data && <Text size="sm" c="dimmed">As of {formatTime(data.asOf)}</Text>}
-        </Group>
-        {data && (
-          <CopyButton value={statusAsText(data)}>
-            {({ copied, copy }) => (
-              <Button variant="light" size="xs" onClick={copy}>{copied ? 'Copied ✓' : 'Copy as text'}</Button>
-            )}
-          </CopyButton>
-        )}
-      </Group>
-      <Text size="sm" c="dimmed" maw={760}>
-        Is data moving through Tripwire? A step is stuck when something has waited over 2 minutes and nothing got
-        through it in the last 10 minutes. Errors say why. “Copy as text” gives a snapshot to paste in Slack.
-      </Text>
+          <Switch size="xs" label={`Auto-refresh (${AUTO_REFRESH_SECONDS} s)`} checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} />
+          <Button variant="default" size="xs" loading={loading && Boolean(data)} onClick={reload}>↻ Refresh</Button>
+          {data && (
+            <CopyButton value={statusAsText(data)}>
+              {({ copied, copy }) => (
+                <Button variant="light" size="xs" onClick={copy}>{copied ? 'Copied ✓' : 'Copy as text'}</Button>
+              )}
+            </CopyButton>
+          )}
+        </>} />
       {error && <Alert color="red" title="Couldn't load">{error.message}</Alert>}
       {loading && !data && <Text c="dimmed">Loading…</Text>}
       {data && (
