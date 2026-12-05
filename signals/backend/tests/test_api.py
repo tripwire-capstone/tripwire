@@ -1018,9 +1018,11 @@ def test_traces_list_marks_traces_whose_top_step_is_an_llm_call(client, conn):
     history_step = add_trace(conn, input_preview=as_preview(chat), output_preview="Done.")
     history_step_dict = add_trace(conn, input_preview=as_preview(chat),
                                   output_preview='{"answer": "Done.", "sources": []}')
-    # ... or its own records, whose IDs aren't OpenAI's ("msg_...")
+    # ... or its own records, whose IDs aren't OpenAI's ("msg_..."), even with a prefix of their own
     history_step_records = add_trace(conn, input_preview=as_preview(chat),
                                      output_preview=as_preview([{"id": "12", "status": "cancelled"}]))
+    history_step_docs = add_trace(conn, input_preview=as_preview(chat),
+                                  output_preview=as_preview([{"id": "doc_14", "text": "Refund policy"}]))
     own_step = add_trace(conn, input_preview="Cancel order 12", output_preview="Done.")
     json_input = add_trace(conn, input_preview='{"question": "Cancel order 12"}')
     no_output = add_trace(conn, input_preview=as_preview(chat))     # the LLM call failed: no output
@@ -1029,7 +1031,7 @@ def test_traces_list_marks_traces_whose_top_step_is_an_llm_call(client, conn):
     on_top = {t["id"]: t["llm_call_on_top"] for t in body["traces"]}
     assert on_top == {llm_call: True, openai_choices: True, cut_off: True, responses_reply: True,
                       responses_tool_call: True, history_step: False, history_step_dict: False,
-                      history_step_records: False, own_step: False, json_input: False, no_output: False,
+                      history_step_records: False, history_step_docs: False, own_step: False, json_input: False, no_output: False,
                       no_preview: False}
     assert body["llm_call_on_top"] == 5
     assert listed(client, q="support agent")["llm_call_on_top"] == 1   # counted with the list's filters

@@ -1340,12 +1340,15 @@ coalesce((
 # - input: a list of chat messages, [{"role": ...}] or [{"content": ...}] (Laminar may sort the keys);
 # - output: a list of messages ([{"role"/"content": ...}]), of OpenAI choices
 #   ([{"finish_reason"/"index"/"message": ...}]), or of OpenAI Responses API output items, which start
-#   with their ID ([{"id": "msg_...", ...}], "fc_" for a tool call, "rs_" for reasoning).
+#   with their ID. Only OpenAI's ID prefixes count: "msg_" for a reply, "fc_"/"ctc_" for a tool call,
+#   "rs_" for reasoning, and the built-in tools' calls (web and file search, code interpreter, image
+#   generation, computer, local shell, MCP). An app's own records with IDs like "doc_1" don't.
 # The output matters: an app's own @observe step may take the whole chat history as its input, but it
 # returns the reply (text, or an object of the app's own), not a list of messages. Traces without
 # previews count as fine. The Traces page uses this one rule for the list and for an opened trace.
 LLM_CALL_ON_TOP = r"""coalesce(t.input_preview ~ '^\[\s*\{\s*"(role|content)"\s*:'
-    AND t.output_preview ~ '^\[\s*\{\s*("(role|content|finish_reason|index|message)"\s*:|"id"\s*:\s*"[a-z]+_)',
+    AND t.output_preview ~ ('^\[\s*\{\s*("(role|content|finish_reason|index|message)"\s*:'
+                            '|"id"\s*:\s*"(msg|fc|ctc|rs|ws|fs|ci|ig|cu|lsh|mcp|mcpl|mcpr)_)'),
     false)"""
 
 TRACE_COLUMNS = f"""

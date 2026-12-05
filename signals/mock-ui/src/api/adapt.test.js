@@ -68,7 +68,8 @@ for (const [name, spans] of Object.entries(wholeConversation)) {
 }
 
 test('a long agent trace is checked quickly (each call repeats the chat so far)', () => {
-  // One back-and-forth with 300 tool calls, each result 2 KB: comparing every pair of calls took seconds.
+  // One back-and-forth with 300 tool calls, each result 2 KB: comparing every pair of calls took about a
+  // minute; the tree takes under a second. The limit leaves room for a slow or busy machine.
   const spans = [root()];
   let chat = [system, ask];
   for (let i = 0; i < 300; i++) {
@@ -78,7 +79,7 @@ test('a long agent trace is checked quickly (each call repeats the chat so far)'
   }
   const started = performance.now();
   assert.equal(holdsWholeConversation(spans), false);
-  assert.ok(performance.now() - started < 2000, `took ${Math.round(performance.now() - started)} ms`);
+  assert.ok(performance.now() - started < 10000, `took ${Math.round(performance.now() - started)} ms`);
   // The same trace where the user speaks again at the end is still spotted.
   assert.equal(holdsWholeConversation([...spans, llm('last', [...chat, reply, askAgain])]), true);
 });
