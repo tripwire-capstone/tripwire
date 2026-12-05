@@ -21,14 +21,19 @@ function tickLabel(iso, minutes, i, compact = false) {
   // Labels are on the local clock (buckets start on local hours and local midnight).
   const local = toDate(iso);
   const [mo, d, hh, mm, dow] = [local.getMonth() + 1, local.getDate(), local.getHours(), local.getMinutes(), local.getDay()];
-  if (minutes >= 1440) return i % (compact ? 14 : 7) === 0 ? `${MONTHS[mo - 1]} ${String(d).padStart(2, '0')}` : '';
-  if (minutes >= 360) return hh === 0 ? `${WEEKDAYS[dow]} ${d}` : '';
+  // Day bars: a date every 7 bars (weekly); 2-day and week bars: every 4 bars. Narrow charts: half as many.
+  if (minutes >= 1440) {
+    const every = (minutes === 1440 ? 7 : 4) * (compact ? 2 : 1);
+    return i % every === 0 ? `${MONTHS[mo - 1]} ${String(d).padStart(2, '0')}` : '';
+  }
+  // 6- and 12-hour bars (custom ranges of 2-3 weeks): each day; narrow charts every other day.
+  if (minutes >= 360) return hh === 0 && (!compact || d % 2 === 1) ? `${WEEKDAYS[dow]} ${d}` : '';
   if (minutes >= 60) {
     if (hh === 0 && mm === 0) return `${WEEKDAYS[dow]} ${d}`;
     return !compact && hh === 12 && mm === 0 ? '12 PM' : '';
   }
-  // Short ranges: a label every hour (or every 15 minutes for 1-minute bars).
-  const every = (minutes <= 1 ? 15 : 60) * (compact ? 2 : 1);
+  // Short ranges: about 4-8 labels: every 15 min (2-min bars), 30 min (5-min), hour (10-min), 3 hours (30-min).
+  const every = (minutes <= 2 ? 15 : minutes <= 5 ? 30 : minutes <= 10 ? 60 : 180) * (compact ? 2 : 1);
   if ((hh * 60 + mm) % every !== 0) return '';
   if (hh === 0 && mm === 0) return `${WEEKDAYS[dow]} ${d}`;
   const h12 = hh % 12 || 12;

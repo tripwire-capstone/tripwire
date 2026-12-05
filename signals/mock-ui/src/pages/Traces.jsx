@@ -14,7 +14,7 @@ import { TraceCountChart } from '../components/Charts';
 import TraceView, { ConversationView } from '../components/TraceView';
 import { formatCost, formatTime, formatRelative, plural, shortId } from '../components/format';
 import { projectSetupUrl, tripwireUrl } from '../components/links';
-import { rangeFromParams, shortLabel } from '../components/timeRange';
+import { bucketMinutesFor, rangeFromParams, shortLabel } from '../components/timeRange';
 import { SEVERITY_COLOR, cssColor } from '../theme';
 
 // Every trace the poller stored, so people rarely need Laminar's trace pages (SPEC.md, Traces).
@@ -354,12 +354,8 @@ function TraceEvents({ events, onOpen }) {
   );
 }
 
-// Bar size for the chart, as in the demo: the smallest step that keeps it to about 60 bars.
-const CHART_STEPS = [1, 5, 15, 60, 180, 360, 720, 1440, 2880, 10080];
-const chartMinutes = (hours) => CHART_STEPS.find((m) => (hours * 60) / m <= 60) ?? 10080;
-
 function TraceChart({ range, filters }) {
-  const minutes = chartMinutes(range.hours);
+  const minutes = bucketMinutesFor(range.hours); // same bar sizes as the signal page
   const { signals, user_id, session_id, q } = filters;
   const counts = useTraceCounts(range, minutes, { signals, user_id, session_id, q });
   if (counts.error) return <Alert color="red" title="Couldn't load the chart">{counts.error.message}</Alert>;

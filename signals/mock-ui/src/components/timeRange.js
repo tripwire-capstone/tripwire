@@ -63,15 +63,15 @@ export function withRange(params, range) {
   return next;
 }
 
-// Bar size for a range: small bars for short ranges, daily bars for long ones (~60-180 bars).
+// Bar size (minutes) for a range: the smallest standard size that keeps the chart to MAX_BARS bars, so
+// each bar is wide enough to read with several clusters stacked in it (presets get 25-48 bars; any range
+// gets at least ~14). Not based on the chart's width (Laminar's approach), so the bars don't change when
+// the window is resized. Every size either divides a day (bars start at local midnight) or is whole
+// days (makeBuckets and the API count days from 2000-01-01).
+const MAX_BARS = 50;
+const BAR_MINUTES = [2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720, 1440, 2880, 10080, 40320]; // … 1 week, 4 weeks
 export function bucketMinutesFor(hours) {
-  if (hours <= 1) return 1;
-  if (hours <= 3) return 2;
-  if (hours <= 24) return 15;
-  if (hours <= 24 * 7) return 60;
-  if (hours <= 24 * 31) return 360;
-  if (hours <= 24 * 93) return 1440;
-  return 2880;
+  return BAR_MINUTES.find((m) => (hours * 60) / m <= MAX_BARS) ?? BAR_MINUTES[BAR_MINUTES.length - 1];
 }
 
 // Split [start, end] into buckets: [{ start, end }] in the pages' format (UTC, no zone), each `minutes`
