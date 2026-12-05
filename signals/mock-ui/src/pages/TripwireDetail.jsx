@@ -3,7 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { useDebouncedValue } from '@mantine/hooks';
 import { Link, useLocation, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import {
-  Alert, Anchor, Badge, Box, Breadcrumbs, Button, Checkbox, CloseButton, Group, Kbd, Menu, Pagination, Paper,
+  Alert, Anchor, Badge, Box, Button, Checkbox, CloseButton, Group, Kbd, Menu, Pagination, Paper,
   SegmentedControl, Stack, Table, Text, TextInput, Title, Tooltip, UnstyledButton,
 } from '@mantine/core';
 import {
@@ -110,23 +110,15 @@ export default function TripwireDetail() {
   return (
     <Stack gap="md">
       {backTo && <Anchor component={Link} to={backTo} size="sm">← Back to Traces</Anchor>}
-      <Stack gap={4}>
-        <Group justify="space-between">
-          <Group gap="xs" align="baseline">
-            <Breadcrumbs separator="/">
-              <Anchor component={Link} to={tripwireListUrl()} c="dimmed" size="lg">Signals</Anchor>
-              <Title order={3}>{tripwire.name}</Title>
-            </Breadcrumbs>
-            <KindBadge kind={tripwire.kind} />
-            <StatusBadge status={tripwire.status} />
-          </Group>
+      <PageHeader crumbs={[{ label: 'Signals', to: tripwireListUrl() }]} title={tripwire.name}
+        badges={<><KindBadge kind={tripwire.kind} /><StatusBadge status={tripwire.status} /></>}
+        actions={(
           <Button variant="light" color="gray" size="xs" loading={toggling} onClick={toggleActive}>
             {tripwire.status === 'active' ? 'Turn off' : 'Turn on'}
           </Button>
-        </Group>
-        {/* The judge model: worth noticing, not a headline (changed in Settings → General). */}
-        <Text size="xs" c="dimmed">Model <Text span inherit ff="monospace">{tripwire.model}</Text></Text>
-      </Stack>
+        )}
+        // The judge model: worth noticing, not a headline (changed in Settings → General).
+        below={<Text size="xs" c="dimmed" mt={4}>Model <Text span inherit ff="monospace">{tripwire.model}</Text></Text>} />
       {notice && <Text role="status" size="sm" c="dimmed">{notice}</Text>}
 
       <Group gap="sm">

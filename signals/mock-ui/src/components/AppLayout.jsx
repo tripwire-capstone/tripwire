@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Alert, Anchor, AppShell, Burger, Group, Menu, Text, Title, UnstyledButton, NavLink as MantineNavLink,
+  Alert, Anchor, AppShell, Burger, Group, Menu, Text, UnstyledButton, NavLink as MantineNavLink,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
@@ -10,6 +10,7 @@ import {
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { canCreateWorkspace, canManage, devLogout, useSettings } from '../api';
 import { CreateProjectDialog, CreateWorkspaceDialog } from './CreateDialogs';
+import Logo from './Logo';
 import { useCurrentProject } from './Project';
 import { useSession } from './Session';
 import { homeUrl, membersUrl, projectSetupUrl, projectUrl, settingsUrl, tracesUrl, tripwireListUrl } from './links';
@@ -150,12 +151,12 @@ export default function AppLayout() {
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
 
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
+    <AppShell header={{ height: 60 }} navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
       <AppShell.Header>
         <Group h="100%" px="md" justify="space-between">
           <Group gap="sm">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
-            <Title order={4}>Tripwire</Title>
+            <Link to={homeUrl()} aria-label="Tripwire home"><Logo height={44} /></Link>
             <Text c="dimmed">/</Text>
             <ProjectPicker onCreateProject={setCreatingIn} onCreateWorkspace={() => setCreatingWorkspace(true)} />
           </Group>
@@ -164,8 +165,8 @@ export default function AppLayout() {
 
       <AppShell.Navbar p="sm">
         <SidebarLink to={homeUrl()} label="Home" icon={IconHome} end onClick={close} />
-        <SidebarLink to={tracesUrl()} label="Traces" icon={IconMessages} onClick={close} />
         <SidebarLink to={tripwireListUrl()} label="Signals" icon={IconBroadcast} onClick={close} />
+        <SidebarLink to={tracesUrl()} label="Traces" icon={IconMessages} onClick={close} />
         {/* Members needs logins, which exist only on AWS */}
         {loggedIn && <SidebarLink to={membersUrl()} label="Members" icon={IconUsers} onClick={close} />}
         {/* Settings sits at the bottom, as in Laminar's sidebar */}

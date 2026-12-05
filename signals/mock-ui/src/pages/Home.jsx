@@ -8,6 +8,7 @@ import { formatCost, plural } from '../components/format';
 import { tripwireUrl, tripwireListUrl } from '../components/links';
 import { rangeFromParams, makeBuckets, bucketIndex } from '../components/timeRange';
 import { clusterColor, UNCLUSTERED_COLOR, RUN_COLORS } from '../theme';
+import PageHeader from '../components/PageHeader';
 
 // Home: a fixed dashboard for signals, built from Laminar's dashboard card types
 // (ranked lists and charts over time). Not customizable. Reads /api/overview: every number is
@@ -83,13 +84,12 @@ export default function Home() {
 
   return (
     <Stack gap="md">
-      <Group gap="sm" wrap="wrap">
-        <Title order={3}>Home</Title>
+      <PageHeader title="Home" actions={<>
         <TimeRangePicker defaultHours={DEFAULT_HOURS} now={now} />
         <Select id="home-granularity" size="xs" w={110} allowDeselect={false} value={granularity} onChange={setGranularity}
           data={[{ value: 'hour', label: 'By hour' }, { value: 'day', label: 'By day' }]} aria-label="Chart granularity" />
         <Button variant="default" size="xs" loading={loading && Boolean(data)} onClick={() => setNow(currentTime())}>↻ Refresh</Button>
-      </Group>
+      </>} />
       {error && <Alert color="red" title="Couldn't load">{error.message}</Alert>}
       {loading && !data && <Text c="dimmed">Loading…</Text>}
 
