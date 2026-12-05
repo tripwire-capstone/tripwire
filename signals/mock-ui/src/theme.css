@@ -5,10 +5,19 @@
   --tw-page: #141518;      /* page behind cards and tables */
   --tw-nav: #17181b;       /* header and sidebar */
   --tw-on-accent: #141518; /* text and icons on filled accent controls (near-white) */
+
+  /* Cluster colors (theme.js CLUSTER_COLORS), then "Other clusters". */
+  --tw-cluster-1: #3b82f6; --tw-cluster-2: #ec4899; --tw-cluster-3: #0ea5e9; --tw-cluster-4: #6366f1;
+  --tw-cluster-5: #06a8c6; --tw-cluster-6: #8b5cf6; --tw-cluster-7: #10a89a; --tw-cluster-8: #d946ef;
+  --tw-cluster-other: #94a3b8;
 }
 
 [data-mantine-color-scheme="light"] {
   --tw-on-accent: #ffffff; /* on near-black controls */
+
+  --tw-cluster-1: #2563eb; --tw-cluster-2: #db2777; --tw-cluster-3: #0284c7; --tw-cluster-4: #4f46e5;
+  --tw-cluster-5: #0891b2; --tw-cluster-6: #7c3aed; --tw-cluster-7: #0d9488; --tw-cluster-8: #c026d3;
+  --tw-cluster-other: #64748b;
 }
 
 [data-mantine-color-scheme="dark"] body,

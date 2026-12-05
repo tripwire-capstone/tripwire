@@ -55,13 +55,18 @@ export const SEVERITY_COLOR = { critical: 'red', warning: 'yellow', info: 'gray'
 export const KIND_COLOR = { preset: 'gray', custom: 'gray' }; // the word says which
 export const NOTIFICATION_LABEL = { 'new-cluster': 'New cluster', 'critical-event': 'Critical event' };
 
-// Cluster colors, in order: the 1st cluster in a list gets the 1st color, and so on.
-// Use clusterColor(i) so strips, charts and chips agree. Events in no cluster are gray.
-export const CLUSTER_COLORS = ['violet.7', 'green.7', 'indigo.6', 'red.7', 'orange.7', 'cyan.7', 'pink.7', 'lime.7'];
+// Cluster colors ("Vibrant 8"): one per mode in theme.css, so they adapt when light mode arrives.
+// No red, orange, yellow or green (those mean severity or health). Checked for color-blind readers:
+// neighbors in this order stay apart under protanopia and deuteranopia.
+// Which cluster gets which color: components/clusterColors.ts. Clusters past the 8 are "Other clusters".
+export const CLUSTER_COLORS = Array.from({ length: 8 }, (_, i) => `var(--tw-cluster-${i + 1})`);
+export const OTHER_CLUSTERS_COLOR = 'var(--tw-cluster-other)';
 export const UNCLUSTERED_COLOR = 'dark.3';
+// The i-th series of a chart that isn't about clusters (e.g. Home's per-signal lines).
 export const clusterColor = (i) => CLUSTER_COLORS[i % CLUSTER_COLORS.length];
 // 'violet.7' -> 'var(--mantine-color-violet-7)', for plain CSS (backgrounds, borders).
-export const cssColor = (mantineColor) => `var(--mantine-color-${mantineColor.replace('.', '-')})`;
+// CSS colors ('var(--…)', '#…') pass through unchanged.
+export const cssColor = (color) => (/^(var\(|#)/.test(color) ? color : `var(--mantine-color-${color.replace('.', '-')})`);
 
 // Color rules: red = critical severity and real failures only; yellow = warning only; green = healthy/on
 // only; orange = the logo only. Data (counts, charts, sparklines) uses cool hues.
