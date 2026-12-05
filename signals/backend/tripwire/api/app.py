@@ -1335,10 +1335,21 @@ coalesce((
 
 # A trace whose top step is an LLM call: the app didn't wrap the turn in its own step (@observe), so
 # Laminar made each LLM call its own trace. The judge reads a top step's input as the user's message
-# and skips its output, so it never sees the reply. Read from the stored input preview, without asking
-# Laminar: an LLM call's input is a list of chat messages ([{"role": ...}] or [{"content": ...}]), while
-# an app's own step takes the user's message. Traces without a preview count as fine.
-LLM_CALL_ON_TOP = r"""coalesce(t.input_preview ~ '^\[\s*\{\s*"(role|content)"\s*:', false)"""
+# and skips its output, so it never sees the reply. Read from the stored previews, without asking
+# Laminar. Both must look like an LLM call's:
+# - input: a list of chat messages, [{"role": ...}] or [{"content": ...}] (Laminar may sort the keys);
+# - output: a list of messages ([{"role"/"content": ...}]), of OpenAI choices
+#   ([{"finish_reason"/"index"/"message": ...}]), or of OpenAI Responses API output items, which start
+#   with their ID. Only OpenAI's ID prefixes count: "msg_" for a reply, "fc_"/"ctc_" for a tool call,
+#   "rs_" for reasoning, and the built-in tools' calls (web and file search, code interpreter, image
+#   generation, computer, local shell, MCP). An app's own records with IDs like "doc_1" don't.
+# The output matters: an app's own @observe step may take the whole chat history as its input, but it
+# returns the reply (text, or an object of the app's own), not a list of messages. Traces without
+# previews count as fine. The Traces page uses this one rule for the list and for an opened trace.
+LLM_CALL_ON_TOP = r"""coalesce(t.input_preview ~ '^\[\s*\{\s*"(role|content)"\s*:'
+    AND t.output_preview ~ ('^\[\s*\{\s*("(role|content|finish_reason|index|message)"\s*:'
+                            '|"id"\s*:\s*"(msg|fc|ctc|rs|ws|fs|ci|ig|cu|lsh|mcp|mcpl|mcpr)_)'),
+    false)"""
 
 TRACE_COLUMNS = f"""
 SELECT t.id, t.laminar_trace_id::text AS laminar_trace_id, t.name, t.user_id, t.session_id, t.status,

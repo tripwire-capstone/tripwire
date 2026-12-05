@@ -420,21 +420,64 @@ function splitInput(value) {
   };
 }
 
-// How many messages in a span's input the user typed. A user message holding only tool results (how
-// Anthropic's API returns them) isn't one: the user didn't type it.
-function typedUserMessages(value) {
-  const messages = messagesIn(value) ?? [];
-  return messages.filter((m) => m.role === "user" && !(
-    Array.isArray(m.content) && m.content.length > 0 && m.content.every((part) => part?.type === "tool_result")
-  )).length;
+// A message the user typed. A user message holding only tool results (how Anthropic's API returns them)
+// isn't one.
+const typedByUser = (m) => m.role === "user" && !(
+  Array.isArray(m.content) && m.content.length > 0 && m.content.every((part) => part?.type === "tool_result")
+);
+
+// A message's identity for comparing two calls' inputs: its role and what it says.
+const messageKey = (m) => JSON.stringify([m.role, m.content ?? null]);
+
+// The chat messages in an LLM call's input that the comparison below uses, or null when there are none.
+// Items without a role are left out: OpenAI's Responses API puts tool calls and their results in the
+// input as items of their own ({"type": "function_call"}), and Laminar records embedding calls as LLM
+// calls with input [{"content": ...}], which leaves nothing. So are instructions (system, developer):
+// apps often change them each turn, for example to add retrieved context.
+function chatMessagesIn(value) {
+  if (!Array.isArray(value)) return null;
+  const messages = value
+    .map((item) => (item && typeof item === "object" && item.message ? item.message : item))
+    .filter((m) => m && typeof m === "object" && "role" in m && m.role !== "system" && m.role !== "developer");
+  return messages.length > 0 ? messages : null;
 }
 
-// Does this trace hold more than one back-and-forth? Each LLM call's input repeats the chat so far. Within
-// one back-and-forth only the agent's messages and tool results get added between calls, so a later call
-// with more user messages than the first means the user spoke again inside the same trace.
-function holdsWholeConversation(spans) {
-  const counts = spans.filter((s) => s.span_type === "LLM").map((s) => typedUserMessages(s.input));
-  return counts.length > 1 && Math.max(...counts) > counts[0];
+// Does this trace hold more than one back-and-forth? When it does, a later chat call repeats an earlier
+// call's messages in full and then adds a message the user typed: the user spoke again inside the same
+// trace. Within one back-and-forth only the agent's messages and tool results get added between calls.
+// The earlier call must hold something the user typed, and must be repeated in full, so a small first
+// call (such as rewriting the question) followed by a main call that carries the chat history isn't a match.
+//
+// Long agent traces hold hundreds of calls, each repeating the chat so far, so comparing every pair of
+// calls would freeze the page. Instead each call's messages are added to a tree, one branch per message,
+// where calls that start with the same messages share a path. A call that ends where a later call's path
+// passes through is a prefix of it. Each message is turned into a key once: linear in the trace's size.
+export function holdsWholeConversation(spans) {
+  const ids = new Map();   // message key → a small number
+  const idOf = (m) => {
+    const key = messageKey(m);
+    if (!ids.has(key)) ids.set(key, ids.size);
+    return ids.get(key);
+  };
+  const newNode = () => ({ next: new Map(), endsTypedCall: false });
+  const tree = newNode();
+  for (const span of spans) {
+    if (span.span_type !== "LLM") continue;
+    const messages = chatMessagesIn(span.input);
+    if (!messages) continue;
+    const lastTyped = messages.findLastIndex(typedByUser);
+    let node = tree;
+    for (let k = 0; k < messages.length; k++) {
+      // An earlier call with something the user typed holds exactly this call's first k messages, and
+      // this call adds a message the user typed after them.
+      if (node.endsTypedCall && lastTyped >= k) return true;
+      const id = idOf(messages[k]);
+      if (!node.next.has(id)) node.next.set(id, newNode());
+      node = node.next.get(id);
+    }
+    if (lastTyped >= 0) node.endsTypedCall = true;
+  }
+  return false;
 }
 
 function systemPrompt(spans) {
@@ -569,12 +612,10 @@ export function traceFromApi(t) {
   return {
     traceId: t.laminar_trace_id,
     spans,
-    // Trace shapes the judge can't read well (the Traces page warns about them): the top step is an LLM
-    // call (no @observe step), or the trace holds a whole conversation.
-    shape: {
-      llmCallOnTop: root.parent_span_id === null && root.span_type === "LLM",
-      wholeConversation: holdsWholeConversation(t.spans),
-    },
+    // The trace holds a whole conversation, a shape the judge can't read well (the Traces page warns about
+    // it). The other one, no @observe step, comes from the API with the trace's row (llmCallOnTop), so the
+    // list and an opened trace always agree.
+    wholeConversation: holdsWholeConversation(t.spans),
     chat: {
       system: systemPrompt(t.spans),
       user: userText(root.input),
