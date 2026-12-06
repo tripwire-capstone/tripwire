@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Anchor, Button, Checkbox, createTheme, Pagination, Radio, Table, virtualColor,
+  ActionIcon, Anchor, Button, Checkbox, createTheme, List, Pagination, Radio, Table, virtualColor,
 } from '@mantine/core';
 
 // The only shared styling decisions. Everything else is Mantine's default (plus theme.css).
@@ -32,6 +32,9 @@ export const theme = createTheme({
   components: {
     // Digits line up in table columns (counts, costs, times).
     Table: Table.extend({ styles: { table: { fontVariantNumeric: 'tabular-nums' } } }),
+    // Mantine's list items don't wrap inside a narrower box (the item is nowrap, its text an inline-flex),
+    // so long bullets ran past chat bubbles on the right. Let them wrap like normal text.
+    List: List.extend({ styles: { item: { whiteSpace: 'normal' }, itemWrapper: { display: 'inline' } } }),
     // Links are text-colored with the neutral accent, so they're told apart by an underline.
     Anchor: Anchor.extend({ defaultProps: { underline: 'always' } }),
     Button: Button.extend({ vars: (_, props) => (accentFilled(props) ? { root: { '--button-color': ON_ACCENT } } : { root: {} }) }),
