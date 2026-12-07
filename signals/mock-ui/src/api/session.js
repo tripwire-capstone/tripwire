@@ -11,7 +11,8 @@ import { LOCAL, lastProject } from "./project";
 //
 // Locally with the pretend login on and nobody logged in, returns { needsLogin: true } instead.
 //
-// Returns { auth, email, dev, owner, isOwner, setup, workspaces } where
+// Returns { auth, email, dev, logout, owner, isOwner, setup, workspaces } where
+//   logout      true when there's a way to log out (the pretend login, or AWS set up for it)
 //   setup       { connected, owner, projects }   (projects: Laminar ids of every live project)
 //   workspaces  [{ id, name, role, projects: [{ id, name }] }]   (role: owner | admin | member)
 export async function loadSession() {
@@ -28,7 +29,7 @@ export async function loadSession() {
     client.getWorkspaces().then(workspacesFromApi),
   ]);
   const auth = me.auth === "cognito" ? "cognito" : "off";
-  return { auth, email: me.email, dev: me.dev, owner, isOwner, setup, workspaces };
+  return { auth, email: me.email, dev: me.dev, logout: me.logout, owner, isOwner, setup, workspaces };
 }
 
 // ------------------------------------------------------------------ reading the session
@@ -77,3 +78,11 @@ export const createAgentKey = (projectId) => client.makeAgentKey(projectId).then
 // The pretend login of local development.
 export const devLogin = (email, password) => client.devLogin(email, password);
 export const devLogout = () => client.devLogout();
+
+// Log out. The pretend login: resolves, then reload the session. AWS: the browser leaves for
+// Cognito's sign-out page and comes back to the login page, so it never resolves.
+export function logOut(data) {
+  if (data.dev) return client.devLogout();
+  window.location.assign(client.logoutUrl());
+  return new Promise(() => {});
+}

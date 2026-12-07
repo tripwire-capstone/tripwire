@@ -6,10 +6,10 @@ import {
 import { useDisclosure } from '@mantine/hooks';
 import {
   IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconChevronDown, IconHome,
-  IconLogout, IconMessages, IconMoon, IconPlus, IconRocket, IconSettings, IconSun, IconUsers,
+  IconLogout, IconMessages, IconMoon, IconPlus, IconRocket, IconSettings, IconSun, IconUserCircle, IconUsers,
 } from '@tabler/icons-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import { canCreateWorkspace, canManage, devLogout, useSettings } from '../api';
+import { canCreateWorkspace, canManage, logOut, useSettings } from '../api';
 import { CreateProjectDialog, CreateWorkspaceDialog } from './CreateDialogs';
 import Logo from './Logo';
 import { useCurrentProject } from './Project';
@@ -55,7 +55,7 @@ function NotConnectedBanner({ settings }) {
 function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
   const session = useSession();
   const { workspace, project } = useCurrentProject();
-  const { workspaces = [], email, dev } = session.data ?? {};
+  const { workspaces = [] } = session.data ?? {};
   const [viewing, setViewing] = useState(workspace?.id ?? null);
   const [allWorkspaces, setAllWorkspaces] = useState(false);
   const shown = workspaces.find((w) => w.id === viewing) ?? workspace;
@@ -124,12 +124,33 @@ function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
             )}
           </>
         )}
-        {/* Local development's pretend login: log out to come back as someone else (a teammate, say) */}
-        {dev && (
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+// Who is logged in, and "Log out", at the right of the header. Nothing without a login (local).
+// Locally the pretend login's log out comes back to its login page; on AWS, to Cognito's.
+function AccountMenu() {
+  const session = useSession();
+  const { email, logout } = session.data ?? {};
+  if (!email) return null;
+  return (
+    <Menu position="bottom-end" width={240} withinPortal>
+      <Menu.Target>
+        <Tooltip label={email}>
+          <ActionIcon variant="subtle" color="gray" size="lg" aria-label="Account">
+            <IconUserCircle size={ICON_SIZE + 2} stroke={ICON_STROKE} />
+          </ActionIcon>
+        </Tooltip>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>Logged in as</Menu.Label>
+        <Text size="sm" px="sm" pb={6} truncate="end">{email}</Text>
+        {logout && (
           <>
             <Menu.Divider />
-            <Menu.Label>{email}</Menu.Label>
-            <Menu.Item leftSection={menuIcon(IconLogout)} onClick={() => devLogout().then(session.reload)}>
+            <Menu.Item leftSection={menuIcon(IconLogout)} onClick={() => logOut(session.data).then(session.reload)}>
               Log out
             </Menu.Item>
           </>
@@ -176,7 +197,10 @@ export default function AppLayout() {
             <Text c="dimmed">/</Text>
             <ProjectPicker onCreateProject={setCreatingIn} onCreateWorkspace={() => setCreatingWorkspace(true)} />
           </Group>
-          <ColorSchemeToggle />
+          <Group gap={4}>
+            <ColorSchemeToggle />
+            <AccountMenu />
+          </Group>
         </Group>
       </AppShell.Header>
 

@@ -29,7 +29,7 @@ export {
 } from "./actions";
 export { useMembers } from "./hooks";
 export {
-  loadSession, connectWithKeys, loadAgent, createAgentKey, devLogin, devLogout, canManage, canCreateWorkspace,
+  loadSession, connectWithKeys, loadAgent, createAgentKey, devLogin, devLogout, logOut, canManage, canCreateWorkspace,
   findProject, defaultProject, createWorkspace, createProject, renameWorkspace, renameProject, deleteProject,
 } from "./session";
 export {
