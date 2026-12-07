@@ -1,0 +1,23 @@
+/* The project switcher at the top of the sidebar: plain until hovered or open.
+   Same side padding and corners as the sidebar links, so they line up. */
+.switcher {
+  display: block;
+  width: 100%;
+  padding: calc(var(--mantine-spacing-xs) / 2) var(--mantine-spacing-sm);
+  border-radius: var(--mantine-radius-md);
+}
+.switcher:hover { background: var(--tw-selected); }
+/* Open: Mantine's Menu marks its target with data-expanded */
+.switcher[data-expanded] {
+  background: var(--tw-selected);
+  box-shadow: inset 0 0 0 1px var(--mantine-color-default-border);
+}
+.switcher:focus-visible { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: 2px; }
+
+/* Sidebar links: the picker's corners and hover shade (Mantine's is near-white on cream) */
+.navLink { border-radius: var(--mantine-radius-md); }
+.navLink:not([data-active]):hover { background-color: var(--tw-selected); }
+
+/* The picker's menu: cream in light mode, not Mantine's white */
+:global([data-mantine-color-scheme="light"]) .menu { background: var(--tw-page); }
+:global([data-mantine-color-scheme="light"]) .menuItem:hover { background: var(--tw-selected); }
