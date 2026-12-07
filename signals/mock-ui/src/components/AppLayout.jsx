@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import {
-  ActionIcon, Alert, Anchor, AppShell, Burger, Group, Menu, Text, Tooltip, UnstyledButton, NavLink as MantineNavLink,
-  useComputedColorScheme, useMantineColorScheme,
+  ActionIcon, Alert, Anchor, AppShell, Avatar, Burger, Group, Menu, Space, Text, Tooltip, UnstyledButton,
+  NavLink as MantineNavLink, useComputedColorScheme, useMantineColorScheme,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import {
-  IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconChevronDown, IconHome,
+  IconAlertTriangle, IconArrowLeft, IconBroadcast, IconCheck, IconHome, IconSelector,
   IconLogout, IconMessages, IconMoon, IconPlus, IconRocket, IconSettings, IconSun, IconUserCircle, IconUsers,
 } from '@tabler/icons-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { canCreateWorkspace, canManage, logOut, useSettings } from '../api';
+import classes from './AppLayout.module.css';
 import { CreateProjectDialog, CreateWorkspaceDialog } from './CreateDialogs';
 import Logo from './Logo';
 import { useCurrentProject } from './Project';
@@ -25,7 +26,7 @@ function SidebarLink({ to, label, icon: Icon, end, dimmed, onClick }) {
     <NavLink to={to} end={end} onClick={onClick} style={{ textDecoration: 'none', color: 'inherit' }}>
       {({ isActive }) => (
         <MantineNavLink component="span" label={label} active={isActive} c={dimmed ? 'dimmed' : undefined}
-          leftSection={<Icon size={ICON_SIZE} stroke={ICON_STROKE} />} />
+          leftSection={<Icon size={ICON_SIZE} stroke={ICON_STROKE} />} className={classes.navLink} />
       )}
     </NavLink>
   );
@@ -50,28 +51,43 @@ function NotConnectedBanner({ settings }) {
   );
 }
 
-// The project picker in the header: a workspace's projects, and "All workspaces" to switch workspace.
-// The account owner creates workspaces; the owner and a workspace's admins create its projects.
-function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
+// Workspace badge colors: cool hues only (red, yellow and green mean severity or health).
+const WORKSPACE_COLORS = ['blue', 'cyan', 'indigo', 'violet', 'grape', 'pink'];
+
+// The project picker at the top of the sidebar: the project, its workspace under it, and a menu with
+// the workspace's projects and "All workspaces" to switch workspace. Long names are cut, in full in
+// the tooltip. The account owner creates workspaces; the owner and a workspace's admins create projects.
+function ProjectPicker({ onCreateProject, onCreateWorkspace, onPick }) {
   const session = useSession();
   const { workspace, project } = useCurrentProject();
   const { workspaces = [] } = session.data ?? {};
   const [viewing, setViewing] = useState(workspace?.id ?? null);
   const [allWorkspaces, setAllWorkspaces] = useState(false);
+  const [open, setOpen] = useState(false);
   const shown = workspaces.find((w) => w.id === viewing) ?? workspace;
   const name = project.name ?? 'Laminar project';
+  const workspaceName = workspace ? `${workspace.name} workspace` : null;
+  const badge = workspace?.name ?? name;
 
-  const reset = () => { setViewing(workspace?.id ?? null); setAllWorkspaces(false); };
+  const reset = () => { setViewing(workspace?.id ?? null); setAllWorkspaces(false); setOpen(true); };
 
   return (
-    <Menu position="bottom-start" width={260} withinPortal onOpen={reset}>
+    <Menu position="bottom-start" width={260} withinPortal onOpen={reset} onClose={() => setOpen(false)}>
       <Menu.Target>
-        <UnstyledButton aria-label="Switch project">
-          <Group gap={6} wrap="nowrap">
-            <Text size="sm" fw={500} truncate maw={200}>{name}</Text>
-            <IconChevronDown size={14} stroke={ICON_STROKE} />
-          </Group>
-        </UnstyledButton>
+        <Tooltip label={workspaceName ? `${name} · ${workspaceName}` : name} disabled={open} openDelay={500}>
+          <UnstyledButton className={classes.switcher} aria-label={`Project: ${name}. Switch project`}>
+            <Group gap="xs" wrap="nowrap">
+              <Avatar name={badge} color="initials" allowedInitialsColors={WORKSPACE_COLORS} radius="sm" size="sm">
+                {badge.charAt(0).toUpperCase()}
+              </Avatar>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <Text size="sm" fw={600} lh={1.3} truncate="end">{name}</Text>
+                {workspaceName && <Text fz="0.625rem" c="dimmed" lh={1.3} truncate="end">{workspaceName}</Text>}
+              </div>
+              <IconSelector size={16} stroke={ICON_STROKE} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />
+            </Group>
+          </UnstyledButton>
+        </Tooltip>
       </Menu.Target>
       <Menu.Dropdown>
         {allWorkspaces ? (
@@ -101,7 +117,7 @@ function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
             )}
             <Menu.Label>{shown ? shown.name : 'Projects'}</Menu.Label>
             {shown ? shown.projects.map((p) => (
-              <Menu.Item key={p.id} component={Link} to={projectUrl(p.id)}
+              <Menu.Item key={p.id} component={Link} to={projectUrl(p.id)} onClick={onPick}
                 leftSection={p.id === project.id ? menuIcon(IconCheck) : <span style={{ width: 14 }} />}>
                 {p.name}
               </Menu.Item>
@@ -110,7 +126,7 @@ function ProjectPicker({ onCreateProject, onCreateWorkspace }) {
             )}
             {/* The current project's: only next to it, not while looking at another workspace */}
             {(!shown || shown.id === workspace?.id) && (
-              <Menu.Item leftSection={menuIcon(IconRocket)} component={Link} to={projectSetupUrl()}>
+              <Menu.Item leftSection={menuIcon(IconRocket)} component={Link} to={projectSetupUrl()} onClick={onPick}>
                 Setup instructions
               </Menu.Item>
             )}
@@ -175,8 +191,8 @@ function ColorSchemeToggle() {
   );
 }
 
-// The frame around every page of a project: header (product name and project picker), sidebar, and
-// the "not connected yet" banner.
+// The frame around every page of a project: header (logo, theme and account), sidebar (project
+// picker, then the pages), and the "not connected yet" banner.
 // Notifications (bell, page, sidebar link) come back with alerts: FEATURES.notifications, HIDDEN_CONTROLS.md.
 export default function AppLayout() {
   const [opened, { toggle, close }] = useDisclosure();
@@ -186,6 +202,7 @@ export default function AppLayout() {
   const loggedIn = session.data?.auth === 'cognito';
   const [creatingIn, setCreatingIn] = useState(null);       // the workspace "Create project" is for
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
+  const { project } = useCurrentProject();
 
   return (
     <AppShell header={{ height: 60 }} navbar={{ width: 220, breakpoint: 'sm', collapsed: { mobile: !opened } }} padding="lg">
@@ -194,8 +211,9 @@ export default function AppLayout() {
           <Group gap="sm">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
             <Link to={homeUrl()} aria-label="Tripwire home"><Logo height={44} /></Link>
-            <Text c="dimmed">/</Text>
-            <ProjectPicker onCreateProject={setCreatingIn} onCreateWorkspace={() => setCreatingWorkspace(true)} />
+            {/* Phones: the sidebar is folded away, so the header names the project */}
+            <Text hiddenFrom="sm" c="dimmed">/</Text>
+            <Text hiddenFrom="sm" size="sm" fw={500} truncate="end" maw={140}>{project.name ?? 'Laminar project'}</Text>
           </Group>
           <Group gap={4}>
             <ColorSchemeToggle />
@@ -205,6 +223,9 @@ export default function AppLayout() {
       </AppShell.Header>
 
       <AppShell.Navbar p="sm">
+        <Text size="xs" c="dimmed" px="sm" mb={2}>Project</Text>
+        <ProjectPicker onCreateProject={setCreatingIn} onCreateWorkspace={() => setCreatingWorkspace(true)} onPick={close} />
+        <Space h="lg" />
         <SidebarLink to={homeUrl()} label="Home" icon={IconHome} end onClick={close} />
         <SidebarLink to={tripwireListUrl()} label="Signals" icon={IconBroadcast} onClick={close} />
         <SidebarLink to={tracesUrl()} label="Traces" icon={IconMessages} onClick={close} />
