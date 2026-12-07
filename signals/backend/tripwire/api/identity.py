@@ -12,6 +12,15 @@ Settings (both or neither):
 
 Without them, login is off (local development): there's no user, and pages that need one say so.
 
+Logging out on AWS (all three or none; without them there's no "Log out"):
+    TRIPWIRE_COGNITO_DOMAIN     Cognito's login host, e.g. tripwire-1234.auth.us-east-1.amazoncognito.com
+    TRIPWIRE_COGNITO_CLIENT_ID  the load balancer's app client
+    TRIPWIRE_PUBLIC_URL         where Cognito sends the browser afterwards (one of the client's
+                                sign-out URLs)
+GET /api/logout expires the load balancer's login cookies, then sends the browser to Cognito's
+/logout, which ends Cognito's own session too (otherwise its login page lets the browser straight
+back in). Laminar's pages share the login, so they log out as well.
+
     TRIPWIRE_DEV_LOGIN=true    local development only: a pretend login page so the setup and Members
                                pages can be tried against a local Laminar. The email is kept in a
                                cookie. Refused when the load balancer settings are set, so it can't
@@ -26,7 +35,9 @@ email in x-tripwire-internal-user, and the request is then that person's: they s
 workspaces. Without it (MCP login off, local only), everything is allowed. The user header counts
 only next to the internal token, so a request from outside can't claim to be someone with it.
 
-    GET /api/me           {"auth": "cognito", "email": "...", "dev": false} or {"auth": "off", ...}
+    GET /api/me           {"auth": "cognito", "email": "...", "dev": false, "logout": true}
+                          or {"auth": "off", ...}; logout: the app can log this person out
+    GET /api/logout       log out (AWS): to Cognito's sign-out page and back
     GET /api/dev-login    {"enabled": true|false}
     POST /api/dev-login   {"email": "..."}: log in (pretend)
     DELETE /api/dev-login log out (pretend)
@@ -44,11 +55,13 @@ import time
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlencode
 
 import httpx
 import jwt
 from jwt.algorithms import ECAlgorithm
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict
 
 log = logging.getLogger("api.identity")
@@ -56,6 +69,7 @@ router = APIRouter(prefix="/api")
 
 HEADER = "x-amzn-oidc-data"
 DEV_COOKIE = "tripwire_dev_login"
+ALB_COOKIE = "AWSELBAuthSessionCookie"  # the load balancer's login, in up to 4 parts (-0 to -3)
 KEY_TIMEOUT_SECONDS = 5
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -76,6 +90,7 @@ class MeOut(BaseModel):
     auth: Literal["cognito", "off"]
     email: str | None
     dev: bool
+    logout: bool                 # the app can log this person out (pretend login, or AWS set up for it)
 
 
 class DevLoginIn(BaseModel):
@@ -166,6 +181,20 @@ def dev_login_users():
     return users
 
 
+def cognito_logout_url():
+    """Cognito's sign-out page, sending the browser back to Tripwire; None when logging out isn't
+    set up. Tests replace this."""
+    domain = os.environ.get("TRIPWIRE_COGNITO_DOMAIN", "").strip()
+    client_id = os.environ.get("TRIPWIRE_COGNITO_CLIENT_ID", "").strip()
+    back = os.environ.get("TRIPWIRE_PUBLIC_URL", "").strip()
+    if not domain and not client_id:
+        return None
+    if not (domain and client_id and back):
+        raise RuntimeError("set TRIPWIRE_COGNITO_DOMAIN, TRIPWIRE_COGNITO_CLIENT_ID and "
+                           "TRIPWIRE_PUBLIC_URL together, or none of them")
+    return f"https://{domain}/logout?" + urlencode({"client_id": client_id, "logout_uri": back})
+
+
 def get_identity(request: Request, verifier=Depends(get_verifier), dev=Depends(dev_login_enabled)) -> Identity:
     if hmac.compare_digest(request.headers.get(INTERNAL_HEADER, ""), INTERNAL_TOKEN):
         email = request.headers.get(INTERNAL_USER_HEADER, "").strip().lower()
@@ -188,8 +217,20 @@ def get_identity(request: Request, verifier=Depends(get_verifier), dev=Depends(d
 
 
 @router.get("/me", response_model=MeOut)
-def me(identity: Identity = Depends(get_identity)):
-    return MeOut(auth=identity.auth, email=identity.email, dev=identity.dev)
+def me(identity: Identity = Depends(get_identity), logout_url=Depends(cognito_logout_url)):
+    logout = identity.dev or (identity.auth == "cognito" and logout_url is not None)
+    return MeOut(auth=identity.auth, email=identity.email, dev=identity.dev, logout=logout)
+
+
+@router.get("/logout")
+def logout(logout_url=Depends(cognito_logout_url)):
+    """A page the browser goes to, not a fetch: it ends at Cognito, then back at Tripwire's login."""
+    if logout_url is None:
+        raise HTTPException(404, "Not found")
+    response = RedirectResponse(logout_url, status_code=302)
+    for part in range(4):
+        response.delete_cookie(f"{ALB_COOKIE}-{part}", path="/", secure=True, httponly=True)
+    return response
 
 
 # ------------------------------------------------------------------ the pretend login (local only)
@@ -213,7 +254,7 @@ def dev_login(body: DevLoginIn, response: Response, dev=Depends(dev_login_enable
     if users and not (email in users and hmac.compare_digest(users[email], body.password)):
         raise HTTPException(401, "Incorrect username or password.")  # Cognito's own wording
     response.set_cookie(DEV_COOKIE, email, httponly=True, samesite="lax")
-    return MeOut(auth="cognito", email=email, dev=True)
+    return MeOut(auth="cognito", email=email, dev=True, logout=True)
 
 
 @router.delete("/dev-login", status_code=204)

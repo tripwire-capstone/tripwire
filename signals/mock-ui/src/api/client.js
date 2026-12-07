@@ -102,8 +102,10 @@ export const clearKey = (kind) => request("DELETE", `/settings/${kind}`);
 export const getSlack = () => request("GET", "/settings/slack");
 export const setSlack = (webhookUrl) => request("PUT", "/settings/slack", { webhook_url: webhookUrl });
 export const clearSlack = () => request("DELETE", "/settings/slack");
-// Who is logged in: { auth: "cognito" | "off", email, dev }. "off" when running locally.
+// Who is logged in: { auth: "cognito" | "off", email, dev, logout }. "off" when running locally.
 export const getMe = () => request("GET", "/me");
+// Log out on AWS: a page to go to (it ends at Cognito's sign-out), not a fetch.
+export const logoutUrl = () => `${BASE_PATH}api/logout`;
 // The pretend login of local development (TRIPWIRE_DEV_LOGIN in the backend's .env).
 export const getDevLogin = () => request("GET", "/dev-login");
 export const devLogin = (email, password) => request("POST", "/dev-login", { email, password });

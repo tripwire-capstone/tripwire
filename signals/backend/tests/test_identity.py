@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from tripwire.api.app import app
 from tripwire.api.identity import (INTERNAL_HEADER, INTERNAL_TOKEN, INTERNAL_USER_HEADER, AlbVerifier,
-                                   get_verifier)
+                                   cognito_logout_url, get_verifier)
 
 ARN = "arn:aws:elasticloadbalancing:us-east-1:111122223333:loadbalancer/app/tripwire/abc"
 KEY = ec.generate_private_key(ec.SECP256R1())
@@ -86,19 +86,20 @@ def test_other_algorithms_are_refused(verifier):
 
 @pytest.fixture
 def client():
+    app.dependency_overrides[cognito_logout_url] = lambda: None
     yield TestClient(app)
     app.dependency_overrides.clear()
 
 
 def test_me_with_login_off(client):
     app.dependency_overrides[get_verifier] = lambda: None
-    assert client.get("/api/me").json() == {"auth": "off", "email": None, "dev": False}
+    assert client.get("/api/me").json() == {"auth": "off", "email": None, "dev": False, "logout": False}
 
 
 def test_me_with_a_good_header(client, verifier):
     app.dependency_overrides[get_verifier] = lambda: verifier
     response = client.get("/api/me", headers={"x-amzn-oidc-data": alb_token(claims())})
-    assert response.json() == {"auth": "cognito", "email": "owner@example.com", "dev": False}
+    assert response.json() == {"auth": "cognito", "email": "owner@example.com", "dev": False, "logout": False}
 
 
 def test_me_without_the_header_is_401(client, verifier):
@@ -110,7 +111,7 @@ def test_the_mcp_servers_calls_act_as_the_person_it_logged_in(client, verifier):
     app.dependency_overrides[get_verifier] = lambda: verifier
     response = client.get("/api/me", headers={INTERNAL_HEADER: INTERNAL_TOKEN,
                                               INTERNAL_USER_HEADER: " Ana@Example.com "})
-    assert response.json() == {"auth": "cognito", "email": "ana@example.com", "dev": False}
+    assert response.json() == {"auth": "cognito", "email": "ana@example.com", "dev": False, "logout": False}
 
 
 def test_the_user_header_counts_only_with_the_internal_token(client, verifier):
@@ -126,6 +127,52 @@ def test_me_with_a_bad_header_is_401(client, verifier):
     assert response.status_code == 401
 
 
+# ------------------------------------------------------------------ logging out (AWS)
+
+LOGOUT_URL = "https://pool.auth.us-east-1.amazoncognito.com/logout?client_id=abc&logout_uri=x"
+
+
+def test_me_offers_logout_when_cognito_logout_is_set_up(client, verifier):
+    app.dependency_overrides[get_verifier] = lambda: verifier
+    app.dependency_overrides[cognito_logout_url] = lambda: LOGOUT_URL
+    response = client.get("/api/me", headers={"x-amzn-oidc-data": alb_token(claims())})
+    assert response.json()["logout"] is True
+
+
+def test_logout_expires_the_load_balancers_cookies_and_goes_to_cognito(client):
+    app.dependency_overrides[cognito_logout_url] = lambda: LOGOUT_URL
+    response = client.get("/api/logout", follow_redirects=False)
+    assert (response.status_code, response.headers["location"]) == (302, LOGOUT_URL)
+    expired = response.headers.get_list("set-cookie")
+    assert [c.split("=")[0] for c in expired] == [f"AWSELBAuthSessionCookie-{i}" for i in range(4)]
+    assert all("Max-Age=0" in c and "Path=/" in c and "Secure" in c for c in expired)
+
+
+def test_logout_is_not_found_when_not_set_up(client):
+    assert client.get("/api/logout", follow_redirects=False).status_code == 404
+
+
+def test_the_logout_url_is_built_from_the_environment(monkeypatch):
+    monkeypatch.setenv("TRIPWIRE_COGNITO_DOMAIN", "pool.auth.us-east-1.amazoncognito.com")
+    monkeypatch.setenv("TRIPWIRE_COGNITO_CLIENT_ID", "abc")
+    monkeypatch.setenv("TRIPWIRE_PUBLIC_URL", "https://example.com/tripwire/")
+    assert cognito_logout_url() == ("https://pool.auth.us-east-1.amazoncognito.com/logout"
+                                    "?client_id=abc&logout_uri=https%3A%2F%2Fexample.com%2Ftripwire%2F")
+
+
+def test_the_logout_url_is_off_without_settings(monkeypatch):
+    monkeypatch.delenv("TRIPWIRE_COGNITO_DOMAIN", raising=False)
+    monkeypatch.delenv("TRIPWIRE_COGNITO_CLIENT_ID", raising=False)
+    assert cognito_logout_url() is None
+
+
+def test_a_half_set_up_logout_is_refused(monkeypatch):
+    monkeypatch.setenv("TRIPWIRE_COGNITO_DOMAIN", "pool.auth.us-east-1.amazoncognito.com")
+    monkeypatch.delenv("TRIPWIRE_COGNITO_CLIENT_ID", raising=False)
+    with pytest.raises(RuntimeError, match="together"):
+        cognito_logout_url()
+
+
 # ------------------------------------------------------------------ the pretend login (local only)
 
 from tripwire.api.identity import dev_login_enabled, dev_login_users  # noqa: E402
@@ -136,6 +183,7 @@ def dev_client():
     app.dependency_overrides[get_verifier] = lambda: None
     app.dependency_overrides[dev_login_enabled] = lambda: True
     app.dependency_overrides[dev_login_users] = lambda: {}
+    app.dependency_overrides[cognito_logout_url] = lambda: None
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -147,8 +195,8 @@ def test_dev_login_needs_a_login_first(dev_client):
 
 def test_dev_login_logs_in_and_out(dev_client):
     response = dev_client.post("/api/dev-login", json={"email": " Teammate@Example.com "})
-    assert response.json() == {"auth": "cognito", "email": "teammate@example.com", "dev": True}
-    assert dev_client.get("/api/me").json() == {"auth": "cognito", "email": "teammate@example.com", "dev": True}
+    assert response.json() == {"auth": "cognito", "email": "teammate@example.com", "dev": True, "logout": True}
+    assert dev_client.get("/api/me").json() == {"auth": "cognito", "email": "teammate@example.com", "dev": True, "logout": True}
     assert dev_client.delete("/api/dev-login").status_code == 204
     assert dev_client.get("/api/me").status_code == 401
 
@@ -163,7 +211,7 @@ def test_dev_login_is_off_by_default(client):
     app.dependency_overrides[dev_login_users] = lambda: {}
     assert client.get("/api/dev-login").json() == {"enabled": False, "any_email": False}
     assert client.post("/api/dev-login", json={"email": "a@b.co"}).status_code == 404
-    assert client.get("/api/me").json() == {"auth": "off", "email": None, "dev": False}
+    assert client.get("/api/me").json() == {"auth": "off", "email": None, "dev": False, "logout": False}
 
 
 def test_dev_login_is_refused_next_to_the_load_balancer(monkeypatch):

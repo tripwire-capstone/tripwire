@@ -82,6 +82,9 @@ resource "aws_cognito_user_pool_client" "alb" {
 
   # The ALB's fixed path for finishing a login
   callback_urls = ["https://${local.laminar_domain}/oauth2/idpresponse"]
+
+  # Where Cognito's sign-out sends the browser back
+  logout_urls = [local.tripwire_url]
 }
 
 resource "aws_cognito_user" "laminar" {

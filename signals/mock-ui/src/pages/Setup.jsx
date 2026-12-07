@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Anchor, Button, Center, Group, Paper, PasswordInput, Stack, Text, Title } from '@mantine/core';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { connectWithKeys, createWorkspace, defaultProject, devLogout } from '../api';
+import { connectWithKeys, createWorkspace, defaultProject, logOut } from '../api';
 import { WorkspaceFields } from '../components/CreateDialogs';
 import { SessionWait, useSession } from '../components/Session';
 import { useSetupRun } from '../components/SetupSteps';
@@ -34,17 +34,17 @@ export default function Setup() {
   );
 }
 
-// The full-screen frame of the setup pages, with the pretend login's "Log out" locally.
+// The full-screen frame of the setup pages, with "Log out" when there's a way to.
 export function SetupFrame({ children }) {
   const session = useSession();
   return (
     <Center mih="100vh" p="lg">
       <Stack w="100%" maw={720} gap="xs">
         {children}
-        {session.data?.dev && (
+        {session.data?.logout && (
           <Text size="xs" c="dimmed" ta="center">
             {session.data.email} ·{' '}
-            <Anchor component="button" size="xs" onClick={() => devLogout().then(session.reload)}>Log out</Anchor>
+            <Anchor component="button" size="xs" onClick={() => logOut(session.data).then(session.reload)}>Log out</Anchor>
           </Text>
         )}
       </Stack>

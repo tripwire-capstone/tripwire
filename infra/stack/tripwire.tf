@@ -79,6 +79,9 @@ locals {
         # Who is logged in: the load balancer's signed login header, checked against this load balancer
         TRIPWIRE_ALB_REGION = var.region
         TRIPWIRE_ALB_ARN    = aws_lb.main.arn
+        # Log out: Cognito's sign-out page and its app client
+        TRIPWIRE_COGNITO_DOMAIN    = "${aws_cognito_user_pool_domain.main.domain}.auth.${var.region}.amazoncognito.com"
+        TRIPWIRE_COGNITO_CLIENT_ID = aws_cognito_user_pool_client.alb.id
         # Tripwire's Laminar account makes and deletes projects and keys (laminar_admin.py), and the
         # Members page creates and deletes teammates' Cognito logins
         LAMINAR_FRONTEND_URL = "http://${local.laminar_frontend_host}:5667"
