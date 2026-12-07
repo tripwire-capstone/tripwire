@@ -16,9 +16,9 @@
   min-width: 0;
   min-height: calc(var(--mantine-spacing-xl) * 3);
   padding: var(--mantine-spacing-xs);
-  border: 1px solid var(--mantine-color-dark-4);
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: var(--mantine-radius-md);
-  background: var(--mantine-color-dark-6);
+  background: var(--tw-raised);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -27,7 +27,7 @@
   border-color: var(--mantine-primary-color-filled);
   background: var(--mantine-primary-color-light);
 }
-.template:hover { background: var(--mantine-color-dark-5); }
+.template:hover { background: var(--tw-selected); }
 .template:focus-visible { outline: 2px solid var(--mantine-primary-color-filled); outline-offset: var(--mantine-spacing-xs); }
 .templateFace, .templateDetail {
   grid-area: content;

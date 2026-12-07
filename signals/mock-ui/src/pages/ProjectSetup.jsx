@@ -128,7 +128,7 @@ function CopyBox({ label, text, mono, footer }) {
       <CopyButton value={text} timeout={1500}>
         {({ copied, copy }) => (
           <Tooltip label={copied ? 'Copied' : 'Copy'} withArrow position="left">
-            <ActionIcon variant="subtle" color={copied ? 'teal' : 'gray'} onClick={copy} aria-label={`Copy ${label}`}
+            <ActionIcon variant="subtle" color={copied ? 'green' : 'gray'} onClick={copy} aria-label={`Copy ${label}`}
               pos="absolute" top={8} right={8}>
               {copied ? <IconCheck size={ICON_SIZE} /> : <IconCopy size={ICON_SIZE} stroke={ICON_STROKE} />}
             </ActionIcon>

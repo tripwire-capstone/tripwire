@@ -48,7 +48,7 @@ const SECTIONS = [
 ].filter((section) => section.shown);
 
 const SOURCE_BADGE = {
-  saved: { label: 'Saved', color: 'teal', tip: 'Saved on this page.' },
+  saved: { label: 'Saved', color: 'green', tip: 'Saved on this page.' },
 };
 
 export default function Settings() {
@@ -65,7 +65,7 @@ export default function Settings() {
           <Text size="sm" c="dimmed" px="sm" mb={4}>Project settings</Text>
           {SECTIONS.map((x) => (
             <UnstyledButton key={x.id} onClick={() => open(x.id)} px="sm" py={6}
-              style={{ borderRadius: 'var(--mantine-radius-md)', background: x.id === section.id ? 'var(--mantine-color-dark-5)' : undefined }}>
+              style={{ borderRadius: 'var(--mantine-radius-md)', background: x.id === section.id ? 'var(--tw-selected)' : undefined }}>
               <Group gap="sm" wrap="nowrap">
                 <x.icon size={ICON_SIZE} stroke={ICON_STROKE} />
                 <Text size="sm" fw={x.id === section.id ? 600 : 400}>{x.label}</Text>
@@ -322,7 +322,7 @@ function SlackStatusBadge({ info }) {
   if (info.unreadable) return <Badge color="red" variant="light">Can&apos;t be read</Badge>;
   return (
     <Tooltip label={`Connected ${formatTime(info.connectedAt)}`}>
-      <Badge color="teal" variant="light">Connected</Badge>
+      <Badge color="green" variant="light">Connected</Badge>
     </Tooltip>
   );
 }
