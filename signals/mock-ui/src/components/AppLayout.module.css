@@ -17,3 +17,7 @@
 /* Sidebar links: the picker's corners and hover shade (Mantine's is near-white on cream) */
 .navLink { border-radius: var(--mantine-radius-md); }
 .navLink:not([data-active]):hover { background-color: var(--tw-selected); }
+
+/* The picker's menu: cream in light mode, not Mantine's white */
+:global([data-mantine-color-scheme="light"]) .menu { background: var(--tw-page); }
+:global([data-mantine-color-scheme="light"]) .menuItem:hover { background: var(--tw-selected); }

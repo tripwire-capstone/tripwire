@@ -38,7 +38,7 @@ Agreed: the style sample as it is. Mantine components keep everyone's pages cons
 
 - **Stack:** React + Vite + Mantine (components, theme) + Mantine Charts. React Router for the five routes.
 - **Layout:** left sidebar (Home, Tripwires, Notifications; Settings at the bottom, as in Laminar), header with "Tripwire" and the notification bell. Sidebar icons from `@tabler/icons-react` (Nov 17).
-  *Dec 6, 2026:* the project picker sits at the top of the sidebar: a "Project" box with the project, its workspace under it ("Acme workspace"), and a workspace badge; long names are cut, in full in its tooltip. It opens the same menu as before. On phones the header names the project.
+  *Dec 6, 2026:* the project picker sits at the top of the sidebar: a "Project" box with the project, its workspace under it ("Acme workspace"), and a workspace badge; long names are cut. It opens the same menu as before. On phones the header names the project.
 - **Theme:** `theme.js` from the style sample (teal accent, medium corners). Dark mode only, with a darker background close to Laminar's.
 - **Conventions:** main action = filled button; secondary = `variant="light"`; severity badges Critical red, Warning yellow, Info gray; preset vs custom badges blue vs grape.
 - **Tone:** plain labels a newcomer understands ("Tripwire events this week").

@@ -55,39 +55,38 @@ function NotConnectedBanner({ settings }) {
 const WORKSPACE_COLORS = ['blue', 'cyan', 'indigo', 'violet', 'grape', 'pink'];
 
 // The project picker at the top of the sidebar: the project, its workspace under it, and a menu with
-// the workspace's projects and "All workspaces" to switch workspace. Long names are cut, in full in
-// the tooltip. The account owner creates workspaces; the owner and a workspace's admins create projects.
+// the workspace's projects and "All workspaces" to switch workspace. Long names are cut (the button's
+// label has them in full). The account owner creates workspaces; the owner and a workspace's admins
+// create projects.
 function ProjectPicker({ onCreateProject, onCreateWorkspace, onPick }) {
   const session = useSession();
   const { workspace, project } = useCurrentProject();
   const { workspaces = [] } = session.data ?? {};
   const [viewing, setViewing] = useState(workspace?.id ?? null);
   const [allWorkspaces, setAllWorkspaces] = useState(false);
-  const [open, setOpen] = useState(false);
   const shown = workspaces.find((w) => w.id === viewing) ?? workspace;
   const name = project.name ?? 'Laminar project';
   const workspaceName = workspace ? `${workspace.name} workspace` : null;
   const badge = workspace?.name ?? name;
 
-  const reset = () => { setViewing(workspace?.id ?? null); setAllWorkspaces(false); setOpen(true); };
+  const reset = () => { setViewing(workspace?.id ?? null); setAllWorkspaces(false); };
 
   return (
-    <Menu position="bottom-start" width={260} withinPortal onOpen={reset} onClose={() => setOpen(false)}>
+    <Menu position="bottom-start" width={260} withinPortal onOpen={reset}
+      classNames={{ dropdown: classes.menu, item: classes.menuItem }}>
       <Menu.Target>
-        <Tooltip label={workspaceName ? `${name} · ${workspaceName}` : name} disabled={open} openDelay={500}>
-          <UnstyledButton className={classes.switcher} aria-label={`Project: ${name}. Switch project`}>
-            <Group gap="xs" wrap="nowrap">
-              <Avatar name={badge} color="initials" allowedInitialsColors={WORKSPACE_COLORS} radius="sm" size="sm">
-                {badge.charAt(0).toUpperCase()}
-              </Avatar>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <Text size="sm" fw={600} lh={1.3} truncate="end">{name}</Text>
-                {workspaceName && <Text fz="0.625rem" c="dimmed" lh={1.3} truncate="end">{workspaceName}</Text>}
-              </div>
-              <IconSelector size={16} stroke={ICON_STROKE} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />
-            </Group>
-          </UnstyledButton>
-        </Tooltip>
+        <UnstyledButton className={classes.switcher} aria-label={`Project: ${name}${workspaceName ? `, ${workspaceName}` : ''}. Switch project`}>
+          <Group gap="xs" wrap="nowrap">
+            <Avatar name={badge} color="initials" allowedInitialsColors={WORKSPACE_COLORS} radius="sm" size="sm">
+              {badge.charAt(0).toUpperCase()}
+            </Avatar>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Text size="sm" fw={600} lh={1.3} truncate="end">{name}</Text>
+              {workspaceName && <Text fz="0.625rem" c="dimmed" lh={1.3} truncate="end">{workspaceName}</Text>}
+            </div>
+            <IconSelector size={16} stroke={ICON_STROKE} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0 }} />
+          </Group>
+        </UnstyledButton>
       </Menu.Target>
       <Menu.Dropdown>
         {allWorkspaces ? (
