@@ -42,7 +42,8 @@ def export_trace(
             "started_at": started_at.astimezone(timezone.utc).isoformat(),
         },
         "spans": spans,
-        "earlier_turns": earlier_turns,
+        "earlier_turns": earlier_turns.turns,
+        "older_turns_left_out": earlier_turns.older_left_out,
     }
 
     output_dir.mkdir(parents=True, exist_ok=True)

@@ -102,12 +102,19 @@ function TranscriptView({ chat }) {
         </Group>
         {showEarlier && (
           <Stack gap={6}>
+            {chat.olderLeftOut && (
+              <Text size="xs" c="dimmed">Older traces not shown (the judge sees only the last 5).</Text>
+            )}
             {chat.earlier.map((turn, i) => (
               <Stack key={i} gap={6}>
                 <Bubble user muted>{turn.user}</Bubble>
+                {turn.tools.length > 0 && <EarlierTools tools={turn.tools} />}
                 <Bubble muted>{turn.assistant}</Bubble>
               </Stack>
             ))}
+            {chat.earlier.some((turn) => turn.tools.length > 0) && (
+              <Text size="xs" c="dimmed">Tool outputs aren&apos;t shown for earlier traces (the judge doesn&apos;t see them either).</Text>
+            )}
             <Divider label={<Text size="xs" fw={600}>This trace · judged by the signal</Text>} labelPosition="center" />
           </Stack>
         )}
@@ -261,6 +268,24 @@ function Bubble({ user = false, flagged = false, muted = false, children }) {
       </Box>
       {user && <IconUser {...ICON} color="var(--mantine-color-dimmed)" style={{ flexShrink: 0, marginTop: 6 }} />}
     </Group>
+  );
+}
+
+// SIG-122: an earlier trace's tool calls as the judge sees them: name and input, no output. One line each,
+// cut off at the panel's edge; hover for the whole input.
+function EarlierTools({ tools }) {
+  return (
+    <Box ml="lg" pl="sm" style={{ borderLeft: `2px solid ${cssColor('cyan.8')}`, opacity: 0.6 }}>
+      <Stack gap={2}>
+        {tools.map((tool, i) => (
+          <Group key={i} gap={6} wrap="nowrap" title={`${tool.name}(${tool.args})`}>
+            <IconTool {...ICON} color={cssColor('cyan.5')} style={{ flexShrink: 0 }} />
+            <Text size="xs" ff="monospace" truncate="end" style={{ minWidth: 0 }}>{tool.name}({tool.args})</Text>
+            {tool.failed && <Badge size="xs" variant="light" color="red" style={{ flexShrink: 0 }}>failed</Badge>}
+          </Group>
+        ))}
+      </Stack>
+    </Box>
   );
 }
 

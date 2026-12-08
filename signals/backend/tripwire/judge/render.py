@@ -17,7 +17,16 @@ class Rendered:
     labels: dict[str, str]
 
 
-def render_trace(spans: list[dict], earlier_turns: list[dict]) -> Rendered:
+# SIG-122: earlier turns list their tool calls (name and input, never the output). Caps keep a long
+# conversation from crowding out the turn being judged.
+MAX_TOOL_INPUT_CHARS = 300
+MAX_TOOL_CALLS_PER_TURN = 10
+OLDER_TURNS_NOTE = "(older turns not shown)"
+
+
+def render_trace(
+    spans: list[dict], earlier_turns: list[dict], *, older_turns_left_out: bool = False
+) -> Rendered:
     """Render one turn and its context without modifying the source rows."""
     ordered = sorted(spans, key=lambda span: (span["started_utc"], span["span_id"]))
     labels = {}
@@ -30,17 +39,33 @@ def render_trace(spans: list[dict], earlier_turns: list[dict]) -> Rendered:
         labels[label] = span["span_id"]
         current.append(f"[{label}] {body}")
 
-    earlier = [
-        f"USER: {_format_payload(_decode(turn['input']))}\n"
-        f"ASSISTANT: {_format_payload(_decode(turn['output']))}"
-        for turn in earlier_turns
-    ]
+    earlier = [_render_earlier_turn(turn) for turn in earlier_turns]
+    if older_turns_left_out and earlier:
+        earlier.insert(0, OLDER_TURNS_NOTE)
     text = "\n\n".join([
         _block("system_prompt", _system_prompt(ordered)),
         _block("earlier_turns", "\n\n".join(earlier), ' context_only="true"'),
         _block("current_turn", "\n\n".join(current)),
     ])
     return Rendered(text=text, labels=labels)
+
+
+def _render_earlier_turn(turn: dict) -> str:
+    """USER, then the tools the agent called (outputs left out), then the final reply."""
+    lines = [f"USER: {_format_payload(_decode(turn['input']))}"]
+    calls = turn.get("tool_calls") or []   # fixtures saved before SIG-122 have none
+    if calls:
+        lines.append("TOOL CALLS (outputs not shown):")
+        for call in calls[:MAX_TOOL_CALLS_PER_TURN]:
+            arguments = _format_payload(_decode(call["input"]))
+            if len(arguments) > MAX_TOOL_INPUT_CHARS:
+                arguments = arguments[:MAX_TOOL_INPUT_CHARS] + "…"
+            failed = " -> failed" if call.get("failed") else ""
+            lines.append(f"- {call['name']}({arguments}){failed}")
+        if len(calls) > MAX_TOOL_CALLS_PER_TURN:
+            lines.append(f"(+{len(calls) - MAX_TOOL_CALLS_PER_TURN} more)")
+    lines.append(f"ASSISTANT: {_format_payload(_decode(turn['output']))}")
+    return "\n".join(lines)
 
 
 def _block(name: str, body: str, attributes: str = "") -> str:

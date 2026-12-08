@@ -46,7 +46,9 @@ async def _prepare_judge_input(
             uses_attempt=False,
         ) from exc
 
-    rendered = render_trace(spans, earlier_turns)
+    rendered = render_trace(
+        spans, earlier_turns.turns, older_turns_left_out=earlier_turns.older_left_out
+    )
     messages = build_judge_messages(
         rendered,
         signal_name=version.name,

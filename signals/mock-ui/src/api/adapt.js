@@ -624,7 +624,15 @@ export function traceFromApi(t) {
       earlier: t.earlier_turns.map((turn) => ({
         user: userText(turn.input),
         assistant: assistantText(turn.output) || displayText(turn.output),
+        // SIG-122: the tools the judge sees for an earlier trace: name and input on one line, never the output.
+        tools: (turn.tool_calls ?? []).map((c) => ({
+          name: c.name,
+          args: typeof c.input === "string" ? c.input : JSON.stringify(c.input) ?? "",
+          failed: c.failed,
+        })),
       })),
+      // The session has older traces than these; the judge is told so too.
+      olderLeftOut: Boolean(t.older_turns_left_out),
     },
     totals: {
       seconds: Math.max(0, ...spans.map((s) => s.end)),

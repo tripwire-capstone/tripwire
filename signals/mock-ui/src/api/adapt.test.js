@@ -89,3 +89,27 @@ test('traceFromApi passes the rule on to the page', () => {
   assert.equal(trace(wholeConversation['the user speaks again']).wholeConversation, true);
   assert.equal(trace(oneTurn['an OpenAI tool loop']).wholeConversation, false);
 });
+
+test('earlier traces carry their tool calls (name and input, no output) and the older-traces flag', () => {
+  const trace = traceFromApi({
+    laminar_trace_id: 'x', spans: [root()], older_turns_left_out: true,
+    earlier_turns: [
+      { input: 'my order?', output: 'It shipped.', tool_calls: [
+        { name: 'get_order', input: { order_id: '#W1' }, failed: false },
+        { name: 'get_user', input: '{"id": 1}', failed: true }] },
+      { input: 'thanks', output: 'Welcome!', tool_calls: [] },
+    ],
+  });
+  assert.deepEqual(trace.chat.earlier[0].tools, [
+    { name: 'get_order', args: '{"order_id":"#W1"}', failed: false },
+    { name: 'get_user', args: '{"id": 1}', failed: true },
+  ]);
+  assert.deepEqual(trace.chat.earlier[1].tools, []);
+  assert.equal(trace.chat.olderLeftOut, true);
+});
+
+test('earlier traces from an API without tool calls still read', () => {
+  const trace = traceFromApi({ laminar_trace_id: 'x', spans: [root()], earlier_turns: [{ input: 'hi', output: 'hello' }] });
+  assert.deepEqual(trace.chat.earlier[0].tools, []);
+  assert.equal(trace.chat.olderLeftOut, false);
+});
