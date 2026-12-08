@@ -40,7 +40,7 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 | | `infra/stack/variables.tf` | `tripwire_image` (pinned by digest), `tripwire_task_sizes`, `judge_default_model` |
 | CLI | `cli/src/commands/deploy.ts`, `aws/migrate.ts`, `aws/ecs.ts`, `ui/tripwireRows.ts` | Runs the migration, moves the services to the new image, waits for them, shows "Starting Tripwire" and the "Connect Tripwire" steps |
 
-## What `tripwire deploy --lite` does
+## What `tripwire deploy` does
 
 1. Builds or updates the AWS stack (bootstrap, persistent, stack), including Tripwire's database credentials, migration task and load balancer rules. It doesn't create the services yet.
 2. **Starting Laminar.**
@@ -50,7 +50,7 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 4. Deletes the two keys older deploys stored in SSM, if they're still there (once).
 5. Shows both URLs, then **Set up Tripwire**: log in, and Tripwire's setup page (`/tripwire/setup`) has the account owner name a workspace and its first project; Tripwire creates the Laminar side through its service account, with two keys (a full one Tripwire keeps, an ingest-only one for the agent). The project's setup page then shows the install command to run in the agent's folder (`/tripwire/api/connect/install`), or a prompt to paste. The first signal you turn on asks for the OpenAI key. Until setup is done the workers wait (no crash, no alarm).
 
-A failed migration stops the deploy before the services change. Rerunning `tripwire deploy --lite` is safe: the migration only applies what's new, and keys saved in Settings stay in the database.
+A failed migration stops the deploy before the services change. Rerunning `tripwire deploy` is safe: the migration only applies what's new, and keys saved in Settings stay in the database.
 
 ## Rules
 
@@ -118,7 +118,7 @@ docker buildx build --platform linux/arm64 -f backend/Dockerfile \
 docker buildx imagetools inspect ghcr.io/tripwire-capstone/tripwire-backend:$TAG | grep -m1 Digest
 ```
 
-Put the digest into `tripwire_image` (with a comment naming the commit), commit, then run `tripwire deploy --lite`. The deploy applies every migration not yet recorded on AWS, so **never edit or rename a migration once it's on `main`: add a new one** (`tripwire/migrate.py` records them by file name, so an edited file is silently skipped on AWS). The package is public, so ECS downloads it without a login. A GitHub Actions workflow is planned to do this on every merge.
+Put the digest into `tripwire_image` (with a comment naming the commit), commit, then run `tripwire deploy`. The deploy applies every migration not yet recorded on AWS, so **never edit or rename a migration once it's on `main`: add a new one** (`tripwire/migrate.py` records them by file name, so an edited file is silently skipped on AWS). The package is public, so ECS downloads it without a login. A GitHub Actions workflow is planned to do this on every merge.
 
 ## Known limits (for now)
 

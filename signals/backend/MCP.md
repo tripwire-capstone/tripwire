@@ -87,7 +87,7 @@ three `MCP_COGNITO_*` settings, so auth is always on there. The load balancer ru
 browser login, because an agent can't fill in a login page; the MCP server checks a token instead.
 
 It reaches AWS like any backend change: publish a new image, pin it in `tripwire_image`, run
-`tripwire deploy --lite` (see `infra/docs/TRIPWIRE_ON_AWS_RULES.md`).
+`tripwire deploy` (see `infra/docs/TRIPWIRE_ON_AWS_RULES.md`).
 
 Claude Code needs the MCP app client's ID to log in: Cognito can't register clients on the fly,
 and without the ID Claude Code fails with "does not support dynamic client registration". The

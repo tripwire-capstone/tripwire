@@ -81,7 +81,7 @@ Each worker logs a missing key **once**, and again only when it changes ("using 
 
 ## On AWS
 
-- `tripwire deploy --lite` asks for no keys. At the end it shows **Connect Tripwire**: sign in to Laminar, create a project API key, and add it plus an OpenAI key in Tripwire → Settings. Signals start within about a minute.
+- `tripwire deploy` asks for no keys. At the end it shows **Connect Tripwire**: sign in to Laminar, create a project API key, and add it plus an OpenAI key in Tripwire → Settings. Signals start within about a minute.
 - **destroy → deploy** (restoring the final snapshot) brings the saved keys back: they're in the database snapshot, and `TRIPWIRE_SECRET_KEY` lives in `infra/persistent`. A **`--fresh`** deploy starts with an empty database, so the keys are added again.
 - The first deploy with this change deletes the two old SSM keys (`/tripwire/tripwire/openai_api_key`, `laminar_api_key`), so a running stack shows "Not connected yet" until the keys are saved once.
 - The image must include these changes (pinned `:c091801` or later): an older image's poller crashes without `LMNR_PROJECT_API_KEY`.

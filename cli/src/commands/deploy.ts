@@ -44,15 +44,9 @@ import type { Plan, Restore, StackName } from "../types/terraform.js";
 import type { TripwireStart } from "../types/tripwire.js";
 
 // Laminar about $135, Tripwire's five services about $45 (Fargate, us-east-1)
-const LITE_PRICE = "about $172/mo in us-east-1, plus usage and OpenAI calls";
+const LITE_PRICE = "about $180/mo in us-east-1, plus usage and OpenAI calls";
 
-function showModes(): void {
-  console.log("Choose a mode:\n");
-  console.log(`  tripwire deploy --lite    Lite, ${LITE_PRICE}\n`);
-  process.exitCode = 1;
-}
-
-const HINT = "Run `tripwire deploy --lite` again to continue where it stopped.";
+const HINT = "Run `tripwire deploy` again to continue where it stopped.";
 
 // Plans one stack and applies it if anything changed, as a single line (or a live block)
 async function applyStack(
@@ -243,7 +237,7 @@ async function waitForDelegation(config: TripwireConfig, expected: string[]): Pr
   if (!delegated) {
     throw new UserError(
       `DNS doesn't point at AWS after ${DELEGATION_LIMIT_MS / 60_000} minutes. Check the 4 NS records for ` +
-        `${config.domain} at your DNS provider, then run \`tripwire deploy --lite\` again; it picks up here.`,
+        `${config.domain} at your DNS provider, then run \`tripwire deploy\` again; it picks up here.`,
     );
   }
 }
@@ -313,9 +307,7 @@ async function planData(
 }
 
 export async function deploy(options: DeployOptions): Promise<void> {
-  if (!options.lite) return showModes();
-
-  p.intro("tripwire deploy --lite");
+  p.intro("tripwire deploy");
   const stored = await readConfig();
   if (!stored) throw new UserError("Run `tripwire init` first.");
 

@@ -23,7 +23,6 @@ program
 program
   .command("deploy")
   .description("Create or update the deployment")
-  .option("--lite", "deploy in Lite mode")
   .option("--fresh", "start with empty data instead of restoring from snapshots")
   .option("-y, --yes", "skip the confirmation question")
   .action(deploy);
