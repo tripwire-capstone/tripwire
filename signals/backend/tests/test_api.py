@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 
 from tripwire.api.app import app, get_conversation_fetcher, get_judge, get_key_access_check, get_trace_fetcher
 from tripwire.api.db import get_conn
+from tripwire.judge.fetch import EarlierTurns
 from tripwire.judge.laminar import LaminarUnavailable
 from tripwire.llm.prices import as_of as prices_as_of
 from tripwire.judge.types import Finding, JudgeError, JudgeResult, Usage
@@ -876,7 +877,9 @@ def fake_fetch(outcome):
 
 def test_event_trace_marks_evidence_errors_and_usage(client, conn, test_keys):
     event_id, laminar_id = event_with_trace(client, conn)
-    earlier = [{"input": '"hi"', "output": '"hello"'}]
+    earlier = EarlierTurns(turns=[{"input": '"hi"', "output": '"hello"', "tool_calls": [
+        {"name": "get_order", "input": '{"order_id": "#W1"}', "failed": False},
+        {"name": "get_user", "input": '{"user_id": "u1"}', "failed": True}]}], older_left_out=True)
     usage = {"llm-1": {"span_id": "llm-1", "input_tokens": "500", "output_tokens": "40", "total_cost": 0.0031}}
     calls = fake_fetch((SPANS, earlier, usage))
     r = client.get(f"/api/events/{event_id}/trace")
@@ -891,7 +894,10 @@ def test_event_trace_marks_evidence_errors_and_usage(client, conn, test_keys):
     assert [s["evidence"] for s in body["spans"]] == [False, False, True]
     assert (tool["status"], tool["error"], tool["output"]) == ("error", "TimeoutError: no answer in 5 s", None)
     assert root["error"] is None and root["cost_usd"] is None
-    assert body["earlier_turns"] == [{"input": "hi", "output": "hello"}]
+    assert body["earlier_turns"] == [{"input": "hi", "output": "hello", "tool_calls": [
+        {"name": "get_order", "input": {"order_id": "#W1"}, "failed": False},
+        {"name": "get_user", "input": {"user_id": "u1"}, "failed": True}]}]
+    assert body["older_turns_left_out"] is True
 
 
 def test_one_event_has_its_signal_and_its_versions_fields(client, conn):
@@ -920,14 +926,14 @@ def test_one_event_unknown_or_in_another_project_is_404(client, conn):
 
 
 def test_event_trace_for_an_unknown_event_is_404(client):
-    fake_fetch((SPANS, [], {}))
+    fake_fetch((SPANS, EarlierTurns(), {}))
     assert client.get("/api/events/999999/trace").status_code == 404
 
 
 def test_event_trace_without_a_laminar_key_is_503(client, conn, monkeypatch):
     monkeypatch.delenv("LMNR_PROJECT_API_KEY", raising=False)
     event_id, _ = event_with_trace(client, conn)
-    calls = fake_fetch((SPANS, [], {}))
+    calls = fake_fetch((SPANS, EarlierTurns(), {}))
     r = client.get(f"/api/events/{event_id}/trace")
     assert r.status_code == 503 and "no Laminar key" in r.json()["detail"]
     assert calls == []
@@ -939,7 +945,7 @@ def test_event_trace_of_another_project_is_404(client, conn, test_keys):
     conn.execute("""INSERT INTO projects (workspace_id, name, laminar_project_id, laminar_api_url, laminar_ui_url)
                     SELECT id, 'other', %s, 'http://laminar.test:8000', 'http://laminar.test:5667'
                     FROM workspaces LIMIT 1""", (other,))
-    calls = fake_fetch((SPANS, [], {}))
+    calls = fake_fetch((SPANS, EarlierTurns(), {}))
     r = client.get(f"/api/events/{event_id}/trace", headers={"x-tripwire-project": other})
     assert r.status_code == 404 and calls == []
 
@@ -1121,7 +1127,7 @@ def test_traces_of_another_project_are_hidden(client, conn):
     headers = other_project(conn)
     assert client.get("/api/traces", headers=headers).json()["total"] == 0
     assert client.get(f"/api/traces/{trace}", headers=headers).status_code == 404
-    calls = fake_fetch((SPANS, [], {}))
+    calls = fake_fetch((SPANS, EarlierTurns(), {}))
     assert client.get(f"/api/traces/{trace}/spans", headers=headers).status_code == 404
     assert calls == []
 
@@ -1139,7 +1145,7 @@ def test_trace_spans_mark_every_span_its_events_cited(client, conn, test_keys):
     laminar_id, run_id = add_turn(conn, signal["version_id"], events=2)
     conn.execute("UPDATE signal_events SET span_ids = '{llm-1}' WHERE finding_index = 0")
     conn.execute("UPDATE signal_events SET span_ids = '{tool-1}' WHERE finding_index = 1")
-    calls = fake_fetch((SPANS, [], {}))
+    calls = fake_fetch((SPANS, EarlierTurns(), {}))
     trace = trace_id_of(conn, laminar_id)
     r = client.get(f"/api/traces/{trace}/spans")
     assert r.status_code == 200
@@ -1150,7 +1156,7 @@ def test_trace_spans_mark_every_span_its_events_cited(client, conn, test_keys):
 
 def test_trace_spans_of_a_trace_no_signal_flagged_mark_nothing(client, conn, test_keys):
     trace = add_trace(conn)
-    fake_fetch((SPANS, [], {}))
+    fake_fetch((SPANS, EarlierTurns(), {}))
     body = client.get(f"/api/traces/{trace}/spans").json()
     assert [s["evidence"] for s in body["spans"]] == [False, False, False]
 

@@ -9,6 +9,10 @@ JUDGE_SYSTEM_PROMPT = """\
 You are reviewing one turn of an AI agent's conversation.
 Evaluate only <current_turn> against the instructions in <signal>.
 Use <earlier_turns> as context. Base your findings on what the trace shows.
+<earlier_turns> lists the tools the agent called in each earlier turn, with their inputs but not
+their outputs. A fact the agent states may come from one of those calls: don't report it as
+unsupported only because the output isn't shown. If <earlier_turns> starts with "(older turns not
+shown)", facts may also come from turns you can't see.
 
 Return one finding per distinct issue described by the signal.
 If there are no findings, return an empty findings array.

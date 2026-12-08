@@ -1128,15 +1128,23 @@ class TraceSpanOut(BaseModel):
     evidence: bool               # the judge cited this span for the event
 
 
+class EarlierToolCallOut(BaseModel):
+    name: str
+    input: Any
+    failed: bool
+
+
 class EarlierTurnOut(BaseModel):
     input: Any
     output: Any
+    tool_calls: list[EarlierToolCallOut] = []  # SIG-122: the tools the judge sees for this turn (no outputs)
 
 
 class TraceOut(BaseModel):
     laminar_trace_id: str
     spans: list[TraceSpanOut]            # start-time order
     earlier_turns: list[EarlierTurnOut]  # up to 5 earlier turns of the same session, oldest first
+    older_turns_left_out: bool = False   # the session has turns older than these (the judge is told so)
 
 
 EVENT_TRACE_SQL = """
@@ -1254,7 +1262,15 @@ def read_trace(conn, project, fetch, laminar_id, started_at, session_id, evidenc
     return TraceOut(
         laminar_trace_id=laminar_id,
         spans=[_span_out(s, usage.get(s["span_id"], {}), evidence) for s in spans],
-        earlier_turns=[EarlierTurnOut(input=_decode(t["input"]), output=_decode(t["output"])) for t in earlier])
+        earlier_turns=[_earlier_turn_out(t) for t in earlier.turns],
+        older_turns_left_out=earlier.older_left_out)
+
+
+def _earlier_turn_out(turn):
+    return EarlierTurnOut(
+        input=_decode(turn["input"]), output=_decode(turn["output"]),
+        tool_calls=[EarlierToolCallOut(name=c["name"], input=_decode(c["input"]), failed=c["failed"])
+                    for c in turn.get("tool_calls", [])])
 
 
 # ------------------------------------------------------------------ Traces page

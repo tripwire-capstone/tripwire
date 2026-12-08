@@ -143,3 +143,64 @@ class OpenAILayoutTests(unittest.TestCase):
                 self.assertIn("[S1] ASSISTANT (unrecognized output layout): ", rendered.text)
                 self.assertIn(raw_text, rendered.text)
                 self.assertIn("LLM span llm (openai.chat)", logs.output[0])
+
+
+def turn(said, replied, calls=None):
+    t = {"input": json.dumps(said), "output": json.dumps(replied)}
+    if calls is not None:
+        t["tool_calls"] = calls
+    return t
+
+
+def call(name, arguments, failed=False):
+    return {"name": name, "input": json.dumps(arguments), "failed": failed}
+
+
+def earlier_block(rendered):
+    return rendered.text.split('<earlier_turns context_only="true">\n', 1)[1].split("</earlier_turns>", 1)[0]
+
+
+class EarlierToolCallRenderTests(unittest.TestCase):
+    """SIG-122: the judge sees which tools earlier turns called, but not their outputs."""
+
+    def test_tool_calls_sit_between_the_user_message_and_the_reply(self):
+        earlier = [turn("my order?", "It shipped.", [call("get_order", {"order_id": "#W1"})])]
+        self.assertEqual(earlier_block(render_trace([], earlier)),
+                         'USER: my order?\n'
+                         'TOOL CALLS (outputs not shown):\n'
+                         '- get_order({"order_id": "#W1"})\n'
+                         'ASSISTANT: It shipped.\n')
+
+    def test_failed_call_is_marked(self):
+        earlier = [turn("hi", "sorry", [call("get_user", {"id": 1}, failed=True)])]
+        self.assertIn('- get_user({"id": 1}) -> failed\n', earlier_block(render_trace([], earlier)))
+
+    def test_long_input_is_cut_to_the_cap(self):
+        earlier = [turn("hi", "ok", [call("search", {"q": "x" * 1000})])]
+        line = next(l for l in earlier_block(render_trace([], earlier)).splitlines() if l.startswith("- search("))
+        self.assertEqual(line, "- search(" + ('{"q": "' + "x" * 1000)[:300] + "…)")
+
+    def test_calls_past_the_cap_are_counted_not_listed(self):
+        earlier = [turn("hi", "ok", [call(f"step{i}", {}) for i in range(13)])]
+        block = earlier_block(render_trace([], earlier))
+        self.assertIn("- step9({})", block)
+        self.assertNotIn("step10", block)
+        self.assertIn("(+3 more)\n", block)
+
+    def test_turn_without_tool_calls_renders_as_before(self):
+        for calls in (None, []):
+            with self.subTest(calls=calls):
+                block = earlier_block(render_trace([], [turn("hi", "hello", calls)]))
+                self.assertEqual(block, "USER: hi\nASSISTANT: hello\n")
+
+    def test_older_turns_note_only_when_flagged_and_there_are_turns(self):
+        earlier = [turn("hi", "hello")]
+        self.assertTrue(earlier_block(render_trace([], earlier, older_turns_left_out=True))
+                        .startswith("(older turns not shown)\n\nUSER: hi"))
+        self.assertNotIn("older turns", render_trace([], earlier).text)
+        self.assertNotIn("older turns", render_trace([], [], older_turns_left_out=True).text)
+
+    def test_judge_rules_say_earlier_tool_outputs_are_left_out(self):
+        from tripwire.judge.prompt import JUDGE_SYSTEM_PROMPT
+        self.assertIn("with their inputs but not\ntheir outputs", JUDGE_SYSTEM_PROMPT)
+        self.assertIn('"(older turns not\nshown)"', JUDGE_SYSTEM_PROMPT)
