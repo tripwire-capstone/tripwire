@@ -44,7 +44,7 @@ import type { Plan, Restore, StackName } from "../types/terraform.js";
 import type { TripwireStart } from "../types/tripwire.js";
 
 // Laminar about $135, Tripwire's five services about $45 (Fargate, us-east-1)
-const LITE_PRICE = "about $180/mo in us-east-1, plus usage and OpenAI calls";
+const PRICE = "about $180/mo in us-east-1, plus usage and OpenAI calls";
 
 const HINT = "Run `tripwire deploy` again to continue where it stopped.";
 
@@ -271,7 +271,7 @@ async function deployPersistent(log: Log, config: TripwireConfig, yes: boolean):
   });
 }
 
-// Whether the stack is empty, and what data it starts with
+// Whether the stack is empty, and what this deploy does with the data (the summary's Deploy line)
 async function planData(
   log: Log,
   config: TripwireConfig,
@@ -279,18 +279,18 @@ async function planData(
   setMessage: (text: string) => void,
 ): Promise<DataPlan> {
   const bucket = stateBucketName(config.accountId, config.region);
-  if (!(await bucketExists(log, bucket))) return { stackEmpty: true, summary: "new, empty" };
+  if (!(await bucketExists(log, bucket))) return { stackEmpty: true, summary: "new: creates everything, starts empty" };
 
   await tfInit(log, "stack", () => setMessage(downloadingNote("Checking for saved data")));
   setMessage("Checking for saved data");
   const state = await tfState(log, "stack");
   if (findResource(state, "aws_db_instance.main")) {
-    return { stackEmpty: false, summary: "kept, the stack is running", servicesImage: servicesImageFromState(state) };
+    return { stackEmpty: false, summary: "update: your traces, signals and settings stay", servicesImage: servicesImageFromState(state) };
   }
 
   const latest = latestFinal(await listSnapshots(log, config.region));
-  if (!latest.db && !latest.volume) return { stackEmpty: true, summary: "new, empty" };
-  if (fresh) return { stackEmpty: true, summary: "empty, saved snapshots are kept" };
+  if (!latest.db && !latest.volume) return { stackEmpty: true, summary: "new: creates everything, starts empty" };
+  if (fresh) return { stackEmpty: true, summary: "new: creates everything, starts empty, saved snapshots are kept" };
   if (!latest.db || !latest.volume) {
     const found = latest.db ? "database" : "data volume";
     throw new UserError(
@@ -302,7 +302,7 @@ async function planData(
   return {
     stackEmpty: true,
     restore: { dbSnapshotId: latest.db.id, dataVolumeSnapshotId: latest.volume.id },
-    summary: `restoring from the snapshots taken ${formatDate(latest.volume.created)}`,
+    summary: `restore: brings back your data from the snapshots taken ${formatDate(latest.volume.created)}`,
   };
 }
 
@@ -328,20 +328,13 @@ export async function deploy(options: DeployOptions): Promise<void> {
   const config = withServicesImage(stored, data.servicesImage);
   await writeSettings(config, data.restore);
 
-  const last = config.lastDeploy;
-  const infra = !last
-    ? "first deploy"
-    : last.cliVersion === CLI_VERSION
-      ? `v${CLI_VERSION}`
-      : `updated from v${last.cliVersion} to v${CLI_VERSION}`;
   p.note(
     [
       `Account  ${config.accountId}`,
       `Region   ${config.region}`,
       `Domain   ${config.domain}`,
-      `Mode     Lite, ${LITE_PRICE}`,
-      `Infra    ${infra}`,
-      `Data     ${data.summary}`,
+      `Deploy   ${data.summary}`,
+      `Cost     ${PRICE}`,
       // Empty: stack ~10 min (RDS ~8), Laminar ~1.5, migration ~1, Tripwire's apply + start ~3
       `Time     ${data.stackEmpty ? "about 16 minutes" : "usually a few minutes"}`,
     ].join("\n"),

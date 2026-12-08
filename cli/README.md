@@ -42,8 +42,9 @@ Options: `deploy --fresh` (start empty instead of restoring),
   owner's login) and
   whether it's a free-plan account. Region and domain are fixed after the
   first deploy. Settings are saved in `~/.tripwire/tripwire/tripwire.json`.
-- **deploy:** shows a summary (account, domain, price, what data
-  it starts with, time) and asks to confirm. Then, in order:
+- **deploy:** shows a summary (account, region, domain, whether it
+  creates, updates or restores and what happens to the data, cost,
+  time) and asks to confirm. Then, in order:
   1. **Preparing your AWS account:** the state bucket (`infra/bootstrap`).
   2. **Domain and HTTPS certificate** (`infra/persistent`). If it creates
      a new DNS zone, it prints name servers: set them at your DNS provider
