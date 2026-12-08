@@ -112,7 +112,7 @@ async function applyStack(
   spin.stop(labels.title);
 }
 
-// "Starting Laminar" / "Starting Tripwire", with a live line per service
+// "Starting the trace collector" (Laminar) / "Starting Tripwire", with a live line per service
 async function startServices(log: Log, region: string, set: ServiceSet): Promise<void> {
   const startedAt = Date.now();
   let tracked: Record<string, ServiceProgress> = {};
@@ -215,12 +215,17 @@ async function startTripwire(
 // the steps are always shown (the CLI can't see the page: it's behind the login).
 export const setupSteps = (config: TripwireConfig, tripwireUrl: string): string =>
   [
-    `1. Open ${tripwireUrl} and log in. First time: use the temporary password AWS`,
-    `   emailed to ${config.laminarUsers[0] ?? "the address you gave tripwire init"}.`,
-    "2. Name your workspace and project. Tripwire creates them in Laminar, with their keys.",
-    "3. Connect your agent: run the install command from the setup page in its folder,",
-    "   or copy the setup prompt into your coding agent.",
-    "4. Create your first signal from a template. Turning it on asks for your OpenAI key.",
+    // Lines kept to about 60 characters so a narrow terminal doesn't wrap them
+    `1. Open ${tripwireUrl} and log in.`,
+    "   First time: use the temporary password AWS emailed to",
+    `   ${config.laminarUsers[0] ?? "the address you gave tripwire init"}.`,
+    "2. Name your workspace and project. Tripwire creates them",
+    "   in Laminar, with their keys.",
+    "3. Connect your agent: run the install command from the",
+    "   setup page in its folder, or copy the setup prompt into",
+    "   your coding agent.",
+    "4. Create your first signal from a template. Turning it on",
+    "   asks for your OpenAI key.",
     "Invite teammates from Tripwire's Members page.",
   ].join("\n");
 
@@ -357,8 +362,8 @@ export async function deploy(options: DeployOptions): Promise<void> {
   });
   await deployPersistent(log, config, yes);
   await applyStack(log, "stack", yes, {
-    title: data.stackEmpty ? "Building Laminar" : "Updating Laminar",
-    unchanged: "Laminar · unchanged",
+    title: data.stackEmpty ? "Building the infrastructure" : "Updating the infrastructure",
+    unchanged: "Infrastructure · unchanged",
     live: {
       action: "build",
       stack: "stack",

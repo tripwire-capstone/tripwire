@@ -43,7 +43,7 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 ## What `tripwire deploy` does
 
 1. Builds or updates the AWS stack (bootstrap, persistent, stack), including Tripwire's database credentials, migration task and load balancer rules. It doesn't create the services yet.
-2. **Starting Laminar.**
+2. **Starting the trace collector** (Laminar's frontend as **Trace viewer**, its app-server as **Trace intake**).
 3. **Starting Tripwire**:
    - **Database:** the migration task runs once and must succeed.
    - **Then the services:** a second, quiet apply moves them to the new image, and the CLI waits for **Dashboard** (the API) and **Backend** (poller, runner, clusterer, notifier) to run.

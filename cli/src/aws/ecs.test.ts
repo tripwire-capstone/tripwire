@@ -52,15 +52,15 @@ test("startupRows shows each service's phase, then its time once its rollout com
     10_000,
   );
   assert.deepEqual(startupRows(tracked, 0, 10_000), [
-    { name: "Dashboard", status: "running", seconds: 10, detail: "checking health" },
-    { name: "API", status: "running", seconds: 10, detail: "downloading" },
+    { name: "Trace viewer", status: "running", seconds: 10, detail: "checking health" },
+    { name: "Trace intake", status: "running", seconds: 10, detail: "downloading" },
   ]);
 
   // The next poll's phase lookup failed: keep the last known phases
   tracked = trackStartup(tracked, { states: { frontend: "COMPLETED", "app-server": "IN_PROGRESS" }, retried: [] }, 70_000);
   assert.deepEqual(startupRows(tracked, 0, 90_000), [
-    { name: "Dashboard", status: "done", seconds: 70 },
-    { name: "API", status: "running", seconds: 90, detail: "downloading" },
+    { name: "Trace viewer", status: "done", seconds: 70 },
+    { name: "Trace intake", status: "running", seconds: 90, detail: "downloading" },
   ]);
 });
 

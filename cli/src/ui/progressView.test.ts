@@ -32,24 +32,24 @@ function complete(address: string): TerraformEvent {
 }
 
 const running: Block = {
-  title: "Building Laminar",
+  title: "Building the infrastructure",
   status: "running",
   seconds: 252,
   estimate: "usually 8–10 minutes",
   rows: [
     { name: "Network", status: "done", seconds: 100 },
     { name: "Database", status: "running", seconds: 252, detail: "usually the slowest" },
-    { name: "Laminar app", status: "pending", seconds: 0 },
+    { name: "Trace collector", status: "pending", seconds: 0 },
   ],
 };
 
 test("renderBlock draws a running step with its rows", () => {
   assert.deepEqual(plain(renderBlock(running, 0)), [
     "│",
-    "◆  Building Laminar · 4m 12s (usually 8–10 minutes)",
+    "◆  Building the infrastructure · 4m 12s (usually 8–10 minutes)",
     "│    ✓ Network               1m 40s",
     "│    ◒ Database              4m 12s   usually the slowest",
-    "│    · Laminar app                 ",
+    "│    · Trace collector             ",
   ]);
 });
 
@@ -58,14 +58,14 @@ test("renderBlock animates the spinner by frame", () => {
 });
 
 test("renderBlock draws a finished and a stopped step like clack's other steps", () => {
-  assert.equal(plain(renderBlock({ ...running, status: "done", seconds: 490 }, 0))[1], "◇  Building Laminar [8m 10s]");
+  assert.equal(plain(renderBlock({ ...running, status: "done", seconds: 490 }, 0))[1], "◇  Building the infrastructure [8m 10s]");
   const failed: Block = {
     ...running,
     status: "failed",
     rows: [{ name: "Data server", status: "failed", seconds: 12 }],
   };
   const lines = plain(renderBlock(failed, 0));
-  assert.equal(lines[1], "▲  Building Laminar stopped [4m 12s]");
+  assert.equal(lines[1], "▲  Building the infrastructure stopped [4m 12s]");
   assert.equal(lines[2], "│    ✗ Data server              12s");
 });
 
@@ -85,7 +85,7 @@ test("progressBlock turns Terraform progress into rows with notes while running"
   applyEvent(progress, start("aws_vpc.main"), 0);
   applyEvent(progress, complete("aws_vpc.main"), 100_000);
   applyEvent(progress, start("aws_db_instance.main"), 0);
-  const block = progressBlock(progress, { title: "Building Laminar", estimate: "usually 8–10 minutes", now: 252_000 });
+  const block = progressBlock(progress, { title: "Building the infrastructure", estimate: "usually 8–10 minutes", now: 252_000 });
   assert.deepEqual(block.rows, [
     { name: "Network", status: "done", seconds: 100 },
     { name: "Database", status: "running", seconds: 252, detail: "usually the slowest" },
@@ -96,7 +96,7 @@ test("progressBlock turns Terraform progress into rows with notes while running"
 
 test("progressBlock adds the calm warning past the usual time, only while running", () => {
   const progress = startProgress(planOf(["aws_db_instance.main"]), "build", 0);
-  const options = { title: "Building Laminar", usualSeconds: 15 * 60, now: 16 * 60_000 };
+  const options = { title: "Building the infrastructure", usualSeconds: 15 * 60, now: 16 * 60_000 };
   assert.match(progressBlock(progress, options).warning ?? "", /Taking longer than usual/);
   assert.equal(progressBlock(progress, { ...options, status: "done" }).warning, undefined);
 });
@@ -113,9 +113,9 @@ test("showProgress prints plain lines when output isn't a terminal", () => {
     written,
     [
       "│",
-      "◆  Building Laminar · 4m 12s (usually 8–10 minutes)",
+      "◆  Building the infrastructure · 4m 12s (usually 8–10 minutes)",
       "│    ✓ Network               1m 40s",
-      "◇  Building Laminar [8m 10s]",
+      "◇  Building the infrastructure [8m 10s]",
       "",
     ].join("\n"),
   );
@@ -123,16 +123,16 @@ test("showProgress prints plain lines when output isn't a terminal", () => {
 });
 
 test("renderBlock shows a waiting row with no time", () => {
-  const block: Block = { ...running, rows: [{ name: "Laminar app", status: "waiting", seconds: 2, detail: "waiting" }] };
-  assert.equal(plain(renderBlock(block, 0))[2], "│    · Laminar app                    waiting");
+  const block: Block = { ...running, rows: [{ name: "Trace collector", status: "waiting", seconds: 2, detail: "waiting" }] };
+  assert.equal(plain(renderBlock(block, 0))[2], "│    · Trace collector                waiting");
 });
 
 test("progressBlock marks a group that's only waiting", () => {
   const progress = startProgress(planOf(["aws_cloudwatch_log_group.laminar", "aws_ecs_service.frontend"]), "build", 0);
   applyEvent(progress, start("aws_cloudwatch_log_group.laminar"), 0);
   applyEvent(progress, complete("aws_cloudwatch_log_group.laminar"), 2000);
-  const block = progressBlock(progress, { title: "Building Laminar", now: 300_000 });
-  assert.deepEqual(block.rows, [{ name: "Laminar app", status: "waiting", seconds: 2, detail: "waiting" }]);
+  const block = progressBlock(progress, { title: "Building the infrastructure", now: 300_000 });
+  assert.deepEqual(block.rows, [{ name: "Trace collector", status: "waiting", seconds: 2, detail: "waiting" }]);
 });
 
 test("renderBlock widens the name column for long names so times line up", () => {

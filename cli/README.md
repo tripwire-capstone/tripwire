@@ -51,8 +51,9 @@ Options: `deploy --fresh` (start empty instead of restoring),
      (Cloudflare gets click-by-click steps); it continues once public DNS
      matches, usually within minutes, and stops after an hour (deploy again
      to keep waiting).
-  3. **Building / Updating Laminar** (`infra/stack`), then **Starting
-     Laminar** (dashboard and API).
+  3. **Building / Updating the infrastructure** (`infra/stack`), then
+     **Starting the trace collector** (Laminar: trace viewer and trace
+     intake).
   4. **Starting Tripwire:** the database migration runs once and must
      succeed, then Tripwire's services move to the new image, then it
      waits for the dashboard and the backend workers.

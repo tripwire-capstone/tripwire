@@ -1,5 +1,5 @@
 // A block of lines that updates in place while a long step runs:
-//   ◆  Building Laminar · 4m 12s (usually 8–10 minutes)
+//   ◆  Building the infrastructure · 4m 12s (usually 8–10 minutes)
 //   │    ✓ Network                1m 40s
 //   │    ◒ Database               4m 12s   usually the slowest
 // @clack/prompts has no multi-line live area (its spinner is one line), so this redraws the

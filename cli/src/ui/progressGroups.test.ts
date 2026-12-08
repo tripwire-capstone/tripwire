@@ -80,7 +80,7 @@ test("startProgress shows only groups the plan changes, in display order", () =>
     ],
   };
   const progress = startProgress(plan, "build", 0);
-  assert.deepEqual(progress.groups.map((group) => group.name), ["Database", "Laminar app"]);
+  assert.deepEqual(progress.groups.map((group) => group.name), ["Database", "Trace collector"]);
 });
 
 test("startProgress picks the note for the action", () => {
@@ -183,7 +183,7 @@ test("persistent shows secrets and the certificate, and the zone only when it's 
 
 test("a group waits while nothing of its own runs, then runs again", () => {
   const progress = startProgress(planOf(["aws_cloudwatch_log_group.laminar", "aws_ecs_service.frontend"]), "build", 0);
-  const app = named(progress, "Laminar app");
+  const app = named(progress, "Trace collector");
   applyEvent(progress, hook("apply_start", "aws_cloudwatch_log_group.laminar"), 0);
   assert.equal(statusOf(app), "running");
   applyEvent(progress, hook("apply_complete", "aws_cloudwatch_log_group.laminar"), 2000);
@@ -196,7 +196,7 @@ test("a group waits while nothing of its own runs, then runs again", () => {
 
 test("groupSeconds counts only time spent working, not waiting", () => {
   const progress = startProgress(planOf(["aws_cloudwatch_log_group.laminar", "aws_ecs_service.frontend"]), "build", 0);
-  const app = named(progress, "Laminar app");
+  const app = named(progress, "Trace collector");
   applyEvent(progress, hook("apply_start", "aws_cloudwatch_log_group.laminar"), 0);
   assert.equal(groupSeconds(app, 1500), 1.5, "counts up while running");
   applyEvent(progress, hook("apply_complete", "aws_cloudwatch_log_group.laminar"), 2000);
@@ -217,9 +217,9 @@ test("groupFor puts Tripwire's resources under Tripwire, whatever their type", (
 });
 
 test("groupFor keeps Laminar's resources where they were", () => {
-  assert.equal(groupFor("aws_ecs_service", "stack", "aws_ecs_service.frontend")?.name, "Laminar app");
+  assert.equal(groupFor("aws_ecs_service", "stack", "aws_ecs_service.frontend")?.name, "Trace collector");
   assert.equal(groupFor("aws_lb_listener_rule", "stack", "aws_lb_listener_rule.api")?.name, "Load balancer");
-  assert.equal(groupFor("aws_ecs_service")?.name, "Laminar app");
+  assert.equal(groupFor("aws_ecs_service")?.name, "Trace collector");
 });
 
 const DESTROY_PLAN = planOf(
@@ -240,7 +240,7 @@ test("startProgress lists a destroy's groups in the order they're removed", () =
   const progress = startProgress(DESTROY_PLAN, "remove", 0);
   assert.deepEqual(progress.groups.map((group) => group.name), [
     "Tripwire app",
-    "Laminar app",
+    "Trace collector",
     "Load balancer",
     "Login page",
     "Backups and alerts",
@@ -252,14 +252,14 @@ test("startProgress lists a destroy's groups in the order they're removed", () =
 
 test("startProgress keeps the build order for a deploy", () => {
   const progress = startProgress(planOf(["aws_vpc.main", "aws_db_instance.main", "aws_ecs_service.frontend"]), "build", 0);
-  assert.deepEqual(progress.groups.map((group) => group.name), ["Network", "Database", "Laminar app"]);
+  assert.deepEqual(progress.groups.map((group) => group.name), ["Network", "Database", "Trace collector"]);
 });
 
 test("startProgress gives a destroy's waiting and running notes", () => {
   const progress = startProgress(DESTROY_PLAN, "remove", 0);
   assert.equal(named(progress, "Network").waitNote, "waiting for the database");
   assert.equal(named(progress, "Tripwire app").note, "letting open connections finish");
-  assert.equal(named(progress, "Laminar app").note, "letting open connections finish");
+  assert.equal(named(progress, "Trace collector").note, "letting open connections finish");
   assert.equal(named(progress, "Database").note, "taking a final snapshot");
   assert.equal(startProgress(DESTROY_PLAN, "build", 0).groups.find((group) => group.name === "Network")?.waitNote, undefined);
 });
