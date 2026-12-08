@@ -383,14 +383,15 @@ export async function deploy(options: DeployOptions): Promise<void> {
     lastDeploy: { mode: "lite", cliVersion: CLI_VERSION, at: new Date().toISOString() },
   });
 
+  // The bare domain: the load balancer sends / to Tripwire (/tripwire/), so the shorter address works
+  const siteUrl = `https://${config.domain}`;
   p.note(
     [
-      `Tripwire  ${outputs.tripwire_url}`,
-      `Laminar   ${outputs.laminar_url}`,
+      `Tripwire  ${siteUrl}`,
       `Log       ${log.path}`,
     ].join("\n"),
     "Deployed",
   );
-  p.note(setupSteps(config, String(outputs.tripwire_url)), "Set up Tripwire");
+  p.note(setupSteps(config, siteUrl), "Set up Tripwire");
   p.outro("Done.");
 }

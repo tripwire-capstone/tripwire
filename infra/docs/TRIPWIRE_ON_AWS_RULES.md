@@ -48,7 +48,7 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
    - **Database:** the migration task runs once and must succeed.
    - **Then the services:** a second, quiet apply moves them to the new image, and the CLI waits for **Dashboard** (the API) and **Backend** (poller, runner, clusterer, notifier) to run.
 4. Deletes the two keys older deploys stored in SSM, if they're still there (once).
-5. Shows both URLs, then **Set up Tripwire**: log in, and Tripwire's setup page (`/tripwire/setup`) has the account owner name a workspace and its first project; Tripwire creates the Laminar side through its service account, with two keys (a full one Tripwire keeps, an ingest-only one for the agent). The project's setup page then shows the install command to run in the agent's folder (`/tripwire/api/connect/install`), or a prompt to paste. The first signal you turn on asks for the OpenAI key. Until setup is done the workers wait (no crash, no alarm).
+5. Shows Tripwire's URL, then **Set up Tripwire**: log in, and Tripwire's setup page (`/tripwire/setup`) has the account owner name a workspace and its first project; Tripwire creates the Laminar side through its service account, with two keys (a full one Tripwire keeps, an ingest-only one for the agent). The project's setup page then shows the install command to run in the agent's folder (`/tripwire/api/connect/install`), or a prompt to paste. The first signal you turn on asks for the OpenAI key. Until setup is done the workers wait (no crash, no alarm).
 
 A failed migration stops the deploy before the services change. Rerunning `tripwire deploy` is safe: the migration only applies what's new, and keys saved in Settings stay in the database.
 
