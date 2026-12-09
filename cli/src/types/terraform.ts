@@ -49,6 +49,6 @@ export interface RawEvent {
   changes?: { add?: unknown; change?: unknown; remove?: unknown };
 }
 
-export type StackName = "bootstrap" | "persistent" | "stack";
+export type StackName = "bootstrap" | "stack";
 
 export type Value = string | number | string[];

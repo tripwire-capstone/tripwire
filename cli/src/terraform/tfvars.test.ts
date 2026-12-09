@@ -20,12 +20,12 @@ test("bootstrap gets only name and region", () => {
   );
 });
 
-test("persistent gets the domain, and zone_id only when set", () => {
-  const without = buildTfvars("persistent", config);
+test("stack gets the domain, and zone_id only when set", () => {
+  const without = buildTfvars("stack", config);
   assert.match(without, /^domain = "laminar.example.com"$/m);
   assert.doesNotMatch(without, /zone_id/);
 
-  const withZone = buildTfvars("persistent", { ...config, zoneId: "Z123" });
+  const withZone = buildTfvars("stack", { ...config, zoneId: "Z123" });
   assert.match(withZone, /^zone_id = "Z123"$/m);
 });
 

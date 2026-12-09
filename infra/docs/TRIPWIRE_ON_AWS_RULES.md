@@ -24,7 +24,7 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 - **Path prefix.** The load balancer sends everything under `/tripwire/` to the API container. `tripwire/api/serve.py` strips the prefix, so `app.py` still sees `/api/...`. Every other path under `/tripwire/` gets the UI (the router handles it in the browser).
 - **Settings and secrets.** On AWS, settings come from the ECS task definitions in `infra/stack/tripwire.tf`, not from `.env`. Secrets come from SSM.
 - **Login and setup.** Users only ever log in with Cognito. The load balancer sends `/` to `/tripwire/`, and Laminar's `/sign-in` and `/onboarding` to Tripwire's `/signin` and `/setup`. People never have a Laminar account: Tripwire owns workspaces, projects and members in its own database, and reaches Laminar through one service account only the backend uses (`tripwire/laminar_admin.py`). The API reads who is logged in from the load balancer's signed `x-amzn-oidc-data` header (`tripwire/api/identity.py`). Teammates are invited from the Members page, which creates their Cognito login and their membership (admin or member); the CLI no longer manages users.
-- **Keys.** The Laminar keys are created by the setup page; the OpenAI key is added in Tripwire → Settings or when the first signal is turned on. They're stored encrypted in Tripwire's database with `TRIPWIRE_SECRET_KEY` (generated in `infra/persistent/secrets.tf`, next to Laminar's own encryption key). The deploy doesn't ask for them, and they never touch Terraform. The poller, runner and clusterer look them up on every loop, so a key saved there is used without a restart.
+- **Keys.** The Laminar keys are created by the setup page; the OpenAI key is added in Tripwire → Settings or when the first signal is turned on. They're stored encrypted in Tripwire's database with `TRIPWIRE_SECRET_KEY` (generated in `infra/stack/secrets.tf`, next to Laminar's own encryption key). The deploy doesn't ask for them, and they never touch Terraform. The poller, runner and clusterer look them up on every loop, so a key saved there is used without a restart.
 - **Database.** It's a separate `tripwire` database with its own `tripwire` user. Services never use the RDS master login; only the migration task does.
 
 ## Where things live
@@ -36,13 +36,13 @@ Tripwire's poller / runner / clusterer / notifier ──► Laminar's API inside
 | UI | `mock-ui/src/basePath.js`, `src/api/client.js`, `src/api/dev.js` | The UI reads its prefix at runtime from `index.html`'s `<base href>` (`/` locally, `/tripwire/` on AWS), so one build works anywhere |
 | Image | `signals/backend/Dockerfile` | Build context `signals/`; stages `ui`, `backend` (what Compose builds) and `full` (published) |
 | Terraform | `infra/stack/tripwire.tf` | The five services, the migration task, the database URL and password in SSM, the load balancer rules (22 connect, 23 MCP, 24 Signals redirect, 25 `/tripwire`, 26–28 redirects from `/`, `/sign-in` and `/onboarding` to Tripwire), the clusterer's `--alive` health check, alarms |
-| | `infra/persistent/secrets.tf` | `TRIPWIRE_SECRET_KEY`, which encrypts the keys saved in Settings |
+| | `infra/stack/secrets.tf` | `TRIPWIRE_SECRET_KEY`, which encrypts the keys saved in Settings |
 | | `infra/stack/variables.tf` | `tripwire_image` (pinned by digest), `tripwire_task_sizes`, `judge_default_model` |
 | CLI | `cli/src/commands/deploy.ts`, `aws/migrate.ts`, `aws/ecs.ts`, `ui/tripwireRows.ts` | Runs the migration, moves the services to the new image, waits for them, shows "Starting Tripwire" and the "Connect Tripwire" steps |
 
 ## What `tripwire deploy` does
 
-1. Builds or updates the AWS stack (bootstrap, persistent, stack), including Tripwire's database credentials, migration task and load balancer rules. It doesn't create the services yet.
+1. Builds or updates the AWS stack (bootstrap, then stack), including Tripwire's database credentials, migration task and load balancer rules. It doesn't create the services yet.
 2. **Starting the trace collector** (Laminar's frontend as **Trace viewer**, its app-server as **Trace intake**).
 3. **Starting Tripwire**:
    - **Database:** the migration task runs once and must succeed.

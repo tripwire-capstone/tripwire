@@ -45,14 +45,15 @@ Options: `deploy -y`, `destroy -y` (skip the confirmation).
   creates or updates and what happens to the data, cost,
   time) and asks to confirm. Then, in order:
   1. **Preparing your AWS account:** the state bucket (`infra/bootstrap`).
-  2. **Domain and HTTPS certificate** (`infra/persistent`). If it creates
-     a new DNS zone, it prints name servers: set them at your DNS provider
-     (Cloudflare gets click-by-click steps); it continues once public DNS
-     matches, usually within minutes, and stops after an hour (deploy again
-     to keep waiting).
-  3. **Building / Updating the infrastructure** (`infra/stack`), then
-     **Starting the trace collector** (Laminar: trace viewer and trace
-     intake).
+  2. **Creating a DNS zone**, only when your DNS is outside Route 53: the
+     zone alone (`infra/stack`, `-target`), then it prints name servers:
+     set them at your DNS provider (Cloudflare gets click-by-click steps);
+     it continues once public DNS matches, usually within minutes, and
+     stops after an hour (deploy again to keep waiting).
+  3. **Building / Updating the infrastructure** (`infra/stack`: the HTTPS
+     certificate, secrets, network, database, data box, load balancer and
+     services), then **Starting the trace collector** (trace viewer and
+     trace intake).
   4. **Starting Tripwire:** the database migration runs once and must
      succeed, then Tripwire's services move to the new image, then it
      waits for the dashboard and the backend workers.
@@ -66,8 +67,7 @@ Options: `deploy -y`, `destroy -y` (skip the confirmation).
   migration only applies new files. If a plan would replace the database
   or data volume, it asks first (and stops under `-y`).
 - **destroy:** type `delete` to confirm. Permanently deletes everything,
-  in order: the stack (`infra/stack`), the domain setup and secrets
-  (`infra/persistent`), every backup snapshot, the state bucket
+  in order: the stack (`infra/stack`), every backup snapshot, the state bucket
   (`infra/bootstrap`), and finally `~/.tripwire` on this computer. Nothing
   is kept and nothing can be restored. If it stops partway, run it again:
   it continues with what's left. If Tripwire created the DNS zone (DNS

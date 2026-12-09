@@ -58,11 +58,12 @@ export function matchingZones(zones: Zone[], domain: string): Zone[] {
     .sort((a, b) => b.name.length - a.name.length);
 }
 
-// A zone the persistent stack created
+// A zone Tripwire created (the stack's default tags). Project alone isn't enough: a user's own
+// zone can carry Project = tripwire too.
 export function isOwnZone(tags: Tag[]): boolean {
   const has = (key: string, value: string) =>
     tags.some((t) => t.Key === key && t.Value === value);
-  return has("Project", DEPLOYMENT_NAME) && has("Stack", "persistent");
+  return has("Project", DEPLOYMENT_NAME) && has("Stack", "stack");
 }
 
 // Public hosted zones in the account (private ones aren't reachable from the internet)
@@ -78,7 +79,7 @@ export async function listPublicZones(log: Log): Promise<Zone[]> {
   }));
 }
 
-// IDs of the zones the persistent stack created (tags are read 10 zones per call, the API's limit)
+// IDs of the zones Tripwire created (tags are read 10 zones per call, the API's limit)
 export async function ownZoneIds(log: Log, zoneIds: string[]): Promise<Set<string>> {
   const own = new Set<string>();
   for (let start = 0; start < zoneIds.length; start += 10) {

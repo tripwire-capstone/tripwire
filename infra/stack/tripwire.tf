@@ -7,7 +7,7 @@
 #   - A migration task definition (not a service) that the CLI runs once per deploy, before
 #     the services get a new image (tripwire_services_image).
 #   - No OpenAI or Laminar keys here: the user adds them in Tripwire → Settings, which stores them
-#     encrypted in the database with TRIPWIRE_SECRET_KEY (infra/persistent/secrets.tf).
+#     encrypted in the database with TRIPWIRE_SECRET_KEY (secrets.tf).
 
 locals {
   tripwire_services_enabled = var.tripwire_services_image != ""

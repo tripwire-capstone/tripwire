@@ -54,7 +54,7 @@ function resourceTypes(folder: string): Set<string> {
 }
 
 test("every resource type in each infra folder is deliberately grouped or has no line", () => {
-  for (const stack of ["bootstrap", "persistent", "stack"] as const) {
+  for (const stack of ["bootstrap", "stack"] as const) {
     const types = resourceTypes(stack);
     assert.ok(types.size > 0, `expected to find ${stack}'s resources`);
     const unplaced = [...types].filter((type) => !groupFor(type, stack) && !isNoLine(type, stack));
@@ -166,19 +166,27 @@ test("bootstrap shows the bucket and the slow cleanup rule with its note", () =>
   assert.equal(named(progress, "Old-version cleanup rule").note, "AWS takes about a minute to confirm this");
 });
 
-test("persistent shows secrets and the certificate, and the zone only when it's created", () => {
+test("the stack shows the certificate with its validation records, secrets on no line, and the zone only when it's created", () => {
   const plan = planOf([
     "random_id.auth_secret",
     "aws_ssm_parameter.auth_secret",
     "aws_acm_certificate.main",
-    'aws_route53_record.validation["laminar.example.com"]',
+    'aws_route53_record.validation["tripwire.example.com"]',
     "aws_acm_certificate_validation.main",
+    "aws_route53_record.laminar",
   ]);
-  const progress = startProgress(plan, "build", 0, "persistent");
-  assert.deepEqual(progress.groups.map((group) => group.name), ["Secrets", "HTTPS certificate"]);
+  const progress = startProgress(plan, "build", 0);
+  assert.deepEqual(progress.groups.map((group) => group.name), ["HTTPS certificate", "Load balancer"]);
+  assert.equal(named(progress, "HTTPS certificate").expected.size, 3);
   assert.equal(named(progress, "HTTPS certificate").note, "AWS verifying you own the domain, ~30 s");
-  const withZone = startProgress(planOf(["aws_route53_zone.main[0]"]), "build", 0, "persistent");
+  const withZone = startProgress(planOf(["aws_route53_zone.main[0]"]), "build", 0);
   assert.deepEqual(withZone.groups.map((group) => group.name), ["DNS zone"]);
+});
+
+test("a destroy removes the certificate and zone after the load balancer", () => {
+  const plan = planOf(["aws_route53_zone.main[0]", "aws_acm_certificate.main", "aws_lb.main"]);
+  const progress = startProgress(plan, "remove", 0);
+  assert.deepEqual(progress.groups.map((group) => group.name), ["Load balancer", "HTTPS certificate", "DNS zone"]);
 });
 
 test("a group waits while nothing of its own runs, then runs again", () => {

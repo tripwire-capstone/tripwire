@@ -1,5 +1,5 @@
 // Terraform's shared plugin cache: each provider version is downloaded once and linked into
-// every project folder (bootstrap, persistent, stack), instead of downloaded per folder.
+// every project folder (bootstrap, stack), instead of downloaded per folder.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

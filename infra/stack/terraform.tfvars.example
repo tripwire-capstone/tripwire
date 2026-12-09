@@ -1,3 +1,8 @@
+domain = "tripwire.example.com"
+
+# Uncomment if the domain already lives in a Route 53 zone in this account
+# zone_id = "Z0123456789ABCDEFGHIJ"
+
 # Days of automated RDS backups. Free-plan AWS accounts are capped: use 1 there.
 # db_backup_retention_days = 7
 

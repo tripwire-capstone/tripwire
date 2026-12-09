@@ -21,12 +21,9 @@ function render(vars: Record<string, Value>): string {
 export function buildTfvars(stack: StackName, config: TripwireConfig): string {
   const vars: Record<string, Value> = { name: DEPLOYMENT_NAME, region: config.region };
 
-  if (stack === "persistent") {
+  if (stack === "stack") {
     vars.domain = config.domain;
     if (config.zoneId) vars.zone_id = config.zoneId;
-  }
-
-  if (stack === "stack") {
     vars.alert_email = config.alertEmail;
     vars.laminar_users = config.laminarUsers;
     if (config.freePlan) {

@@ -247,30 +247,26 @@ async function waitForDelegation(config: TripwireConfig, expected: string[]): Pr
 // The zone has count, so its state address has an index
 const ZONE = "aws_route53_zone.main[0]";
 
-async function deployPersistent(log: Log, config: TripwireConfig, yes: boolean): Promise<void> {
-  if (!config.zoneId) {
-    await tfInit(log, "persistent");
-    if (!findResource(await tfState(log, "persistent"), ZONE)) {
-      await applyStack(
-        log,
-        "persistent",
-        yes,
-        {
-          title: `Creating a DNS zone for ${config.domain}`,
-          unchanged: null,
-          live: { action: "build", stack: "persistent", usualSeconds: 5 * 60 },
-        },
-        ["-target=aws_route53_zone.main"],
-      );
-    }
-    const zone = findResource(await tfState(log, "persistent"), ZONE);
-    await waitForDelegation(config, (zone?.values.name_servers as string[]) ?? []);
+// When Tripwire makes the DNS zone (DNS outside Route 53), the zone comes first, alone: the
+// certificate in the stack can only be verified once public DNS points at it
+async function prepareZone(log: Log, config: TripwireConfig, yes: boolean): Promise<void> {
+  if (config.zoneId) return;
+  await tfInit(log, "stack");
+  if (!findResource(await tfState(log, "stack"), ZONE)) {
+    await applyStack(
+      log,
+      "stack",
+      yes,
+      {
+        title: `Creating a DNS zone for ${config.domain}`,
+        unchanged: null,
+        live: { action: "build", stack: "stack", usualSeconds: 5 * 60 },
+      },
+      ["-target=aws_route53_zone.main"],
+    );
   }
-  await applyStack(log, "persistent", yes, {
-    title: "Domain and HTTPS certificate",
-    unchanged: "Domain and HTTPS certificate · unchanged",
-    live: { action: "build", stack: "persistent", estimate: "usually under a minute", usualSeconds: 5 * 60 },
-  });
+  const zone = findResource(await tfState(log, "stack"), ZONE);
+  await waitForDelegation(config, (zone?.values.name_servers as string[]) ?? []);
 }
 
 const CHECKING = "Checking for a running deployment";
@@ -335,7 +331,7 @@ export async function deploy(options: DeployOptions): Promise<void> {
     unchanged: null,
     live: { action: "build", stack: "bootstrap", estimate: "usually about a minute", usualSeconds: 5 * 60 },
   });
-  await deployPersistent(log, config, yes);
+  await prepareZone(log, config, yes);
   await applyStack(log, "stack", yes, {
     title: data.stackEmpty ? "Building the infrastructure" : "Updating the infrastructure",
     unchanged: "Infrastructure · unchanged",

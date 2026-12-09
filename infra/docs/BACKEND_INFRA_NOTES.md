@@ -148,7 +148,7 @@ All five items are built, in `infra/stack/tripwire.tf` unless noted:
 | 1 | `aws_ecs_task_definition.tripwire["clusterer"]` | `--alive`, same timing as `compose.yaml` |
 | 2 | `aws_cloudwatch_log_metric_filter.clustering_unhealthy` + alarm | Matches `clustering unhealthy:`, ≥ 1 in 10 minutes, to `aws_sns_topic.alerts` |
 | 3 | `local.tripwire_services` / `tripwire_common_env` | The clusterer's `env` is empty, so it runs on the defaults in `settings.py`; nothing exposed as a Terraform variable, so no validation ranges to keep in step |
-| 4 | Tripwire → Settings (database), not SSM | Since SIG-103 the key is saved on the Settings page, encrypted with `TRIPWIRE_SECRET_KEY` (SSM `/<name>/tripwire/secret_key`, from `persistent/secrets.tf`). Shared by the runner (judge) and the clusterer. The SSM keys older deploys wrote (`openai_api_key`, `laminar_api_key`) are deleted by `tripwire deploy` (`cli/src/aws/oldKeys.ts`) |
+| 4 | Tripwire → Settings (database), not SSM | Since SIG-103 the key is saved on the Settings page, encrypted with `TRIPWIRE_SECRET_KEY` (SSM `/<name>/tripwire/secret_key`, from `stack/secrets.tf`). Shared by the runner (judge) and the clusterer. The SSM keys older deploys wrote (`openai_api_key`, `laminar_api_key`) are deleted by `tripwire deploy` (`cli/src/aws/oldKeys.ts`) |
 | 5 | `aws_ssm_parameter.tripwire_database_url` | **Open question answered:** Tripwire gets its own `tripwire` database and user on Laminar's existing RDS instance (not its own instance). The migration task (`tripwire/migrate.py`) creates them as the master user; the services connect as `tripwire` |
 
 Rules for teammates now that the backend runs on AWS: `TRIPWIRE_ON_AWS_RULES.md`.

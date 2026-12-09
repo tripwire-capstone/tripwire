@@ -1,6 +1,10 @@
 locals {
-  create_zone = var.zone_id == null
-  zone_id     = local.create_zone ? aws_route53_zone.main[0].zone_id : var.zone_id
+  create_zone    = var.zone_id == null
+  zone_id        = local.create_zone ? aws_route53_zone.main[0].zone_id : var.zone_id
+  laminar_domain = var.domain
+
+  # From the validation, not the certificate, so the HTTPS listeners wait until it's valid
+  certificate_arn = aws_acm_certificate_validation.main.certificate_arn
 }
 
 # Only when the domain isn't in a Route 53 zone the user already has

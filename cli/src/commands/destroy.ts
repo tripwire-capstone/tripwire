@@ -117,7 +117,7 @@ export async function destroy(options: DestroyOptions): Promise<void> {
     );
   }
 
-  // The stack's and persistent's state files live in the bucket: without it, neither holds anything
+  // The stack's state file lives in the bucket: without it, the stack holds nothing
   const hasBucket = await bucketExists(log, stateBucketName(config.accountId, config.region));
 
   if (hasBucket) {
@@ -126,11 +126,6 @@ export async function destroy(options: DestroyOptions): Promise<void> {
       title: "Removing Tripwire",
       estimate: "usually 5–10 minutes",
       usualSeconds: 15 * 60,
-    });
-    await removeProject(log, "persistent", {
-      title: "Removing the domain setup and secrets",
-      estimate: "usually under a minute",
-      usualSeconds: 5 * 60,
     });
   }
 

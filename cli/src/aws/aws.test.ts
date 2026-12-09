@@ -69,13 +69,14 @@ test("ignores zones that only share the last letters", () => {
   assert.deepEqual(matchingZones(zones, "laminar.io"), []);
 });
 
-test("knows the zone the persistent stack created", () => {
+test("knows the zone Tripwire created", () => {
   const ours = [
     { Key: "Project", Value: "tripwire" },
-    { Key: "Stack", Value: "persistent" },
+    { Key: "Stack", Value: "stack" },
   ];
   assert.equal(isOwnZone(ours), true);
-  assert.equal(isOwnZone([{ Key: "Project", Value: "tripwire" }]), false);
+  // A user's own zone can carry Project = tripwire without being Tripwire's
+  assert.equal(isOwnZone([{ Key: "Project", Value: "tripwire" }, { Key: "ManagedBy", Value: "terraform" }]), false);
   assert.equal(isOwnZone([]), false);
 });
 
@@ -132,7 +133,7 @@ test("getAccountLabel gives null when both are denied or there's no alias", asyn
 
 const OWN_TAGS = [
   { Key: "Project", Value: "tripwire" },
-  { Key: "Stack", Value: "persistent" },
+  { Key: "Stack", Value: "stack" },
 ];
 
 // A fake Route 53 with a user zone, a private zone and a zone Tripwire created
