@@ -51,9 +51,4 @@ export interface RawEvent {
 
 export type StackName = "bootstrap" | "persistent" | "stack";
 
-export interface Restore {
-  dbSnapshotId: string;
-  dataVolumeSnapshotId: string;
-}
-
 export type Value = string | number | string[];

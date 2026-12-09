@@ -26,18 +26,6 @@ variable "vpc_cidr" {
   }
 }
 
-variable "db_snapshot_identifier" {
-  description = "RDS snapshot to create the database from, e.g. the final snapshot of an earlier teardown. Leave null for an empty database. Only read when the database is first created."
-  type        = string
-  default     = null
-}
-
-variable "keep_final_snapshots" {
-  description = "Take a final snapshot of the database and the data volume on teardown, so the stack can be restored later."
-  type        = bool
-  default     = true
-}
-
 variable "db_backup_retention_days" {
   description = "Days of automated RDS backups (point-in-time restore). AWS free-plan accounts are capped, so set 1 there."
   type        = number
@@ -59,12 +47,6 @@ variable "data_volume_size" {
   description = "Size in GB of the encrypted volume that holds ClickHouse and Quickwit data."
   type        = number
   default     = 30
-}
-
-variable "data_volume_snapshot_id" {
-  description = "EBS snapshot to create the data volume from, e.g. the final snapshot of an earlier teardown. Leave null for an empty volume. Only read when the volume is first created."
-  type        = string
-  default     = null
 }
 
 variable "data_snapshot_interval_hours" {

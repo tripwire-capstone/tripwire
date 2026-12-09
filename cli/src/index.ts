@@ -23,13 +23,12 @@ program
 program
   .command("deploy")
   .description("Create or update the deployment")
-  .option("--fresh", "start with empty data instead of restoring from snapshots")
   .option("-y, --yes", "skip the confirmation question")
   .action(deploy);
 
 program
   .command("destroy")
-  .description("Remove the stack, keeping one set of final snapshots")
+  .description("Permanently delete the deployment and everything it stored")
   .option("-y, --yes", "skip typing delete to confirm")
   .action(destroy);
 

@@ -1,27 +1,101 @@
+import { rm, rmdir } from "node:fs/promises";
 import * as p from "@clack/prompts";
 import { checkLogin } from "../aws/checks.js";
-import { readConfig, writeConfig } from "../core/config.js";
+import { readConfig } from "../core/config.js";
 import { UserError } from "../core/errors.js";
 import { syncInfra } from "../terraform/infra.js";
-import { bundledInfraDir, deploymentDir } from "../core/paths.js";
+import { bucketExists } from "../terraform/bootstrap.js";
+import { pluginCacheDir } from "../terraform/pluginCache.js";
+import { bundledInfraDir, deploymentDir, tripwireHome } from "../core/paths.js";
 import { Log } from "../core/run.js";
-import {
-  deleteSnapshots,
-  formatDate,
-  isScheduled,
-  listSnapshots,
-  planRotation,
-  waitForSet,
-} from "../aws/snapshots.js";
+import { deleteSnapshots, listSnapshots, snapshotCount } from "../aws/snapshots.js";
 import { applyWithProgress } from "../ui/applyProgress.js";
-import { discardPlan, tfInit, tfPlan, tfPlanJson, writeSettings } from "../terraform/terraform.js";
+import {
+  discardPlan,
+  hasResources,
+  tfApply,
+  tfInit,
+  tfPlan,
+  tfPlanJson,
+  writeSettings,
+} from "../terraform/terraform.js";
+import { stateBucketName } from "../terraform/tfvars.js";
 import { answer, downloadingNote, step } from "../ui/ui.js";
-import type { DestroyOptions } from "../types/commands.js";
+import type { DestroyOptions, RemoveLabels } from "../types/commands.js";
+import type { TripwireConfig } from "../types/config.js";
+import type { Plan, StackName } from "../types/terraform.js";
+
+const HINT = "Run `tripwire destroy` again to continue where it stopped.";
+
+// Destroys one project folder with live progress; shows nothing if it holds nothing.
+// before runs once there's something to destroy, ahead of the destroy plan.
+async function removeProject(
+  log: Log,
+  stack: StackName,
+  labels: RemoveLabels,
+  before?: () => Promise<void>,
+): Promise<void> {
+  const spin = p.spinner({ indicator: "timer" });
+  spin.start(labels.title);
+  let plan: Plan | undefined;
+  try {
+    await tfInit(log, stack, () => spin.message(downloadingNote(labels.title)));
+    spin.message(labels.title);
+    if (await hasResources(log, stack)) {
+      if (before) await before();
+      if (await tfPlan(log, stack, ["-destroy"])) plan = await tfPlanJson(log, stack);
+    }
+  } catch (err) {
+    spin.error(labels.title);
+    throw err;
+  }
+  spin.clear();
+  if (!plan) {
+    await discardPlan(stack);
+    return;
+  }
+  await applyWithProgress(log, stack, plan, { ...labels, action: "remove", stack, hint: HINT });
+}
+
+// Terraform empties the bucket on destroy only once force_destroy is in its state, and
+// deployments made before force_destroy was added don't have it yet
+async function recordForceDestroy(log: Log): Promise<void> {
+  if (await tfPlan(log, "bootstrap", ["-target=aws_s3_bucket.state"])) {
+    await tfApply(log, "bootstrap");
+  } else {
+    await discardPlan("bootstrap");
+  }
+}
+
+// ~/.tripwire's deployment folder (settings, Terraform code, logs) and plugin cache; ~/.tripwire
+// itself only if nothing else is in it, since TRIPWIRE_HOME can point at a folder the user owns
+async function removeLocalFiles(): Promise<void> {
+  await rm(deploymentDir(), { recursive: true, force: true });
+  await rm(pluginCacheDir(), { recursive: true, force: true });
+  try {
+    await rmdir(tripwireHome());
+  } catch {
+    // Not empty, or already gone: either way there's nothing of ours left in it
+  }
+}
+
+const warning = (config: TripwireConfig): string =>
+  [
+    "This permanently deletes Tripwire from your AWS account:",
+    "  Laminar and Tripwire, with every trace, signal, cluster and saved key",
+    "  the database, the data box, the load balancer and the logins",
+    config.zoneId
+      ? `  the HTTPS certificate and Tripwire's records in your ${config.domain} zone`
+      : `  the DNS zone for ${config.domain} and the HTTPS certificate`,
+    "  every backup snapshot",
+    "  the bucket that holds Terraform's records of the deployment",
+    "and the Tripwire settings on this computer. It can't be undone.",
+  ].join("\n");
 
 export async function destroy(options: DestroyOptions): Promise<void> {
   p.intro("tripwire destroy");
   const config = await readConfig();
-  if (!config) throw new UserError("Run `tripwire init` first.");
+  if (!config) throw new UserError("Nothing to destroy: there are no Tripwire settings on this computer.");
 
   const log = new Log("destroy");
   await step(
@@ -33,83 +107,61 @@ export async function destroy(options: DestroyOptions): Promise<void> {
   await syncInfra(bundledInfraDir(), deploymentDir());
   await writeSettings(config);
 
-  const changed = await step("Checking what to remove", async (setMessage) => {
-    await tfInit(log, "stack", () => setMessage(downloadingNote("Checking what to remove")));
-    setMessage("Checking what to remove");
-    return tfPlan(log, "stack", ["-destroy"]);
-  });
-  if (!changed) {
-    await discardPlan("stack");
-    p.outro("Nothing to destroy: the stack isn't deployed.");
-    return;
-  }
-
-  const plan = await tfPlanJson(log, "stack");
-  const count = (plan.resource_changes ?? []).filter((c) =>
-    c.change.actions.includes("delete"),
-  ).length;
-  const before = await step("Finding snapshots", () => listSnapshots(log, config.region));
-  const oldFinals = before.db.length + before.volumes.filter((s) => !isScheduled(s)).length;
-  const scheduled = before.volumes.filter(isScheduled).length;
-
-  p.log.warn(
-    [
-      `This deletes the stack: ${count} resources, including Laminar, Tripwire,`,
-      "the database, the data box and the load balancer.",
-      "Kept: the DNS zone, the certificate and the state bucket. Keys saved in",
-      "Tripwire → Settings are in the database snapshot and come back with it.",
-      "",
-      "Final snapshots of the database and data volume are taken first.",
-      `Once they're ready, ${oldFinals} old final and ${scheduled} scheduled`,
-      "snapshots are deleted.",
-    ].join("\n"),
-  );
-
+  p.log.warn(warning(config));
   if (!options.yes) {
     answer(
       await p.text({
         message: 'Type "delete" to proceed',
-        validate: (v) => (v === "delete" ? undefined : 'Type "delete", or Ctrl-C to cancel'),
+        validate: (value) => (value === "delete" ? undefined : 'Type "delete", or Ctrl-C to cancel'),
       }),
     );
   }
 
-  await applyWithProgress(log, "stack", plan, {
-    title: "Removing Tripwire and Laminar",
-    action: "remove",
-    stack: "stack",
-    // Mostly the database's final snapshot (~10 min); the first real Tripwire destroy took ~16 min
-    // with the load balancer's old 5-minute drain
-    estimate: "usually 12–15 minutes",
-    usualSeconds: 20 * 60,
-    hint: "Run `tripwire destroy` again to continue where it stopped.",
-  });
+  // The stack's and persistent's state files live in the bucket: without it, neither holds anything
+  const hasBucket = await bucketExists(log, stateBucketName(config.accountId, config.region));
 
-  const after = await listSnapshots(log, config.region);
-  const rotation = planRotation(before, after);
+  if (hasBucket) {
+    // No final snapshots, so mostly the database (~5 min) and the load balancer; not yet timed
+    await removeProject(log, "stack", {
+      title: "Removing Tripwire and Laminar",
+      estimate: "usually 5–10 minutes",
+      usualSeconds: 15 * 60,
+    });
+    await removeProject(log, "persistent", {
+      title: "Removing the domain setup and secrets",
+      estimate: "usually under a minute",
+      usualSeconds: 5 * 60,
+    });
+  }
+
+  // Made by AWS, not Terraform, so the destroys above leave them; after the stack is gone, so
+  // the snapshot schedule can't add one meanwhile
   await step(
-    "Waiting for the final snapshots",
-    () => waitForSet(log, config.region, rotation.keep),
-    () => "Final snapshots ready",
-  );
-  await step(
-    "Deleting old snapshots",
-    () => deleteSnapshots(log, config.region, rotation),
-    () => `Deleted ${rotation.deleteDb.length + rotation.deleteVolumes.length} old snapshots`,
+    "Deleting backup snapshots",
+    async () => {
+      const snapshots = await listSnapshots(log, config.region);
+      await deleteSnapshots(log, config.region, snapshots);
+      return snapshotCount(snapshots);
+    },
+    (count) => (count === 0 ? "No backup snapshots left" : `Deleted ${count} backup snapshots`),
   );
 
-  await writeConfig({ ...config, lastDestroy: { at: new Date().toISOString() } });
-  p.note(
-    [
-      "Kept for next time:",
-      `  Snapshots from ${formatDate(rotation.keep.volume.created)}: Laminar's traces and`,
-      "  Tripwire's signals, events and clusters",
-      "  The keys saved in Tripwire → Settings (in the database snapshot)",
-      "  Your DNS zone, HTTPS certificate and state bucket",
-      // Route 53 zone $0.50/month plus snapshot storage; an estimate, not a quote
-      "Cost while removed: about $1/month (DNS zone + snapshot storage)",
-    ].join("\n"),
-    "Removed from AWS",
-  );
-  p.outro("Run `tripwire deploy` to restore, or add --fresh to start empty.");
+  if (hasBucket) {
+    await removeProject(
+      log,
+      "bootstrap",
+      { title: "Removing the state bucket", estimate: "usually under a minute", usualSeconds: 5 * 60 },
+      () => recordForceDestroy(log),
+    );
+  }
+
+  // Last: the log file is in here
+  await removeLocalFiles();
+
+  const notes = ["Nothing of Tripwire is left in your AWS account or on this computer."];
+  if (!config.zoneId) {
+    notes.push(`You can now delete the 4 NS records for ${config.domain} at your DNS provider.`);
+  }
+  p.note(notes.join("\n"), "Removed");
+  p.outro("Run `tripwire init` to set Tripwire up again.");
 }

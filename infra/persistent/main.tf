@@ -3,16 +3,11 @@ locals {
   zone_id     = local.create_zone ? aws_route53_zone.main[0].zone_id : var.zone_id
 }
 
-# Kept even when the stack is torn down: a new zone gets new nameservers,
-# which would mean editing the DNS provider's NS records again
+# Only when the domain isn't in a Route 53 zone the user already has
 resource "aws_route53_zone" "main" {
   count = local.create_zone ? 1 : 0
 
   name = var.domain
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 resource "aws_acm_certificate" "main" {

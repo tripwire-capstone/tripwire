@@ -7,11 +7,6 @@ resource "aws_db_subnet_group" "main" {
   }
 }
 
-# Final snapshot names must be unique, and a new database gets a new suffix
-resource "random_id" "db_final_snapshot" {
-  byte_length = 3
-}
-
 resource "aws_db_instance" "main" {
   identifier     = "${var.name}-db"
   engine         = "postgres"
@@ -38,16 +33,16 @@ resource "aws_db_instance" "main" {
   auto_minor_version_upgrade = true
   copy_tags_to_snapshot      = true
 
-  deletion_protection       = false
-  skip_final_snapshot       = !var.keep_final_snapshots
-  final_snapshot_identifier = "${var.name}-db-final-${random_id.db_final_snapshot.hex}"
-  snapshot_identifier       = var.db_snapshot_identifier
+  # `tripwire destroy` removes everything, data included
+  deletion_protection = false
+  skip_final_snapshot = true
 
   tags = {
     Name = "${var.name}-db"
   }
 
-  # Changing the snapshot later would replace a live database with the old copy
+  # Databases restored by older versions have a snapshot_identifier in state; removing it
+  # would replace the database
   lifecycle {
     ignore_changes = [snapshot_identifier]
   }

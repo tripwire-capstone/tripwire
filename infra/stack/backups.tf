@@ -1,8 +1,7 @@
-# Scheduled snapshots of the data volume while the stack runs. RDS has its own automated
-# backups; ClickHouse and Quickwit only live on this volume. keep_final_snapshots covers
-# teardown; this covers a failed or wiped volume in between.
+# Scheduled snapshots of the data volume while the stack runs, for a failed or wiped volume.
+# RDS has its own automated backups; ClickHouse and Quickwit only live on this volume.
 # The snapshots are made by AWS, not Terraform, so they outlive `terraform destroy`:
-# delete them by hand (tag Backup = <name>-data) when they're no longer wanted.
+# `tripwire destroy` deletes them afterwards (tag Backup = <name>-data).
 
 data "aws_iam_policy_document" "dlm_assume" {
   statement {

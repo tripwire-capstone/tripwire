@@ -44,17 +44,6 @@ test("free plan adds the two smaller settings, paid plan doesn't", () => {
   assert.match(free, /^data_instance_type = "c7i-flex.large"$/m);
 });
 
-test("snapshot IDs appear only on a restore", () => {
-  assert.doesNotMatch(buildTfvars("stack", config), /snapshot/);
-
-  const out = buildTfvars("stack", config, {
-    dbSnapshotId: "tripwire-db-final-abc",
-    dataVolumeSnapshotId: "snap-0123",
-  });
-  assert.match(out, /^db_snapshot_identifier = "tripwire-db-final-abc"$/m);
-  assert.match(out, /^data_volume_snapshot_id = "snap-0123"$/m);
-});
-
 test("values are valid Terraform literals", () => {
   assert.equal(hclValue(7), "7");
   assert.equal(hclValue([]), "[]");

@@ -1,5 +1,4 @@
-# Laminar's own secrets live here, not in the stack, so a teardown
-# and restore keeps the values the restored data was encrypted with
+# Laminar's and Tripwire's secrets. `tripwire destroy` removes them with everything else.
 
 # Each is 32 random bytes as 64 hex characters
 resource "random_id" "shared_secret_token" {
@@ -9,30 +8,17 @@ resource "random_id" "shared_secret_token" {
 # Encrypts stored provider keys; a new value makes them unreadable
 resource "random_id" "aead_secret_key" {
   byte_length = 32
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 # Encrypts Better Auth's signing key; a new value breaks every login
 resource "random_id" "auth_secret" {
   byte_length = 32
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 # Tripwire's encryption key for the API keys saved on its Settings page (TRIPWIRE_SECRET_KEY);
-# a new value makes them unreadable, like aead_secret_key. Here rather than in the stack so a
-# teardown and restore keeps it; moves with the others when persistent/ merges into the stack
+# a new value makes them unreadable, like aead_secret_key
 resource "random_id" "tripwire_secret_key" {
   byte_length = 32
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 resource "aws_ssm_parameter" "shared_secret_token" {

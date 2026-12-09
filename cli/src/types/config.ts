@@ -17,9 +17,6 @@ export interface TripwireConfig {
     cliVersion: string;
     at: string;
   };
-  lastDestroy?: {
-    at: string;
-  };
   // The Signals backend (infra/stack/tripwire.tf); missing before the first Tripwire deploy
   tripwire?: TripwireSettings;
 }
