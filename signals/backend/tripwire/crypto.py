@@ -2,7 +2,7 @@
 
 The master key is TRIPWIRE_SECRET_KEY: 32 random bytes as 64 hex characters (`openssl rand -hex 32`),
 the same format as Laminar's own AEAD_SECRET_KEY. On AWS, Terraform generates it in
-infra/persistent/secrets.tf, so a destroy + restore keeps the value the saved keys were encrypted with.
+infra/stack/secrets.tf.
 
 Fernet (from `cryptography`) does the work: AES with an authentication check, a fresh random IV per
 value, and a versioned format, so a value can't be read or changed without the master key.

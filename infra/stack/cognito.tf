@@ -1,3 +1,6 @@
+# The account ID makes the login page's domain unique across AWS
+data "aws_caller_identity" "current" {}
+
 resource "aws_cognito_user_pool" "main" {
   name = var.name
 

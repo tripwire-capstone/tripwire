@@ -20,12 +20,12 @@ test("bootstrap gets only name and region", () => {
   );
 });
 
-test("persistent gets the domain, and zone_id only when set", () => {
-  const without = buildTfvars("persistent", config);
+test("stack gets the domain, and zone_id only when set", () => {
+  const without = buildTfvars("stack", config);
   assert.match(without, /^domain = "laminar.example.com"$/m);
   assert.doesNotMatch(without, /zone_id/);
 
-  const withZone = buildTfvars("persistent", { ...config, zoneId: "Z123" });
+  const withZone = buildTfvars("stack", { ...config, zoneId: "Z123" });
   assert.match(withZone, /^zone_id = "Z123"$/m);
 });
 
@@ -42,17 +42,6 @@ test("free plan adds the two smaller settings, paid plan doesn't", () => {
   const free = buildTfvars("stack", { ...config, freePlan: true });
   assert.match(free, /^db_backup_retention_days = 1$/m);
   assert.match(free, /^data_instance_type = "c7i-flex.large"$/m);
-});
-
-test("snapshot IDs appear only on a restore", () => {
-  assert.doesNotMatch(buildTfvars("stack", config), /snapshot/);
-
-  const out = buildTfvars("stack", config, {
-    dbSnapshotId: "tripwire-db-final-abc",
-    dataVolumeSnapshotId: "snap-0123",
-  });
-  assert.match(out, /^db_snapshot_identifier = "tripwire-db-final-abc"$/m);
-  assert.match(out, /^data_volume_snapshot_id = "snap-0123"$/m);
 });
 
 test("values are valid Terraform literals", () => {

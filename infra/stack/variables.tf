@@ -10,7 +10,7 @@ variable "name" {
 }
 
 variable "region" {
-  description = "AWS region; must match the region of the state bucket and the persistent stack."
+  description = "AWS region; must match the region of the state bucket."
   type        = string
   default     = "us-east-1"
 }
@@ -24,18 +24,6 @@ variable "vpc_cidr" {
     condition     = can(cidrnetmask(var.vpc_cidr))
     error_message = "vpc_cidr must be an IPv4 CIDR block like 10.20.0.0/16."
   }
-}
-
-variable "db_snapshot_identifier" {
-  description = "RDS snapshot to create the database from, e.g. the final snapshot of an earlier teardown. Leave null for an empty database. Only read when the database is first created."
-  type        = string
-  default     = null
-}
-
-variable "keep_final_snapshots" {
-  description = "Take a final snapshot of the database and the data volume on teardown, so the stack can be restored later."
-  type        = bool
-  default     = true
 }
 
 variable "db_backup_retention_days" {
@@ -59,12 +47,6 @@ variable "data_volume_size" {
   description = "Size in GB of the encrypted volume that holds ClickHouse and Quickwit data."
   type        = number
   default     = 30
-}
-
-variable "data_volume_snapshot_id" {
-  description = "EBS snapshot to create the data volume from, e.g. the final snapshot of an earlier teardown. Leave null for an empty volume. Only read when the volume is first created."
-  type        = string
-  default     = null
 }
 
 variable "data_snapshot_interval_hours" {
@@ -213,4 +195,20 @@ variable "tripwire_task_sizes" {
     notifier  = { cpu = 256, memory = 512 }
     api       = { cpu = 256, memory = 512 }
   }
+}
+
+variable "domain" {
+  description = "Host name Tripwire (and Laminar under it) is served at, e.g. tripwire.example.com. The certificate covers exactly this name."
+  type        = string
+
+  validation {
+    condition     = can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", var.domain))
+    error_message = "domain must be a lowercase host name like tripwire.example.com, with no scheme or path."
+  }
+}
+
+variable "zone_id" {
+  description = "Existing Route 53 hosted zone that contains domain. Leave null to create a zone for domain and delegate it from your DNS provider."
+  type        = string
+  default     = null
 }

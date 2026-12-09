@@ -1,6 +1,6 @@
 import { DEPLOYMENT_NAME } from "../core/paths.js";
 import type { TripwireConfig } from "../types/config.js";
-import type { Restore, StackName, Value } from "../types/terraform.js";
+import type { StackName, Value } from "../types/terraform.js";
 
 export function stateBucketName(accountId: string, region: string): string {
   return `${DEPLOYMENT_NAME}-tfstate-${accountId}-${region}`;
@@ -18,19 +18,12 @@ function render(vars: Record<string, Value>): string {
   return `# Written by tripwire; edits are overwritten\n${lines.join("\n")}\n`;
 }
 
-export function buildTfvars(
-  stack: StackName,
-  config: TripwireConfig,
-  restore?: Restore,
-): string {
+export function buildTfvars(stack: StackName, config: TripwireConfig): string {
   const vars: Record<string, Value> = { name: DEPLOYMENT_NAME, region: config.region };
 
-  if (stack === "persistent") {
+  if (stack === "stack") {
     vars.domain = config.domain;
     if (config.zoneId) vars.zone_id = config.zoneId;
-  }
-
-  if (stack === "stack") {
     vars.alert_email = config.alertEmail;
     vars.laminar_users = config.laminarUsers;
     if (config.freePlan) {
@@ -39,10 +32,6 @@ export function buildTfvars(
     }
     // Tripwire: the services exist only once a migration has succeeded (deploy.ts sets it)
     if (config.tripwire?.servicesImage) vars.tripwire_services_image = config.tripwire.servicesImage;
-    if (restore) {
-      vars.db_snapshot_identifier = restore.dbSnapshotId;
-      vars.data_volume_snapshot_id = restore.dataVolumeSnapshotId;
-    }
   }
 
   return render(vars);

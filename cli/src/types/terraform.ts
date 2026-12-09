@@ -49,11 +49,6 @@ export interface RawEvent {
   changes?: { add?: unknown; change?: unknown; remove?: unknown };
 }
 
-export type StackName = "bootstrap" | "persistent" | "stack";
-
-export interface Restore {
-  dbSnapshotId: string;
-  dataVolumeSnapshotId: string;
-}
+export type StackName = "bootstrap" | "stack";
 
 export type Value = string | number | string[];

@@ -80,8 +80,6 @@ resource "aws_ebs_volume" "data" {
   size              = var.data_volume_size
   type              = "gp3"
   encrypted         = true
-  snapshot_id       = var.data_volume_snapshot_id
-  final_snapshot    = var.keep_final_snapshots
 
   tags = {
     Name = "${var.name}-data"
@@ -90,7 +88,8 @@ resource "aws_ebs_volume" "data" {
     Backup = "${var.name}-data"
   }
 
-  # Changing the snapshot later would replace live data with the old copy
+  # Volumes restored by older versions have a snapshot_id in state; removing it would
+  # replace the volume
   lifecycle {
     ignore_changes = [snapshot_id]
   }
@@ -168,6 +167,6 @@ resource "aws_volume_attachment" "data" {
   volume_id   = aws_ebs_volume.data.id
   instance_id = aws_instance.data.id
 
-  # Clean shutdown before detaching, so the final snapshot holds ClickHouse data at rest
+  # Clean shutdown before detaching, so ClickHouse isn't writing when the volume goes
   stop_instance_before_detaching = true
 }

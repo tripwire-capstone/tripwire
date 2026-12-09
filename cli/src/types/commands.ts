@@ -1,9 +1,7 @@
 import type { LiveApplyOptions } from "./progress.js";
-import type { Restore } from "./terraform.js";
 import type { DnsProvider } from "./config.js";
 
 export interface DeployOptions {
-  fresh?: boolean;
   yes?: boolean;
 }
 
@@ -18,7 +16,6 @@ export interface StepLabels {
 
 export interface DataPlan {
   stackEmpty: boolean;
-  restore?: Restore;
   summary: string;
   // The image Tripwire's services run now, from the stack's state; undefined = no services
   servicesImage?: string;
@@ -26,6 +23,13 @@ export interface DataPlan {
 
 export interface DestroyOptions {
   yes?: boolean;
+}
+
+// One project folder's removal in `tripwire destroy`
+export interface RemoveLabels {
+  title: string;
+  estimate?: string;
+  usualSeconds: number;
 }
 
 export interface DomainChoice {

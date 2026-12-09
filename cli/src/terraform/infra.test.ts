@@ -17,7 +17,7 @@ test("ships Terraform code, examples, lock files and stack/files", () => {
   for (const path of [
     "stack/ecs.tf",
     "stack/terraform.tfvars.example",
-    "persistent/backend.hcl.example",
+    "stack/backend.hcl.example",
     "bootstrap/.terraform.lock.hcl",
     "stack/files/docker-compose.yml.tftpl",
   ]) {

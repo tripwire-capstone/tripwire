@@ -16,12 +16,20 @@ export const GROUPS: GroupDef[] = [
   {
     name: "Database",
     types: ["aws_db_instance", "aws_db_subnet_group"],
-    notes: { build: "usually the slowest", remove: "taking a final snapshot" },
+    notes: { build: "usually the slowest" },
   },
   {
     name: "Data server",
     types: ["aws_instance", "aws_ebs_volume", "aws_volume_attachment", "aws_iam_instance_profile"],
-    notes: { remove: "taking a final snapshot" },
+  },
+  // Only when Tripwire makes the zone (DNS outside Route 53)
+  { name: "DNS zone", types: ["aws_route53_zone"] },
+  {
+    name: "HTTPS certificate",
+    types: ["aws_acm_certificate", "aws_acm_certificate_validation"],
+    // The certificate's validation records (dns.tf), not the load balancer's address record
+    names: ["validation"],
+    notes: { build: "AWS verifying you own the domain, ~30 s" },
   },
   {
     name: "Load balancer",
@@ -53,6 +61,9 @@ export const REMOVE_ORDER = [
   "Tripwire app",
   "Trace collector",
   "Load balancer",
+  // After the load balancer: its HTTPS listeners use the certificate, its address record is in the zone
+  "HTTPS certificate",
+  "DNS zone",
   "Login page",
   "Backups and alerts",
   "Data server",
@@ -78,18 +89,6 @@ export const GROUPS_BY_STACK: Record<StackName, GroupTable> = {
         name: "Old-version cleanup rule",
         types: ["aws_s3_bucket_lifecycle_configuration"],
         notes: { build: "AWS takes about a minute to confirm this" },
-      },
-    ],
-    noLine: [],
-  },
-  persistent: {
-    groups: [
-      { name: "DNS zone", types: ["aws_route53_zone"] },
-      { name: "Secrets", types: ["random_id", "aws_ssm_parameter"] },
-      {
-        name: "HTTPS certificate",
-        types: ["aws_acm_certificate", "aws_acm_certificate_validation", "aws_route53_record"],
-        notes: { build: "AWS verifying you own the domain, ~30 s" },
       },
     ],
     noLine: [],

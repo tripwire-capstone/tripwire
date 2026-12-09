@@ -121,7 +121,7 @@ data "aws_iam_policy_document" "ecs_execution_secrets" {
   }
 
   # Tripwire's tasks (tripwire.tf): its own database URL, the master URL + password for the
-  # migration task, and TRIPWIRE_SECRET_KEY (infra/persistent). The OpenAI and Laminar keys aren't
+  # migration task, and TRIPWIRE_SECRET_KEY (secrets.tf). The OpenAI and Laminar keys aren't
   # here: they're saved in Tripwire → Settings, in its database.
   statement {
     sid     = "ReadTripwireSecrets"

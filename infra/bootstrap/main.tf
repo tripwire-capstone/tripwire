@@ -8,9 +8,9 @@ locals {
 resource "aws_s3_bucket" "state" {
   bucket = local.bucket_name
 
-  lifecycle {
-    prevent_destroy = true
-  }
+  # `tripwire destroy` removes the bucket last, with every old state version in it.
+  # Terraform reads this from state, so destroy applies it before destroying.
+  force_destroy = true
 }
 
 resource "aws_s3_bucket_versioning" "state" {

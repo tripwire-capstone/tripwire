@@ -4,6 +4,6 @@ output "region" {
 }
 
 output "state_bucket" {
-  description = "S3 bucket that holds the persistent and stack state files."
+  description = "S3 bucket that holds the stack's state file."
   value       = aws_s3_bucket.state.bucket
 }

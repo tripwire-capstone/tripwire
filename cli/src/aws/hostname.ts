@@ -1,4 +1,4 @@
-// Same rule as the Terraform `domain` variable in infra/persistent/variables.tf
+// Same rule as the Terraform `domain` variable in infra/stack/variables.tf
 const DOMAIN = /^([a-z0-9-]+\.)+[a-z]{2,}$/;
 
 // The subdomain offered by default, e.g. tripwire.example.com for example.com

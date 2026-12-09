@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { deploymentDir } from "../core/paths.js";
@@ -5,9 +6,9 @@ import { CommandError, run, runWithExitCode, type Log } from "../core/run.js";
 import { parseTerraformEvent } from "./tfEvents.js";
 import { buildBackendHcl, buildTfvars } from "./tfvars.js";
 import type { TripwireConfig } from "../types/config.js";
-import type { Plan, Resource, Restore, StackName, State, TerraformEvent } from "../types/terraform.js";
+import type { Plan, Resource, StackName, State, TerraformEvent } from "../types/terraform.js";
 
-export const STACKS: StackName[] = ["bootstrap", "persistent", "stack"];
+export const STACKS: StackName[] = ["bootstrap", "stack"];
 
 // Resources whose replacement loses data
 export const DATA_RESOURCES = [
@@ -20,10 +21,10 @@ export function stackDir(stack: StackName): string {
   return join(deploymentDir(), stack);
 }
 
-export async function writeSettings(config: TripwireConfig, restore?: Restore): Promise<void> {
+export async function writeSettings(config: TripwireConfig): Promise<void> {
   for (const stack of STACKS) {
     const dir = stackDir(stack);
-    await writeFile(join(dir, "terraform.tfvars"), buildTfvars(stack, config, restore));
+    await writeFile(join(dir, "terraform.tfvars"), buildTfvars(stack, config));
     if (stack !== "bootstrap") {
       await writeFile(join(dir, "backend.hcl"), buildBackendHcl(config.accountId, config.region));
     }
@@ -134,6 +135,14 @@ export async function tfOutputs(log: Log, stack: StackName): Promise<Record<stri
   });
   const raw = JSON.parse(out) as Record<string, { value: unknown }>;
   return Object.fromEntries(Object.entries(raw).map(([key, o]) => [key, o.value]));
+}
+
+// Whether the project's state holds any resources. Reads only the state, not the code.
+// Needs tfInit first, except for bootstrap, whose state is a local file.
+export async function hasResources(log: Log, stack: StackName): Promise<boolean> {
+  if (stack === "bootstrap" && !existsSync(join(stackDir(stack), "terraform.tfstate"))) return false;
+  const out = await run(log, "terraform", ["state", "list"], { cwd: stackDir(stack) });
+  return out.trim().length > 0;
 }
 
 export function findResource(state: State, address: string): Resource | undefined {

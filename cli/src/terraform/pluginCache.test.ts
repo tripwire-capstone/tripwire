@@ -47,10 +47,10 @@ test("preparePluginCache leaves a user's own cache alone and creates nothing", (
 test("preparePluginCache removes linked providers when the cache folder is missing, keeping the backend", () => {
   freshHome();
   const stack = projectFolder("stack");
-  const persistent = projectFolder("persistent");
+  const bootstrap = projectFolder("bootstrap");
   preparePluginCache({}, "");
   assert.equal(existsSync(stack.providers), false);
-  assert.equal(existsSync(persistent.providers), false);
+  assert.equal(existsSync(bootstrap.providers), false);
   assert.equal(existsSync(stack.backend), true);
 });
 

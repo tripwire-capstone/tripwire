@@ -29,12 +29,11 @@ every change in `cli/src`, or `tripwire` runs old code.
 
 ```bash
 npm --prefix cli run dev -- init               # region, domain, emails
-npm --prefix cli run dev -- deploy             # build, update or restore
-npm --prefix cli run dev -- destroy            # tear down, keep snapshots
+npm --prefix cli run dev -- deploy             # build or update
+npm --prefix cli run dev -- destroy            # delete everything
 ```
 
-Options: `deploy --fresh` (start empty instead of restoring),
-`deploy -y`, `destroy -y` (skip the confirmation).
+Options: `deploy -y`, `destroy -y` (skip the confirmation).
 
 - **init:** checks Terraform and the AWS login, shows the account, then
   asks the region, where your DNS is hosted (Route 53, Cloudflare or
@@ -43,17 +42,18 @@ Options: `deploy --fresh` (start empty instead of restoring),
   whether it's a free-plan account. Region and domain are fixed after the
   first deploy. Settings are saved in `~/.tripwire/tripwire/tripwire.json`.
 - **deploy:** shows a summary (account, region, domain, whether it
-  creates, updates or restores and what happens to the data, cost,
+  creates or updates and what happens to the data, cost,
   time) and asks to confirm. Then, in order:
   1. **Preparing your AWS account:** the state bucket (`infra/bootstrap`).
-  2. **Domain and HTTPS certificate** (`infra/persistent`). If it creates
-     a new DNS zone, it prints name servers: set them at your DNS provider
-     (Cloudflare gets click-by-click steps); it continues once public DNS
-     matches, usually within minutes, and stops after an hour (deploy again
-     to keep waiting).
-  3. **Building / Updating the infrastructure** (`infra/stack`), then
-     **Starting the trace collector** (Laminar: trace viewer and trace
-     intake).
+  2. **Creating a DNS zone**, only when your DNS is outside Route 53: the
+     zone alone (`infra/stack`, `-target`), then it prints name servers:
+     set them at your DNS provider (Cloudflare gets click-by-click steps);
+     it continues once public DNS matches, usually within minutes, and
+     stops after an hour (deploy again to keep waiting).
+  3. **Building / Updating the infrastructure** (`infra/stack`: the HTTPS
+     certificate, secrets, network, database, data box, load balancer and
+     services), then **Starting the trace collector** (trace viewer and
+     trace intake).
   4. **Starting Tripwire:** the database migration runs once and must
      succeed, then Tripwire's services move to the new image, then it
      waits for the dashboard and the backend workers.
@@ -66,14 +66,14 @@ Options: `deploy --fresh` (start empty instead of restoring),
   password. Re-running is safe: unchanged parts are skipped and the
   migration only applies new files. If a plan would replace the database
   or data volume, it asks first (and stops under `-y`).
-- **destroy:** type `delete` to confirm. Takes final snapshots of the
-  database and data volume (usually 12–15 minutes), then deletes older
-  final and scheduled snapshots. Kept: the newest snapshots, the DNS zone,
-  the certificate, the secrets and the state bucket (about $1/month).
-- **deploy after destroy:** restores from the newest final snapshots,
-  including Laminar's traces, Tripwire's workspaces, signals and clusters,
-  and the keys Tripwire saved. Teammates' logins aren't restored: invite
-  them again from Members. Add `--fresh` to start empty.
+- **destroy:** type `delete` to confirm. Permanently deletes everything,
+  in order: the stack (`infra/stack`), every backup snapshot, the state bucket
+  (`infra/bootstrap`), and finally `~/.tripwire` on this computer. Nothing
+  is kept and nothing can be restored. If it stops partway, run it again:
+  it continues with what's left. If Tripwire created the DNS zone (DNS
+  outside Route 53, e.g. Cloudflare), delete the 4 NS records for your
+  address at your DNS provider afterwards; otherwise the name points at a
+  zone that no longer exists.
 
 ## Test checklist
 
@@ -82,8 +82,9 @@ Options: `deploy --fresh` (start empty instead of restoring),
 - [ ] a signal from a template; events appear after traces arrive
 - [ ] a teammate invited from Members can log in and sees the workspace
 - [ ] deploy again: no changes
-- [ ] destroy, then deploy: data and saved keys restored, you can sign in
-- [ ] destroy again to stop the costs
+- [ ] destroy: nothing named tripwire left in AWS (no stack, zone,
+      certificate, SSM parameters, snapshots or state bucket), and no
+      `~/.tripwire`
 
 ## Troubleshooting
 
@@ -93,8 +94,4 @@ Options: `deploy --fresh` (start empty instead of restoring),
   re-run. Re-running is safe.
 - Service logs in CloudWatch: `/ecs/tripwire/laminar` and
   `/ecs/tripwire/tripwire`.
-- Not built yet: `status`, `purge-snapshots`, and a command that removes
-  everything (zone, secrets, bucket); that's manual for now. If your DNS
-  is outside Route 53 (e.g. Cloudflare), also delete the 4 NS records for
-  your Laminar address there; otherwise the name points at a zone that no
-  longer exists.
+- Not built yet: `status`.

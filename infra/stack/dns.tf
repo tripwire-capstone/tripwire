@@ -1,18 +1,17 @@
 locals {
-  create_zone = var.zone_id == null
-  zone_id     = local.create_zone ? aws_route53_zone.main[0].zone_id : var.zone_id
+  create_zone    = var.zone_id == null
+  zone_id        = local.create_zone ? aws_route53_zone.main[0].zone_id : var.zone_id
+  laminar_domain = var.domain
+
+  # From the validation, not the certificate, so the HTTPS listeners wait until it's valid
+  certificate_arn = aws_acm_certificate_validation.main.certificate_arn
 }
 
-# Kept even when the stack is torn down: a new zone gets new nameservers,
-# which would mean editing the DNS provider's NS records again
+# Only when the domain isn't in a Route 53 zone the user already has
 resource "aws_route53_zone" "main" {
   count = local.create_zone ? 1 : 0
 
   name = var.domain
-
-  lifecycle {
-    prevent_destroy = true
-  }
 }
 
 resource "aws_acm_certificate" "main" {

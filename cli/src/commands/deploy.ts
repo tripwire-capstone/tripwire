@@ -16,7 +16,6 @@ import { bundledInfraDir, deploymentDir } from "../core/paths.js";
 import { applyWithProgress, hintFor, withHint } from "../ui/applyProgress.js";
 import { showProgress } from "../ui/progressView.js";
 import { CommandError, Log } from "../core/run.js";
-import { formatDate, latestFinal, listSnapshots } from "../aws/snapshots.js";
 import {
   dataLosses,
   discardPlan,
@@ -40,7 +39,7 @@ import type { DataPlan, DeployOptions, StepLabels } from "../types/commands.js";
 import type { TripwireConfig } from "../types/config.js";
 import type { ServiceProgress, ServiceSet } from "../types/ecs.js";
 import type { Block } from "../types/progress.js";
-import type { Plan, Restore, StackName } from "../types/terraform.js";
+import type { Plan, StackName } from "../types/terraform.js";
 import type { TripwireStart } from "../types/tripwire.js";
 
 // Laminar about $135, Tripwire's five services about $45 (Fargate, us-east-1)
@@ -166,7 +165,6 @@ async function startTripwire(
   log: Log,
   config: TripwireConfig,
   outputs: Record<string, unknown>,
-  restore: Restore | undefined,
 ): Promise<TripwireConfig> {
   let start: TripwireStart = { stage: "database", startedAt: Date.now() };
   let tracked: Record<string, ServiceProgress> = {};
@@ -193,7 +191,7 @@ async function startTripwire(
     const image = String(outputs.tripwire_image);
     if (current.tripwire?.servicesImage !== image) {
       current = { ...current, tripwire: { ...current.tripwire, servicesImage: image } };
-      await writeSettings(current, restore);
+      await writeSettings(current);
       await applyServicesImage(log);
       await writeConfig(current);
     }
@@ -211,8 +209,7 @@ async function startTripwire(
 }
 
 // Setup happens in Tripwire's own setup page, which creates the Laminar workspace, project and keys.
-// A restored database is already set up, and the page then shows the agent setup prompt instead, so
-// the steps are always shown (the CLI can't see the page: it's behind the login).
+// A database that's already set up shows the agent setup prompt instead, so the steps are always shown (the CLI can't see the page: it's behind the login).
 export const setupSteps = (config: TripwireConfig, tripwireUrl: string): string =>
   [
     // Lines kept to about 60 characters so a narrow terminal doesn't wrap them
@@ -250,65 +247,41 @@ async function waitForDelegation(config: TripwireConfig, expected: string[]): Pr
 // The zone has count, so its state address has an index
 const ZONE = "aws_route53_zone.main[0]";
 
-async function deployPersistent(log: Log, config: TripwireConfig, yes: boolean): Promise<void> {
-  if (!config.zoneId) {
-    await tfInit(log, "persistent");
-    if (!findResource(await tfState(log, "persistent"), ZONE)) {
-      await applyStack(
-        log,
-        "persistent",
-        yes,
-        {
-          title: `Creating a DNS zone for ${config.domain}`,
-          unchanged: null,
-          live: { action: "build", stack: "persistent", usualSeconds: 5 * 60 },
-        },
-        ["-target=aws_route53_zone.main"],
-      );
-    }
-    const zone = findResource(await tfState(log, "persistent"), ZONE);
-    await waitForDelegation(config, (zone?.values.name_servers as string[]) ?? []);
-  }
-  await applyStack(log, "persistent", yes, {
-    title: "Domain and HTTPS certificate",
-    unchanged: "Domain and HTTPS certificate · unchanged",
-    live: { action: "build", stack: "persistent", estimate: "usually under a minute", usualSeconds: 5 * 60 },
-  });
-}
-
-// Whether the stack is empty, and what this deploy does with the data (the summary's Deploy line)
-async function planData(
-  log: Log,
-  config: TripwireConfig,
-  fresh: boolean,
-  setMessage: (text: string) => void,
-): Promise<DataPlan> {
-  const bucket = stateBucketName(config.accountId, config.region);
-  if (!(await bucketExists(log, bucket))) return { stackEmpty: true, summary: "new: creates everything, starts empty" };
-
-  await tfInit(log, "stack", () => setMessage(downloadingNote("Checking for saved data")));
-  setMessage("Checking for saved data");
-  const state = await tfState(log, "stack");
-  if (findResource(state, "aws_db_instance.main")) {
-    return { stackEmpty: false, summary: "update: your traces, signals and settings stay", servicesImage: servicesImageFromState(state) };
-  }
-
-  const latest = latestFinal(await listSnapshots(log, config.region));
-  if (!latest.db && !latest.volume) return { stackEmpty: true, summary: "new: creates everything, starts empty" };
-  if (fresh) return { stackEmpty: true, summary: "new: creates everything, starts empty, saved snapshots are kept" };
-  if (!latest.db || !latest.volume) {
-    const found = latest.db ? "database" : "data volume";
-    throw new UserError(
-      `Found a ${found} snapshot but not its pair, so it can't restore. ` +
-        "Use --fresh to start empty.",
+// When Tripwire makes the DNS zone (DNS outside Route 53), the zone comes first, alone: the
+// certificate in the stack can only be verified once public DNS points at it
+async function prepareZone(log: Log, config: TripwireConfig, yes: boolean): Promise<void> {
+  if (config.zoneId) return;
+  await tfInit(log, "stack");
+  if (!findResource(await tfState(log, "stack"), ZONE)) {
+    await applyStack(
+      log,
+      "stack",
+      yes,
+      {
+        title: `Creating a DNS zone for ${config.domain}`,
+        unchanged: null,
+        live: { action: "build", stack: "stack", usualSeconds: 5 * 60 },
+      },
+      ["-target=aws_route53_zone.main"],
     );
   }
+  const zone = findResource(await tfState(log, "stack"), ZONE);
+  await waitForDelegation(config, (zone?.values.name_servers as string[]) ?? []);
+}
 
-  return {
-    stackEmpty: true,
-    restore: { dbSnapshotId: latest.db.id, dataVolumeSnapshotId: latest.volume.id },
-    summary: `restore: brings back your data from the snapshots taken ${formatDate(latest.volume.created)}`,
-  };
+const CHECKING = "Checking for a running deployment";
+const NEW: DataPlan = { stackEmpty: true, summary: "new: creates everything" };
+
+// Whether a deployment is running, from the stack's state (the summary's Deploy line)
+async function planData(log: Log, config: TripwireConfig, setMessage: (text: string) => void): Promise<DataPlan> {
+  const bucket = stateBucketName(config.accountId, config.region);
+  if (!(await bucketExists(log, bucket))) return NEW;
+
+  await tfInit(log, "stack", () => setMessage(downloadingNote(CHECKING)));
+  setMessage(CHECKING);
+  const state = await tfState(log, "stack");
+  if (!findResource(state, "aws_db_instance.main")) return NEW;
+  return { stackEmpty: false, summary: "update: your traces, signals and settings stay", servicesImage: servicesImageFromState(state) };
 }
 
 export async function deploy(options: DeployOptions): Promise<void> {
@@ -325,13 +298,11 @@ export async function deploy(options: DeployOptions): Promise<void> {
 
   await syncInfra(bundledInfraDir(), deploymentDir());
   await writeSettings(stored);
-  const data = await step("Checking for saved data", (setMessage) =>
-    planData(log, stored, options.fresh ?? false, setMessage),
-  );
+  const data = await step(CHECKING, (setMessage) => planData(log, stored, setMessage));
   // Whether Tripwire's services exist comes from the stack's state, not the local note: services that
   // don't exist yet are created only after the migration (startTripwire)
   const config = withServicesImage(stored, data.servicesImage);
-  await writeSettings(config, data.restore);
+  await writeSettings(config);
 
   p.note(
     [
@@ -360,7 +331,7 @@ export async function deploy(options: DeployOptions): Promise<void> {
     unchanged: null,
     live: { action: "build", stack: "bootstrap", estimate: "usually about a minute", usualSeconds: 5 * 60 },
   });
-  await deployPersistent(log, config, yes);
+  await prepareZone(log, config, yes);
   await applyStack(log, "stack", yes, {
     title: data.stackEmpty ? "Building the infrastructure" : "Updating the infrastructure",
     unchanged: "Infrastructure · unchanged",
@@ -375,7 +346,7 @@ export async function deploy(options: DeployOptions): Promise<void> {
 
   // Tripwire: its database, then its services. Its keys are added later, in Tripwire → Settings.
   let outputs = await tfOutputs(log, "stack");
-  const current = await startTripwire(log, config, outputs, data.restore);
+  const current = await startTripwire(log, config, outputs);
   outputs = await tfOutputs(log, "stack");
 
   // The keys older deploys stored in SSM: unused since keys moved to Settings (aws/oldKeys.ts).
