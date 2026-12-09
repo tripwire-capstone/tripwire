@@ -82,7 +82,7 @@ async function removeLocalFiles(): Promise<void> {
 const warning = (config: TripwireConfig): string =>
   [
     "This permanently deletes Tripwire from your AWS account:",
-    "  Laminar and Tripwire, with every trace, signal, cluster and saved key",
+    "  Tripwire, with every trace, signal, cluster and saved key",
     "  the database, the data box, the load balancer and the logins",
     config.zoneId
       ? `  the HTTPS certificate and Tripwire's records in your ${config.domain} zone`
@@ -123,7 +123,7 @@ export async function destroy(options: DestroyOptions): Promise<void> {
   if (hasBucket) {
     // No final snapshots, so mostly the database (~5 min) and the load balancer; not yet timed
     await removeProject(log, "stack", {
-      title: "Removing Tripwire and Laminar",
+      title: "Removing Tripwire",
       estimate: "usually 5–10 minutes",
       usualSeconds: 15 * 60,
     });
