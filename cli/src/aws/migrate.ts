@@ -95,7 +95,7 @@ const waitForMigration = async (
       throw new UserError(
         `Tripwire's database migration didn't finish within ${Math.round(limitMs / 60_000)} minutes.` +
           `\n\nCheck its logs: aws logs tail ${MIGRATION_LOG_GROUP} --region ${region} --since 1h` +
-          "\nTripwire's services weren't changed. Run `tripwire deploy --lite` again once it's sorted.",
+          "\nTripwire's services weren't changed. Run `tripwire deploy` again once it's sorted.",
       );
     }
     await sleep(intervalMs);
@@ -140,6 +140,6 @@ export const runMigration = async (
     `Tripwire's database migration failed. ${why}` +
       (tail ? `\n\nLast log lines:\n${tail}` : "") +
       `\n\nFull logs: aws logs tail ${MIGRATION_LOG_GROUP} --region ${region} --since 1h` +
-      "\nTripwire's services weren't changed. Fix it and run `tripwire deploy --lite` again.",
+      "\nTripwire's services weren't changed. Fix it and run `tripwire deploy` again.",
   );
 };

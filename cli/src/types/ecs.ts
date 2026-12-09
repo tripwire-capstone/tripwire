@@ -37,7 +37,7 @@ export interface ServiceProgress {
 
 // One product's ECS services, for waiting on them and showing their rows (aws/ecs.ts)
 export interface ServiceSet {
-  // What a user sees: "Starting <product>"
+  // What a user sees: "Starting <product>", e.g. "the trace collector" or "Tripwire"
   product: string;
   services: string[];
   // Row name per service

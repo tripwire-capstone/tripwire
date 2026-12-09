@@ -3,7 +3,6 @@ import type { Restore } from "./terraform.js";
 import type { DnsProvider } from "./config.js";
 
 export interface DeployOptions {
-  lite?: boolean;
   fresh?: boolean;
   yes?: boolean;
 }

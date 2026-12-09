@@ -111,5 +111,5 @@ export async function destroy(options: DestroyOptions): Promise<void> {
     ].join("\n"),
     "Removed from AWS",
   );
-  p.outro("Run `tripwire deploy --lite` to restore, or add --fresh to start empty.");
+  p.outro("Run `tripwire deploy` to restore, or add --fresh to start empty.");
 }

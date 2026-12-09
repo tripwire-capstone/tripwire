@@ -44,15 +44,9 @@ import type { Plan, Restore, StackName } from "../types/terraform.js";
 import type { TripwireStart } from "../types/tripwire.js";
 
 // Laminar about $135, Tripwire's five services about $45 (Fargate, us-east-1)
-const LITE_PRICE = "about $172/mo in us-east-1, plus usage and OpenAI calls";
+const PRICE = "about $180/mo in us-east-1, plus usage and OpenAI calls";
 
-function showModes(): void {
-  console.log("Choose a mode:\n");
-  console.log(`  tripwire deploy --lite    Lite, ${LITE_PRICE}\n`);
-  process.exitCode = 1;
-}
-
-const HINT = "Run `tripwire deploy --lite` again to continue where it stopped.";
+const HINT = "Run `tripwire deploy` again to continue where it stopped.";
 
 // Plans one stack and applies it if anything changed, as a single line (or a live block)
 async function applyStack(
@@ -118,7 +112,7 @@ async function applyStack(
   spin.stop(labels.title);
 }
 
-// "Starting Laminar" / "Starting Tripwire", with a live line per service
+// "Starting the trace collector" (Laminar) / "Starting Tripwire", with a live line per service
 async function startServices(log: Log, region: string, set: ServiceSet): Promise<void> {
   const startedAt = Date.now();
   let tracked: Record<string, ServiceProgress> = {};
@@ -221,12 +215,17 @@ async function startTripwire(
 // the steps are always shown (the CLI can't see the page: it's behind the login).
 export const setupSteps = (config: TripwireConfig, tripwireUrl: string): string =>
   [
-    `1. Open ${tripwireUrl} and log in. First time: use the temporary password AWS`,
-    `   emailed to ${config.laminarUsers[0] ?? "the address you gave tripwire init"}.`,
-    "2. Name your workspace and project. Tripwire creates them in Laminar, with their keys.",
-    "3. Connect your agent: run the install command from the setup page in its folder,",
-    "   or copy the setup prompt into your coding agent.",
-    "4. Create your first signal from a template. Turning it on asks for your OpenAI key.",
+    // Lines kept to about 60 characters so a narrow terminal doesn't wrap them
+    `1. Open ${tripwireUrl} and log in.`,
+    "   First time: use the temporary password AWS emailed to",
+    `   ${config.laminarUsers[0] ?? "the address you gave tripwire init"}.`,
+    "2. Name your workspace and project. Tripwire creates them",
+    "   in Laminar, with their keys.",
+    "3. Connect your agent: run the install command from the",
+    "   setup page in its folder, or copy the setup prompt into",
+    "   your coding agent.",
+    "4. Create your first signal from a template. Turning it on",
+    "   asks for your OpenAI key.",
     "Invite teammates from Tripwire's Members page.",
   ].join("\n");
 
@@ -243,7 +242,7 @@ async function waitForDelegation(config: TripwireConfig, expected: string[]): Pr
   if (!delegated) {
     throw new UserError(
       `DNS doesn't point at AWS after ${DELEGATION_LIMIT_MS / 60_000} minutes. Check the 4 NS records for ` +
-        `${config.domain} at your DNS provider, then run \`tripwire deploy --lite\` again; it picks up here.`,
+        `${config.domain} at your DNS provider, then run \`tripwire deploy\` again; it picks up here.`,
     );
   }
 }
@@ -277,7 +276,7 @@ async function deployPersistent(log: Log, config: TripwireConfig, yes: boolean):
   });
 }
 
-// Whether the stack is empty, and what data it starts with
+// Whether the stack is empty, and what this deploy does with the data (the summary's Deploy line)
 async function planData(
   log: Log,
   config: TripwireConfig,
@@ -285,18 +284,18 @@ async function planData(
   setMessage: (text: string) => void,
 ): Promise<DataPlan> {
   const bucket = stateBucketName(config.accountId, config.region);
-  if (!(await bucketExists(log, bucket))) return { stackEmpty: true, summary: "new, empty" };
+  if (!(await bucketExists(log, bucket))) return { stackEmpty: true, summary: "new: creates everything, starts empty" };
 
   await tfInit(log, "stack", () => setMessage(downloadingNote("Checking for saved data")));
   setMessage("Checking for saved data");
   const state = await tfState(log, "stack");
   if (findResource(state, "aws_db_instance.main")) {
-    return { stackEmpty: false, summary: "kept, the stack is running", servicesImage: servicesImageFromState(state) };
+    return { stackEmpty: false, summary: "update: your traces, signals and settings stay", servicesImage: servicesImageFromState(state) };
   }
 
   const latest = latestFinal(await listSnapshots(log, config.region));
-  if (!latest.db && !latest.volume) return { stackEmpty: true, summary: "new, empty" };
-  if (fresh) return { stackEmpty: true, summary: "empty, saved snapshots are kept" };
+  if (!latest.db && !latest.volume) return { stackEmpty: true, summary: "new: creates everything, starts empty" };
+  if (fresh) return { stackEmpty: true, summary: "new: creates everything, starts empty, saved snapshots are kept" };
   if (!latest.db || !latest.volume) {
     const found = latest.db ? "database" : "data volume";
     throw new UserError(
@@ -308,14 +307,12 @@ async function planData(
   return {
     stackEmpty: true,
     restore: { dbSnapshotId: latest.db.id, dataVolumeSnapshotId: latest.volume.id },
-    summary: `restoring from the snapshots taken ${formatDate(latest.volume.created)}`,
+    summary: `restore: brings back your data from the snapshots taken ${formatDate(latest.volume.created)}`,
   };
 }
 
 export async function deploy(options: DeployOptions): Promise<void> {
-  if (!options.lite) return showModes();
-
-  p.intro("tripwire deploy --lite");
+  p.intro("tripwire deploy");
   const stored = await readConfig();
   if (!stored) throw new UserError("Run `tripwire init` first.");
 
@@ -336,20 +333,13 @@ export async function deploy(options: DeployOptions): Promise<void> {
   const config = withServicesImage(stored, data.servicesImage);
   await writeSettings(config, data.restore);
 
-  const last = config.lastDeploy;
-  const infra = !last
-    ? "first deploy"
-    : last.cliVersion === CLI_VERSION
-      ? `v${CLI_VERSION}`
-      : `updated from v${last.cliVersion} to v${CLI_VERSION}`;
   p.note(
     [
       `Account  ${config.accountId}`,
       `Region   ${config.region}`,
       `Domain   ${config.domain}`,
-      `Mode     Lite, ${LITE_PRICE}`,
-      `Infra    ${infra}`,
-      `Data     ${data.summary}`,
+      `Deploy   ${data.summary}`,
+      `Cost     ${PRICE}`,
       // Empty: stack ~10 min (RDS ~8), Laminar ~1.5, migration ~1, Tripwire's apply + start ~3
       `Time     ${data.stackEmpty ? "about 16 minutes" : "usually a few minutes"}`,
     ].join("\n"),
@@ -372,8 +362,8 @@ export async function deploy(options: DeployOptions): Promise<void> {
   });
   await deployPersistent(log, config, yes);
   await applyStack(log, "stack", yes, {
-    title: data.stackEmpty ? "Building Laminar" : "Updating Laminar",
-    unchanged: "Laminar · unchanged",
+    title: data.stackEmpty ? "Building the infrastructure" : "Updating the infrastructure",
+    unchanged: "Infrastructure · unchanged",
     live: {
       action: "build",
       stack: "stack",
@@ -398,14 +388,15 @@ export async function deploy(options: DeployOptions): Promise<void> {
     lastDeploy: { mode: "lite", cliVersion: CLI_VERSION, at: new Date().toISOString() },
   });
 
+  // The bare domain: the load balancer sends / to Tripwire (/tripwire/), so the shorter address works
+  const siteUrl = `https://${config.domain}`;
   p.note(
     [
-      `Tripwire  ${outputs.tripwire_url}`,
-      `Laminar   ${outputs.laminar_url}`,
+      `Tripwire  ${siteUrl}`,
       `Log       ${log.path}`,
     ].join("\n"),
     "Deployed",
   );
-  p.note(setupSteps(config, String(outputs.tripwire_url)), "Set up Tripwire");
+  p.note(setupSteps(config, siteUrl), "Set up Tripwire");
   p.outro("Done.");
 }

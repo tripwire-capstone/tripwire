@@ -31,11 +31,12 @@ async function rolloutStates(log: Log, region: string, services: string[]): Prom
   return Object.fromEntries(JSON.parse(out) as [string, string][]);
 }
 
-// What a user sees for each service while Laminar starts
-export const SERVICE_NAMES: Record<string, string> = { frontend: "Dashboard", "app-server": "API" };
+// What a user sees for each Laminar service while it starts: its frontend shows traces, its
+// app-server takes them in from the agent
+export const SERVICE_NAMES: Record<string, string> = { frontend: "Trace viewer", "app-server": "Trace intake" };
 
 export const LAMINAR: ServiceSet = {
-  product: "Laminar",
+  product: "the trace collector",
   services: SERVICES,
   names: SERVICE_NAMES,
   logGroup: `/ecs/${DEPLOYMENT_NAME}/laminar`,
@@ -174,7 +175,8 @@ export async function waitForServices(
     }
     await sleep(onUpdate ? 5_000 : 15_000);
   }
-  throw new UserError(`${set.product} didn't start within 20 minutes. Logs: ${logs}`);
+  const product = set.product.charAt(0).toUpperCase() + set.product.slice(1);
+  throw new UserError(`${product} didn't start within 20 minutes. Logs: ${logs}`);
 }
 
 export async function waitForLaminar(
@@ -207,7 +209,7 @@ export function trackStartup(
   return next;
 }
 
-// One row per service under "Starting <product>" (Laminar: Dashboard and API)
+// One row per service under "Starting <product>" (Laminar: Trace viewer and Trace intake)
 export function startupRows(
   tracked: Record<string, ServiceProgress>,
   startedAt: number,

@@ -4,8 +4,8 @@ Deploys and tears down Tripwire and self-hosted Laminar in your own AWS
 account. Runs from source (not published to npm yet).
 
 **Use your own AWS account:** one deployment per account. Lite mode
-costs about $172/month in us-east-1 while deployed (Laminar about $135,
-Tripwire's five services about $37), plus usage and OpenAI calls. You
+costs about $180/month in us-east-1 while deployed (Laminar about $135,
+Tripwire's five services about $45), plus usage and OpenAI calls. You
 need a domain you control.
 
 ## Requirements
@@ -29,7 +29,7 @@ every change in `cli/src`, or `tripwire` runs old code.
 
 ```bash
 npm --prefix cli run dev -- init               # region, domain, emails
-npm --prefix cli run dev -- deploy --lite      # build, update or restore
+npm --prefix cli run dev -- deploy             # build, update or restore
 npm --prefix cli run dev -- destroy            # tear down, keep snapshots
 ```
 
@@ -42,16 +42,18 @@ Options: `deploy --fresh` (start empty instead of restoring),
   owner's login) and
   whether it's a free-plan account. Region and domain are fixed after the
   first deploy. Settings are saved in `~/.tripwire/tripwire/tripwire.json`.
-- **deploy --lite:** shows a summary (account, domain, price, what data
-  it starts with, time) and asks to confirm. Then, in order:
+- **deploy:** shows a summary (account, region, domain, whether it
+  creates, updates or restores and what happens to the data, cost,
+  time) and asks to confirm. Then, in order:
   1. **Preparing your AWS account:** the state bucket (`infra/bootstrap`).
   2. **Domain and HTTPS certificate** (`infra/persistent`). If it creates
      a new DNS zone, it prints name servers: set them at your DNS provider
      (Cloudflare gets click-by-click steps); it continues once public DNS
      matches, usually within minutes, and stops after an hour (deploy again
      to keep waiting).
-  3. **Building / Updating Laminar** (`infra/stack`), then **Starting
-     Laminar** (dashboard and API).
+  3. **Building / Updating the infrastructure** (`infra/stack`), then
+     **Starting the trace collector** (Laminar: trace viewer and trace
+     intake).
   4. **Starting Tripwire:** the database migration runs once and must
      succeed, then Tripwire's services move to the new image, then it
      waits for the dashboard and the backend workers.

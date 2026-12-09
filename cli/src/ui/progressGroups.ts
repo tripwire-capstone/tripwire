@@ -37,7 +37,7 @@ export const GROUPS: GroupDef[] = [
     notes: { remove: "letting open connections finish" },
   },
   {
-    name: "Laminar app",
+    name: "Trace collector",
     types: ["aws_ecs_*", "aws_service_discovery_*", "aws_cloudwatch_log_group"],
     notes: { remove: "letting open connections finish" },
   },
@@ -51,7 +51,7 @@ export const GROUPS: GroupDef[] = [
 // (everything else lives in it). Shown in this order so the row that's waiting sits at the bottom.
 export const REMOVE_ORDER = [
   "Tripwire app",
-  "Laminar app",
+  "Trace collector",
   "Load balancer",
   "Login page",
   "Backups and alerts",

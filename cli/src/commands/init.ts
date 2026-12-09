@@ -334,5 +334,5 @@ export async function init(): Promise<void> {
           : "State bucket already managed here",
   );
 
-  p.outro(`Saved ${configPath()}\nNext: tripwire deploy --lite`);
+  p.outro(`Saved ${configPath()}\nNext: tripwire deploy`);
 }
