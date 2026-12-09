@@ -87,7 +87,7 @@ test("startProgress picks the note for the action", () => {
   const plan = planOf(["aws_db_instance.main", "aws_instance.data"]);
   assert.equal(named(startProgress(plan, "build", 0), "Database").note, "usually the slowest");
   assert.equal(named(startProgress(plan, "build", 0), "Data server").note, undefined);
-  assert.equal(named(startProgress(plan, "remove", 0), "Data server").note, "taking a final snapshot");
+  assert.equal(named(startProgress(plan, "remove", 0), "Database").note, undefined);
 });
 
 test("groups run in parallel and finish when all their resources complete", () => {
@@ -260,6 +260,5 @@ test("startProgress gives a destroy's waiting and running notes", () => {
   assert.equal(named(progress, "Network").waitNote, "waiting for the database");
   assert.equal(named(progress, "Tripwire app").note, "letting open connections finish");
   assert.equal(named(progress, "Trace collector").note, "letting open connections finish");
-  assert.equal(named(progress, "Database").note, "taking a final snapshot");
   assert.equal(startProgress(DESTROY_PLAN, "build", 0).groups.find((group) => group.name === "Network")?.waitNote, undefined);
 });

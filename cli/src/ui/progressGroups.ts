@@ -16,12 +16,11 @@ export const GROUPS: GroupDef[] = [
   {
     name: "Database",
     types: ["aws_db_instance", "aws_db_subnet_group"],
-    notes: { build: "usually the slowest", remove: "taking a final snapshot" },
+    notes: { build: "usually the slowest" },
   },
   {
     name: "Data server",
     types: ["aws_instance", "aws_ebs_volume", "aws_volume_attachment", "aws_iam_instance_profile"],
-    notes: { remove: "taking a final snapshot" },
   },
   {
     name: "Load balancer",
