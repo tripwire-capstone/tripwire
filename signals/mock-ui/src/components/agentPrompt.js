@@ -22,13 +22,13 @@ export function agentPrompt({ projectName }) {
   ].join('\n');
 }
 
-// Laminar's SDKs default to ports 443 and 8443 (AWS); only other ports (local: 8000, 8001) are listed.
+// tripwire-sdk defaults to ports 443 and 8443 (AWS); only other ports (local: 8000, 8001) are listed.
 const DEFAULT_HTTP_PORT = 443;
 const DEFAULT_GRPC_PORT = 8443;
 
 export const envBlock = (agent) => [
-  `LMNR_PROJECT_API_KEY=${agent.ingestKey ?? '<create an agent key first>'}`,
-  `LMNR_BASE_URL=${agent.baseUrl}`,
-  agent.httpPort !== DEFAULT_HTTP_PORT && `LMNR_HTTP_PORT=${agent.httpPort}`,
-  agent.grpcPort !== DEFAULT_GRPC_PORT && `LMNR_GRPC_PORT=${agent.grpcPort}`,
+  `TRIPWIRE_INGEST_KEY=${agent.ingestKey ?? '<create an agent key first>'}`,
+  `TRIPWIRE_URL=${agent.baseUrl}`,
+  agent.httpPort !== DEFAULT_HTTP_PORT && `TRIPWIRE_HTTP_PORT=${agent.httpPort}`,
+  agent.grpcPort !== DEFAULT_GRPC_PORT && `TRIPWIRE_GRPC_PORT=${agent.grpcPort}`,
 ].filter(Boolean).join('\n');
