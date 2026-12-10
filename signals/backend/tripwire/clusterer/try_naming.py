@@ -134,7 +134,7 @@ def laminar_majority(trace_ids, laminar_events, signal_name):
 def read_laminar_events(since):
     from ..poller.laminar import LaminarSQL
     client = LaminarSQL(api_key=os.environ["LMNR_PROJECT_API_KEY"],
-                        api_url=os.environ.get("LMNR_API_URL", "https://api.lmnr.ai"))
+                        api_url=os.environ["LMNR_API_URL"])
     try:
         moment = since.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
         return client.query(LAMINAR_EVENTS_SQL, {"since": moment})
