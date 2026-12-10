@@ -102,8 +102,11 @@ def main() -> None:
     key = os.getenv("LMNR_PROJECT_API_KEY")
     if not key:
         parser.error("LMNR_PROJECT_API_KEY is required")
+    api_url = os.getenv("LMNR_API_URL")
+    if not api_url:
+        parser.error("LMNR_API_URL is required")
 
-    laminar = LaminarSQL(key, os.getenv("LMNR_API_URL") or "https://api.lmnr.ai")
+    laminar = LaminarSQL(key, api_url)
     try:
         paths = export_sessions(
             laminar,

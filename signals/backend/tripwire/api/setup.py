@@ -14,23 +14,27 @@ the Laminar side through Tripwire's own Laminar account; nobody pastes keys. The
 kept encrypted so the prompt can be shown again (Laminar shows a key's value only once); it can't
 read anything, so it's returned to anyone who can see the project.
 
-Where Tripwire reaches Laminar, for every project it makes or connects (the deploy's settings):
-    LMNR_API_URL    the API the key check, poller and judge call (default Laminar Cloud)
-    LMNR_UI_URL     the base of "Open in Laminar" links (default Laminar Cloud)
+Where Tripwire reaches Laminar, for every project it makes or connects (the deploy's settings,
+both required: there's no default Laminar):
+    LMNR_API_URL    the API the key check, poller and judge call
+    LMNR_UI_URL     the base of "Open in Laminar" links
 
-Where agents send traces (the prompt's values):
-    LAMINAR_AGENT_BASE_URL    default: the project's Laminar address (projects.laminar_ui_url)
-    LAMINAR_AGENT_HTTP_PORT   default 443
-    LAMINAR_AGENT_GRPC_PORT   default 8443
+What agents get: the project's ingest-only key and TRIPWIRE_URL, Tripwire's own address
+(TRIPWIRE_PUBLIC_URL's scheme and host). On AWS traces arrive on the SDK's default ports, 443
+and 8443; a deploy that takes them elsewhere (local development) sets its ports:
+    TRIPWIRE_AGENT_HTTP_PORT, TRIPWIRE_AGENT_GRPC_PORT    empty: the SDK's defaults
 """
 
 import logging
 import os
 
-from fastapi import APIRouter, Depends, HTTPException
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 
 from .. import crypto
+from ..connect import public_url
 from ..project_keys import project_key, save_key
 from .db import get_conn
 from .identity import Identity, get_identity
@@ -61,26 +65,15 @@ class SetupOut(BaseModel):
 
 
 class AgentOut(BaseModel):
-    laminar_project_id: str
-    laminar_project_url: str | None
-    base_url: str
-    http_port: int
-    grpc_port: int
+    tripwire_url: str            # where the agent sends traces: TRIPWIRE_URL
+    http_port: int | None        # None: the SDK's default (443)
+    grpc_port: int | None        # None: the SDK's default (8443)
     ingest_key: str | None       # None: none stored yet; the page offers to create one
     ingest_key_hint: str | None
 
 
 class ConnectedOut(SetupOut):
     laminar_project_id: str      # the project just connected
-
-
-def _port(name, default):
-    value = os.environ.get(name, "").strip()
-    try:
-        return int(value) if value else default
-    except ValueError:
-        log.error("%s=%r isn't a port number; using %s", name, value, default)
-        return default
 
 
 def _connected(conn):
@@ -95,23 +88,41 @@ def _setup(conn):
     return SetupOut(connected=bool(connected), owner=account_owner(conn), projects=connected)
 
 
-def _agent(conn, project):
+def _agent(conn, project, request):
     ingest = project_key(conn, project.id, "laminar_ingest")
     return AgentOut(
-        laminar_project_id=project.laminar_project_id,
-        laminar_project_url=project.traces_url,
-        base_url=(os.environ.get("LAMINAR_AGENT_BASE_URL", "").strip() or project.ui_url).rstrip("/"),
-        http_port=_port("LAMINAR_AGENT_HTTP_PORT", 443),
-        grpc_port=_port("LAMINAR_AGENT_GRPC_PORT", 8443),
+        tripwire_url=trace_url(request),
+        http_port=_port("TRIPWIRE_AGENT_HTTP_PORT"),
+        grpc_port=_port("TRIPWIRE_AGENT_GRPC_PORT"),
         ingest_key=ingest.value,
         ingest_key_hint=ingest.hint,
     )
 
 
+def _port(name):
+    """A port the deploy takes traces on, or None for the SDK's default."""
+    value = os.environ.get(name, "").strip()
+    if not value:
+        return None
+    if value.isdigit() and 0 < int(value) < 65536:
+        return int(value)
+    log.error("%s=%r isn't a port number; leaving it out", name, value)
+    return None
+
+
+def trace_url(request):
+    """Where agents send traces: Tripwire's own scheme and host, no port or path."""
+    address = urlsplit(public_url(request))
+    return f"{address.scheme}://{address.hostname}"
+
+
 def laminar_urls():
     """(API URL, UI URL) of the Laminar this deploy connects projects from."""
-    return (os.environ.get("LMNR_API_URL", "").strip() or "https://api.lmnr.ai",
-            os.environ.get("LMNR_UI_URL", "").strip() or "https://laminar.sh")
+    api_url = os.environ.get("LMNR_API_URL", "").strip()
+    ui_url = os.environ.get("LMNR_UI_URL", "").strip()
+    if not api_url or not ui_url:
+        raise HTTPException(503, "Tripwire isn't configured: set LMNR_API_URL and LMNR_UI_URL.")
+    return api_url, ui_url
 
 
 def _row_for(conn, laminar_project_id):
@@ -129,7 +140,7 @@ def _row_for(conn, laminar_project_id):
     api_url, ui_url = laminar_urls()
     return conn.execute("""INSERT INTO projects (workspace_id, name, laminar_api_url, laminar_ui_url)
                            VALUES (%s, %s, %s, %s) RETURNING id""",
-                        (workspace_id, f"laminar-{laminar_project_id[:8]}", api_url, ui_url)).fetchone()[0]
+                        (workspace_id, f"project-{laminar_project_id[:8]}", api_url, ui_url)).fetchone()[0]
 
 
 def _no_login(identity):
@@ -143,10 +154,10 @@ def read_setup(conn=Depends(get_conn), identity: Identity = Depends(get_identity
 
 
 @router.get("/agent", response_model=AgentOut)
-def read_agent(conn=Depends(get_conn), project: Project = Depends(get_project)):
+def read_agent(request: Request, conn=Depends(get_conn), project: Project = Depends(get_project)):
     if not project.laminar_project_id:
         raise HTTPException(409, "Set up Tripwire first.")
-    return _agent(conn, project)
+    return _agent(conn, project, request)
 
 
 @router.post("", response_model=ConnectedOut)
@@ -179,16 +190,16 @@ def connect_project(body: SetupIn, conn=Depends(get_conn), checks=Depends(get_ke
 
 
 @router.put("/agent-key", response_model=AgentOut)
-def set_agent_key(body: AgentKeyIn, conn=Depends(get_conn), identity: Identity = Depends(get_identity),
-                  project: Project = Depends(get_project)):
+def set_agent_key(body: AgentKeyIn, request: Request, conn=Depends(get_conn),
+                  identity: Identity = Depends(get_identity), project: Project = Depends(get_project)):
     _no_login(identity)
     ingest_key = _clean(body.ingest_api_key)
     _store_agent_key(conn, project, ingest_key)
-    return _agent(conn, project)
+    return _agent(conn, project, request)
 
 
 @router.post("/agent-key", response_model=AgentOut)
-def make_agent_key(conn=Depends(get_conn), identity: Identity = Depends(get_identity),
+def make_agent_key(request: Request, conn=Depends(get_conn), identity: Identity = Depends(get_identity),
                    project: Project = Depends(get_project), laminar=Depends(get_laminar_admin)):
     require_role(conn, identity, project.workspace_id, doing="make agent keys")
     if laminar is None:
@@ -200,7 +211,7 @@ def make_agent_key(conn=Depends(get_conn), identity: Identity = Depends(get_iden
     except LaminarAdminError as error:
         raise HTTPException(502, f"Laminar didn't make the key: {error}")
     _store_agent_key(conn, project, ingest_key)
-    return _agent(conn, project)
+    return _agent(conn, project, request)
 
 
 def _store_agent_key(conn, project, ingest_key):

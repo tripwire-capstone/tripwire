@@ -44,7 +44,7 @@ export default function ProjectSetup() {
     }
   };
 
-  const name = project.name ?? 'Laminar project';
+  const name = project.name ?? 'your project';
   const loggedIn = session.data?.auth === 'cognito';
   const hasKey = Boolean(agent?.ingestKey);
   const projects = loggedIn ? projectOptions(session.data) : [];
@@ -67,9 +67,7 @@ export default function ProjectSetup() {
           {!agent && !error && <Loader size="sm" />}
           {agent && !hasKey && (
             <Alert color="yellow" variant="light" title="No agent key yet">
-              {loggedIn
-                ? 'The settings need an ingest-only key: it can send traces but not read them.'
-                : 'Set LMNR_INGEST_API_KEY in the backend\'s .env to show one here.'}
+              The settings need an ingest-only key: it can send traces but not read them.
               {loggedIn && (
                 <Group mt="sm">
                   <Button size="xs" loading={creating} onClick={createKey}>Create agent key</Button>

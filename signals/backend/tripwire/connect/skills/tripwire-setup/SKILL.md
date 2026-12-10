@@ -46,16 +46,17 @@ Copy this into your first reply and tick items off as you go. If one doesn't app
 
 ## The settings
 
-The developer copies these from the project's setup page in Tripwire into the project's `.env`
-themselves. Tripwire's SDK reads them from the environment by name (OpenTelemetry code reads the
-same names); you never need their values.
+The developer copies the settings from the project's setup page in Tripwire into the project's
+`.env` themselves. Tripwire's SDK reads them from the environment by name (OpenTelemetry code
+reads the same names); you never need their values.
 
 | Variable | Example | What it is |
 |---|---|---|
-| `TRIPWIRE_URL` | `https://tripwire.example.com` | where traces go, without a port |
-| `TRIPWIRE_HTTP_PORT` | `8000` | only when it isn't 443: 443 when it's not set |
-| `TRIPWIRE_GRPC_PORT` | `8001` | only when it isn't 8443: 8443 when it's not set |
+| `TRIPWIRE_URL` | `https://tripwire.example.com` | Tripwire's address, where traces go, without a port |
 | `TRIPWIRE_INGEST_KEY` | (secret) | the project's ingest-only key: it can send traces, not read them |
+
+Traces go to ports 443 (HTTP) and 8443 (gRPC). A Tripwire running on the developer's own machine
+uses others, and its setup page adds them: `TRIPWIRE_HTTP_PORT` and `TRIPWIRE_GRPC_PORT`.
 
 Traces go over gRPC (`TRIPWIRE_GRPC_PORT`) unless HTTP is turned on (Phase 3, step 3).
 

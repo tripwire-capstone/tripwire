@@ -350,7 +350,6 @@ def test_the_deploy_turns_links_to_laminar_off(owner, monkeypatch):
     assert owner.get("/api/settings", headers=on(project)).json()["laminar"]["project_url"].endswith("/traces")
     monkeypatch.setenv("TRIPWIRE_LAMINAR_LINKS", "false")
     assert owner.get("/api/settings", headers=on(project)).json()["laminar"]["project_url"] is None
-    assert owner.get("/api/setup/agent", headers=on(project)).json()["laminar_project_url"] is None
 
 
 # ------------------------------------------------------------------ the MCP server (in-process, as the person)
