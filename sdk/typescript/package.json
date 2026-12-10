@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "description": "Send an AI agent's traces to Tripwire.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tripwire-capstone/tripwire.git",
+    "directory": "sdk/typescript"
+  },
+  "homepage": "https://github.com/tripwire-capstone/tripwire/tree/main/sdk/typescript",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -20,7 +26,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=18"
@@ -28,7 +35,8 @@
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@lmnr-ai/lmnr": "0.9.13"

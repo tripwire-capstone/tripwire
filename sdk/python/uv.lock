@@ -434,7 +434,7 @@ wheels = [
 
 [[package]]
 name = "lmnr"
-version = "0.9.4"
+version = "0.9.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "blake3" },
@@ -456,9 +456,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "wrapt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9b/ac/2ee9b0f7e649411357bc91ead0f1e70686352f8a491aae71e934a2d576cd/lmnr-0.9.4.tar.gz", hash = "sha256:d0fd2d220da6aa48ba25b88b712d19a0600653b2c4af39a0f251c6832edeb95c", size = 581757, upload-time = "2026-11-30T15:42:20.805Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/78/620129ee9c40c5517177a8c01249824cc9093c0750efbf8ff206946a9840/lmnr-0.9.6.tar.gz", hash = "sha256:461f7e1eac00d9f1c831a9f944251ba63f6ac460faad1832926552ad6acf9c4a", size = 609410, upload-time = "2026-12-10T14:05:50.022Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/df/25/cfca4787931f99000c8abd8ee7e418b97dd1defcda35c354df5596b15f67/lmnr-0.9.4-py3-none-any.whl", hash = "sha256:a6cc27ca4c660507a57c2b0d5e640304c0b827b567e95d8eca27bd7653ac58f3", size = 718596, upload-time = "2026-11-30T15:42:19.392Z" },
+    { url = "https://files.pythonhosted.org/packages/1d/b8/d4084d2957bf74203538507a9662b3c8179e064276908ca77c9ca2a165fe/lmnr-0.9.6-py3-none-any.whl", hash = "sha256:67c0f1faed245046d86e8dba1abf93722a0b96d537456d569793cb7e85e68afc", size = 753279, upload-time = "2026-12-10T14:05:47.831Z" },
 ]
 
 [[package]]
@@ -1066,7 +1066,7 @@ wheels = [
 
 [[package]]
 name = "tripwire-sdk"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "lmnr" },
@@ -1078,7 +1078,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "lmnr", specifier = ">=0.9.4,<0.10" }]
+requires-dist = [{ name = "lmnr", specifier = "==0.9.6" }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8" }]

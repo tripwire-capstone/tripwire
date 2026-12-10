@@ -49,7 +49,7 @@ While the URL or the key is missing, `init()` logs a warning and the app runs un
 `input` is an argument's name or a function of the arguments. `output` is `"manual"` (record it
 with `set_output`) or a function of the return value.
 
-Runs on Laminar's SDK (`lmnr`), which instruments OpenAI, Anthropic, LangChain and other clients
+Runs on Laminar's SDK (`lmnr` 0.9.6), which instruments OpenAI, Anthropic, LangChain and other clients
 on its own once `init()` has run.
 
 ## Development

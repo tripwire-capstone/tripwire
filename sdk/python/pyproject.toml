@@ -1,12 +1,22 @@
 [project]
 name = "tripwire-sdk"
-version = "0.1.0"
+version = "0.1.1"
 description = "Send an AI agent's traces to Tripwire."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = [
-    "lmnr>=0.9.4,<0.10",
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
 ]
+dependencies = [
+    "lmnr==0.9.6",  # exact: the wrapper relies on lmnr internals
+]
+
+[project.urls]
+Repository = "https://github.com/tripwire-capstone/tripwire"
+Source = "https://github.com/tripwire-capstone/tripwire/tree/main/sdk/python"
 
 [dependency-groups]
 dev = ["pytest>=8"]
