@@ -301,8 +301,8 @@ function Cell({ column, trace, now, onConversation, onUser }) {
     case 'input':
       return trace.llmCallOnTop ? (
         <Stack gap={4}>
-          <Tooltip label="This trace has no @observe step, so Tripwire can't see the agent's reply" withArrow>
-            <Badge size="sm" variant="light" color="yellow" tt="none" w="fit-content">No @observe</Badge>
+          <Tooltip label="This trace isn't wrapped in tripwire.trace, so Tripwire can't see the agent's reply" withArrow>
+            <Badge size="sm" variant="light" color="yellow" tt="none" w="fit-content">Not wrapped</Badge>
           </Tooltip>
           <Clipped text={trace.inputPreview} lines={1} />
         </Stack>
@@ -362,7 +362,7 @@ function TraceChart({ range, filters }) {
   return <TraceCountChart counts={counts.data ?? []} range={range} minutes={minutes} />;
 }
 
-// Trace shapes Tripwire can't judge well. The setup page has the agent prompt that wraps each turn in
+// Trace shapes Tripwire can't judge well. The setup page has the agent prompt that wraps each user message in
 // its own step (one trace per back-and-forth, with a session ID).
 function FixSetupLink() {
   return <Anchor component={Link} to={projectSetupUrl()} size="sm" fw={600}>Fix your setup →</Anchor>;
@@ -373,7 +373,7 @@ function MissingObserveNotice({ count, total }) {
   const all = count === total;
   return (
     <Alert color="yellow" variant="light" icon={<IconAlertTriangle {...ICON} />}
-      title={all ? 'These traces are missing the @observe step' : 'Some traces are missing the @observe step'}>
+      title={all ? "These traces aren't wrapped in tripwire.trace" : "Some traces aren't wrapped in tripwire.trace"}>
       <Text size="sm" mb={6}>
         {all ? 'They start' : `${count} of ${plural(total, 'trace')} ${count === 1 ? 'starts' : 'start'}`} with an LLM call instead of your app's own
         step. Tripwire can't see the agent's reply in these traces, so their results may be wrong.
@@ -390,7 +390,7 @@ function TraceShapeNotice({ llmCallOnTop, wholeConversation }) {
   const [title, body] = wholeConversation
     ? ['This trace holds a whole conversation',
       "Tripwire checks one back-and-forth per trace, so it misses the user's later messages here."]
-    : ['This trace is missing the @observe step',
+    : ["This trace isn't wrapped in tripwire.trace",
       "It starts with an LLM call instead of your app's own step, so Tripwire can't see the agent's reply."];
   return (
     <Alert color="yellow" variant="light" icon={<IconAlertTriangle {...ICON} />} title={title}>

@@ -50,7 +50,7 @@ def env(conn, monkeypatch):
     monkeypatch.setenv("TRIPWIRE_SECRET_KEY", SECRET)
     monkeypatch.setenv("LMNR_API_URL", "http://laminar.test:8000")
     monkeypatch.setenv("LMNR_UI_URL", "http://laminar.test:5667")
-    for name in ("LAMINAR_AGENT_BASE_URL", "LAMINAR_AGENT_HTTP_PORT", "LAMINAR_AGENT_GRPC_PORT"):
+    for name in ("TRIPWIRE_PUBLIC_URL", "TRIPWIRE_AGENT_HTTP_PORT", "TRIPWIRE_AGENT_GRPC_PORT"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -110,6 +110,7 @@ def test_setup_saves_the_project_and_both_keys(client, conn, checks):
                     "laminar_project_id": FIRST}
     # In a "Default" workspace: without a login, nobody names one.
     assert conn.execute("SELECT w.name FROM projects p JOIN workspaces w ON w.id = p.workspace_id").fetchone() == ("Default",)
+    assert conn.execute("SELECT name FROM projects").fetchone() == (f"project-{FIRST[:8]}",)
     stored = conn.execute("SELECT laminar_api_key_encrypted, laminar_ingest_key_encrypted FROM projects").fetchone()
     assert all(value is not None and FULL_KEY.encode() not in bytes(value) for value in stored)
 
@@ -117,11 +118,10 @@ def test_setup_saves_the_project_and_both_keys(client, conn, checks):
 def test_the_agent_prompt_values_are_the_projects(client, checks):
     connect(client, checks, FIRST)
     agent = client.get("/api/setup/agent", headers=on(FIRST)).json()
-    assert agent == {"laminar_project_id": FIRST,
-                     "laminar_project_url": f"http://laminar.test:5667/project/{FIRST}/traces",
-                     "base_url": "http://laminar.test:5667", "http_port": 443, "grpc_port": 8443,
+    assert agent == {"tripwire_url": "http://testserver", "http_port": None, "grpc_port": None,
                      "ingest_key": INGEST_KEY, "ingest_key_hint": "inge...1111"}
     assert FULL_KEY not in str(agent)
+    assert not any("laminar" in name for name in agent)
 
 
 def test_keys_in_the_environment_never_connect_a_project(client, conn, monkeypatch):
@@ -140,15 +140,6 @@ def test_a_project_whose_key_was_removed_is_connected_again_in_its_own_row(clien
     assert conn.execute("SELECT count(*) FROM projects").fetchone()[0] == 1
 
 
-def test_projects_use_laminar_cloud_without_an_address_in_the_settings(client, conn, checks, monkeypatch):
-    monkeypatch.delenv("LMNR_API_URL")
-    monkeypatch.delenv("LMNR_UI_URL")
-    connect(client, checks, FIRST)
-    assert checks.asked == [("https://api.lmnr.ai", FULL_KEY)]
-    assert conn.execute("SELECT laminar_api_url, laminar_ui_url FROM projects").fetchone() == \
-        ("https://api.lmnr.ai", "https://laminar.sh")
-
-
 # ------------------------------------------------------------------ more projects
 
 def test_a_second_project_gets_its_own_row_and_keys(client, conn, checks):
@@ -156,7 +147,7 @@ def test_a_second_project_gets_its_own_row_and_keys(client, conn, checks):
     body = connect(client, checks, SECOND, key="second-laminar-key-22222222").json()
     assert body["projects"] == [FIRST, SECOND] and body["laminar_project_id"] == SECOND
     assert conn.execute("SELECT count(*) FROM projects").fetchone()[0] == 2
-    assert client.get("/api/setup/agent", headers=on(SECOND)).json()["laminar_project_id"] == SECOND
+    assert client.get("/api/setup/agent", headers=on(SECOND)).status_code == 200
 
 
 def test_a_project_is_connected_only_once(client, checks):
@@ -238,13 +229,32 @@ def test_laminar_down_saves_nothing(client, checks):
 
 # ------------------------------------------------------------------ the agent prompt
 
-def test_agent_values_come_from_the_environment(client, checks, monkeypatch):
+@pytest.mark.parametrize("public, expected", [
+    ("https://tripwire.example.com/tripwire/", "https://tripwire.example.com"),
+    ("http://localhost:5174", "http://localhost"),
+])
+def test_agents_send_traces_to_tripwires_own_host(client, checks, monkeypatch, public, expected):
     connect(client, checks, FIRST)
-    monkeypatch.setenv("LAMINAR_AGENT_BASE_URL", "http://localhost/")
-    monkeypatch.setenv("LAMINAR_AGENT_HTTP_PORT", "8000")
-    monkeypatch.setenv("LAMINAR_AGENT_GRPC_PORT", "nope")
+    monkeypatch.setenv("TRIPWIRE_PUBLIC_URL", public)
     agent = client.get("/api/setup/agent", headers=on(FIRST)).json()
-    assert (agent["base_url"], agent["http_port"], agent["grpc_port"]) == ("http://localhost", 8000, 8443)
+    assert agent["tripwire_url"] == expected
+    assert "laminar.test" not in agent["tripwire_url"]
+
+
+def test_ports_are_listed_only_when_the_deploy_sets_them(client, checks, monkeypatch):
+    connect(client, checks, FIRST)
+    monkeypatch.setenv("TRIPWIRE_AGENT_HTTP_PORT", "8000")
+    monkeypatch.setenv("TRIPWIRE_AGENT_GRPC_PORT", "nope")
+    agent = client.get("/api/setup/agent", headers=on(FIRST)).json()
+    assert (agent["http_port"], agent["grpc_port"]) == (8000, None)
+
+
+def test_no_laminar_address_means_no_project_not_laminar_cloud(client, checks, monkeypatch):
+    monkeypatch.delenv("LMNR_API_URL")
+    r = client.post("/api/setup", json=setup_body())
+    assert r.status_code == 503
+    assert "LMNR_API_URL" in r.json()["detail"]
+    assert checks.asked == []
 
 
 def test_a_new_agent_key_needs_setup_first(as_user, conn, env):

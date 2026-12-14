@@ -1,4 +1,4 @@
-import { BASE_PATH } from '../basePath';
+import { BASE_PATH } from '../basePath.js';
 
 // How a project's agent gets connected (signals/backend/tripwire/connect/):
 //   1. the person copies the project's settings into the agent's .env themselves
@@ -22,13 +22,11 @@ export function agentPrompt({ projectName }) {
   ].join('\n');
 }
 
-// Laminar's SDKs default to ports 443 and 8443 (AWS); only other ports (local: 8000, 8001) are listed.
-const DEFAULT_HTTP_PORT = 443;
-const DEFAULT_GRPC_PORT = 8443;
-
+// The key and Tripwire's address; ports only where they aren't the SDK's
+// defaults (local development).
 export const envBlock = (agent) => [
-  `LMNR_PROJECT_API_KEY=${agent.ingestKey ?? '<create an agent key first>'}`,
-  `LMNR_BASE_URL=${agent.baseUrl}`,
-  agent.httpPort !== DEFAULT_HTTP_PORT && `LMNR_HTTP_PORT=${agent.httpPort}`,
-  agent.grpcPort !== DEFAULT_GRPC_PORT && `LMNR_GRPC_PORT=${agent.grpcPort}`,
+  `TRIPWIRE_INGEST_KEY=${agent.ingestKey ?? '<create an agent key first>'}`,
+  `TRIPWIRE_URL=${agent.tripwireUrl}`,
+  agent.httpPort && `TRIPWIRE_HTTP_PORT=${agent.httpPort}`,
+  agent.grpcPort && `TRIPWIRE_GRPC_PORT=${agent.grpcPort}`,
 ].filter(Boolean).join('\n');

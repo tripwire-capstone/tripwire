@@ -317,10 +317,8 @@ export const workspacesFromApi = (w) => ({
 
 // GET /api/setup/agent: a project's agent setup prompt values.
 export const agentFromApi = (a) => ({
-  laminarProjectId: a.laminar_project_id,
-  laminarProjectUrl: a.laminar_project_url, // the project's traces in Laminar
-  baseUrl: a.base_url,
-  httpPort: a.http_port,
+  tripwireUrl: a.tripwire_url, // where the agent sends traces
+  httpPort: a.http_port, // null: the SDK's default
   grpcPort: a.grpc_port,
   ingestKey: a.ingest_key, // null: none stored yet
   ingestKeyHint: a.ingest_key_hint,
