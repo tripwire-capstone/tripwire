@@ -142,14 +142,11 @@ variable "alert_email" {
 variable "tripwire_image" {
   description = "The published Tripwire image, pinned by digest (ghcr.io/<owner>/tripwire-backend@sha256:...). The migration task always uses it; the services get it through tripwire_services_image."
   type        = string
-  # Built from commit 5562131 (tag :5562131, main after #80): everything in 38a762c plus #72 and
-  # #76 (trace shape warnings and the Traces page rules), #73 (Slack messages link only to
-  # Tripwire), #74 (setup without the device sign-in, the SDK check or .env writes; migration
-  # 20261203130000_drop_device_logins.sql), #77 (UI overhaul: light mode, stable cluster colors,
-  # wider chart bars), #78 (logout button), #79 (sidebar project switcher) and #80 (SIG-122:
-  # earlier turns' tool calls shown to the judge and in the trace drawer). When publishing a new
-  # image, replace the digest.
-  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:83942544f662396eda20f1886b8da6271e18933e1ec485cc6fa1457024c3f026"
+  # Built from commit b04c357 (tag :b04c357, main after #83): everything in 5562131 plus #81 and
+  # #82 (CLI and infra only, no image change) and #83 (tripwire-sdk: setup page and setup skill
+  # use the SDK, "Not wrapped" badge on the Traces page). When publishing a new image, replace
+  # the digest.
+  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:86c85f10fedd76559d6bb6b17a4f2c2f072c561acc26a9578394925eb21d668c"
 
   validation {
     condition     = var.tripwire_image != null && can(regex("^[a-z0-9.-]+(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$", var.tripwire_image))
