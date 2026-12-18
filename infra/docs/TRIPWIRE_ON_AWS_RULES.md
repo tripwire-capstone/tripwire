@@ -114,8 +114,8 @@ docker login ghcr.io          # GitHub token (classic) with write:packages, not 
 cd signals
 TAG=$(git rev-parse --short HEAD)
 docker buildx build --platform linux/arm64 -f backend/Dockerfile \
-  -t ghcr.io/tripwire-capstone/tripwire-backend:$TAG --push .
-docker buildx imagetools inspect ghcr.io/tripwire-capstone/tripwire-backend:$TAG | grep -m1 Digest
+  -t ghcr.io/tripwire-dev/tripwire-backend:$TAG --push .
+docker buildx imagetools inspect ghcr.io/tripwire-dev/tripwire-backend:$TAG | grep -m1 Digest
 ```
 
 Put the digest into `tripwire_image` (with a comment naming the commit), commit, then run `tripwire deploy`. The deploy applies every migration not yet recorded on AWS, so **never edit or rename a migration once it's on `main`: add a new one** (`tripwire/migrate.py` records them by file name, so an edited file is silently skipped on AWS). The package is public, so ECS downloads it without a login. A GitHub Actions workflow is planned to do this on every merge.

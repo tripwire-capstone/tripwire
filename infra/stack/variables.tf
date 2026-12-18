@@ -146,11 +146,11 @@ variable "tripwire_image" {
   # #82 (CLI and infra only, no image change) and #83 (tripwire-sdk: setup page and setup skill
   # use the SDK, "Not wrapped" badge on the Traces page). When publishing a new image, replace
   # the digest.
-  default = "ghcr.io/tripwire-capstone/tripwire-backend@sha256:86c85f10fedd76559d6bb6b17a4f2c2f072c561acc26a9578394925eb21d668c"
+  default = "ghcr.io/tripwire-dev/tripwire-backend@sha256:86c85f10fedd76559d6bb6b17a4f2c2f072c561acc26a9578394925eb21d668c"
 
   validation {
     condition     = var.tripwire_image != null && can(regex("^[a-z0-9.-]+(/[a-z0-9._-]+)+@sha256:[a-f0-9]{64}$", var.tripwire_image))
-    error_message = "Set tripwire_image to a published image pinned by digest, like ghcr.io/tripwire-capstone/tripwire-backend@sha256:<64 hex characters>."
+    error_message = "Set tripwire_image to a published image pinned by digest, like ghcr.io/tripwire-dev/tripwire-backend@sha256:<64 hex characters>."
   }
 }
 

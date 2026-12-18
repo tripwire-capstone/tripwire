@@ -14,7 +14,7 @@ Read, in order:
    module.
 4. `../clustering/DESIGN.md` (their summarizer, Q2–Q4 and Q11, uses your LLM module).
 5. `tripwire/poller/laminar.py` (the Laminar SQL client you'll reuse), and tau-traffic's README (`tau-bench/` in
-   [tripwire-traffic-generators](https://github.com/tripwire-capstone/tripwire-traffic-generators)).
+   [tripwire-traffic-generators](https://github.com/tripwire-dev/tripwire-traffic-generators)).
 
 Then propose the first PR (B1, below) before writing code. Walk the person you're working with through
 the core logic of each piece before writing it.
