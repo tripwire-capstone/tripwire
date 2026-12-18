@@ -15,8 +15,8 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/tripwire-capstone/tripwire"
-Source = "https://github.com/tripwire-capstone/tripwire/tree/main/sdk/python"
+Repository = "https://github.com/tripwire-dev/tripwire"
+Source = "https://github.com/tripwire-dev/tripwire/tree/main/sdk/python"
 
 [dependency-groups]
 dev = ["pytest>=8"]

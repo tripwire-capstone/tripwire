@@ -4,7 +4,7 @@ import { servicesImageFromState, withServicesImage } from "./tripwireState.js";
 import type { TripwireConfig } from "../types/config.js";
 import type { State } from "../types/terraform.js";
 
-const IMAGE = `ghcr.io/tripwire-capstone/tripwire-backend@sha256:${"e".repeat(64)}`;
+const IMAGE = `ghcr.io/tripwire-dev/tripwire-backend@sha256:${"e".repeat(64)}`;
 
 const stateWith = (resources: { address: string; values: Record<string, unknown> }[]): State => ({
   values: { root_module: { resources } },

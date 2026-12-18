@@ -15,7 +15,7 @@ Commands for day-to-day work on the Tripwire backend. Run them from `signals/bac
 
 ## Generate traffic
 
-**tau-traffic**, from `tau-bench/` in [tripwire-traffic-generators](https://github.com/tripwire-capstone/tripwire-traffic-generators) (first time: see its README there):
+**tau-traffic**, from `tau-bench/` in [tripwire-traffic-generators](https://github.com/tripwire-dev/tripwire-traffic-generators) (first time: see its README there):
 
 | To do this | Run |
 | --- | --- |

@@ -65,7 +65,7 @@ test("stack leaves Tripwire's services out until a migration has succeeded", () 
 });
 
 test("stack gets Tripwire's services image once known, and never a Laminar project (it comes from Settings)", () => {
-  const image = `ghcr.io/tripwire-capstone/tripwire-backend@sha256:${"a".repeat(64)}`;
+  const image = `ghcr.io/tripwire-dev/tripwire-backend@sha256:${"a".repeat(64)}`;
   const out = buildTfvars("stack", {
     ...config,
     tripwire: { servicesImage: image },

@@ -5,10 +5,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tripwire-capstone/tripwire.git",
+    "url": "git+https://github.com/tripwire-dev/tripwire.git",
     "directory": "sdk/typescript"
   },
-  "homepage": "https://github.com/tripwire-capstone/tripwire/tree/main/sdk/typescript",
+  "homepage": "https://github.com/tripwire-dev/tripwire/tree/main/sdk/typescript",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
